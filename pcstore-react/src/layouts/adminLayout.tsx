@@ -43,7 +43,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     const isAuthorizedRoute = user ? canAccessAdminPath(user.role, location.pathname) : true;
 
     return (
-        <ToastProvider position="top-right" defaultDuration={4000}>
+        <ToastProvider position="bottom-right" defaultDuration={4000}>
             <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex transition-colors font-sans">
                 {/* Sidebar */}
                 <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />

@@ -41,6 +41,8 @@ import {
 } from '../../../components/admin/common/table';
 import {
     AdminModal,
+    AdminModalFooter,
+    AdminButton,
     AdminInput,
     AdminSelect,
     type ModalTab,
@@ -1270,16 +1272,26 @@ export default function SystemLogList() {
                 }
             />
 
-            {/* MODAL 1: CHI TIẾT NHẬT KÝ (FLAT 2-COL METADATA + CLEAN JSON/DIFF) */}
+            {/* MODAL 1: CHI TIẾT NHẬT KÝ */}
             <AdminModal
                 isOpen={isDetailModalOpen}
                 onClose={() => setIsDetailModalOpen(false)}
                 title={`Chi tiết nhật ký: ${detailLog?.id || ''}`}
                 subtitle={`Ghi nhận lúc ${detailLog ? formatLogDateTime(detailLog.timestamp) : '—'}`}
-                icon={FileText}
                 size="xl"
                 tabs={modalTabs}
-                cancelText="Đóng"
+                footer={
+                    <AdminModalFooter>
+                        <AdminButton
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setIsDetailModalOpen(false)}
+                        >
+                            Đóng
+                        </AdminButton>
+                    </AdminModalFooter>
+                }
             >
                 {(activeTab) => {
                     if (!detailLog) return null;
@@ -1293,7 +1305,7 @@ export default function SystemLogList() {
                                         type="button"
                                         onClick={handlePrevLog}
                                         disabled={currentDetailIndex <= 0}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-md disabled:opacity-40 disabled:cursor-not-allowed font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-md disabled:opacity-40 disabled:cursor-not-allowed font-medium cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
                                         title="Xem log liền trước"
                                     >
                                         <ChevronLeft className="w-3.5 h-3.5" />
@@ -1303,7 +1315,7 @@ export default function SystemLogList() {
                                         type="button"
                                         onClick={handleNextLog}
                                         disabled={currentDetailIndex >= logs.length - 1}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-md disabled:opacity-40 disabled:cursor-not-allowed font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-md disabled:opacity-40 disabled:cursor-not-allowed font-medium cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
                                         title="Xem log kế tiếp"
                                     >
                                         <span>Log sau</span>
@@ -1318,7 +1330,7 @@ export default function SystemLogList() {
                                     <button
                                         type="button"
                                         onClick={() => handleCopy(JSON.stringify(detailLog, null, 2), 'JSON nhật ký')}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-md font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-md font-medium transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
                                         title="Sao chép toàn bộ dữ liệu log dạng JSON"
                                     >
                                         <Copy className="w-3.5 h-3.5 text-slate-500" />
@@ -1327,7 +1339,7 @@ export default function SystemLogList() {
                                     <button
                                         type="button"
                                         onClick={() => handleRequestDeleteSingle(detailLog)}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-rose-50 hover:border-rose-200 text-rose-600 border border-slate-200 rounded-md font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600/40"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-rose-50 hover:border-rose-200 text-rose-600 border border-slate-200 rounded-md font-medium transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
                                         title="Xóa bản ghi này"
                                     >
                                         <Trash2 className="w-3.5 h-3.5" />
@@ -1336,7 +1348,7 @@ export default function SystemLogList() {
                                 </div>
                             </div>
 
-                            {/* TAB 1: TỔNG QUAN (FLAT 2-COLUMN METADATA GRID, NO NESTED CARDS) */}
+                            {/* TAB 1: TỔNG QUAN */}
                             {activeTab === 'overview' && (
                                 <div className="space-y-4">
                                     {/* Action Summary Header */}
@@ -1357,22 +1369,44 @@ export default function SystemLogList() {
                                         </p>
                                     </div>
 
-                                    {/* Flat 2-Column Metadata Grid */}
-                                    <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 text-xs">
-                                        <div className="flex flex-col gap-0.5 pb-2.5 border-b border-slate-100 min-w-0">
+                                    {/* Metadata Summary Grid */}
+                                    <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md text-xs">
+                                        <div className="min-w-0">
                                             <dt className="text-[11px] font-medium text-slate-500">Mã log</dt>
-                                            <dd className="font-mono font-semibold text-slate-900 tabular-nums break-all">
+                                            <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums truncate" title={detailLog.id}>
                                                 {detailLog.id}
                                             </dd>
                                         </div>
 
-                                        <div className="flex flex-col gap-0.5 pb-2.5 border-b border-slate-100 min-w-0">
+                                        <div className="min-w-0">
                                             <dt className="text-[11px] font-medium text-slate-500">Thời gian thực hiện</dt>
-                                            <dd className="font-medium text-slate-900 tabular-nums">
+                                            <dd className="mt-1 font-medium text-slate-900 tabular-nums">
                                                 {formatLogDateTime(detailLog.timestamp)}
                                             </dd>
                                         </div>
 
+                                        <div className="min-w-0">
+                                            <dt className="text-[11px] font-medium text-slate-500">Địa chỉ IP</dt>
+                                            <dd className="mt-1 font-mono font-medium text-slate-900 tabular-nums truncate">
+                                                {detailLog.ipAddress || '—'}
+                                            </dd>
+                                        </div>
+
+                                        <div className="min-w-0">
+                                            <dt className="text-[11px] font-medium text-slate-500">Phản hồi HTTP</dt>
+                                            <dd className="mt-1 flex items-center gap-1.5 flex-wrap">
+                                                {detailLog.statusCode ? renderHttpCode(detailLog.statusCode) : <span className="text-slate-400">—</span>}
+                                                {detailLog.executionTimeMs !== undefined && (
+                                                    <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                                                        ({detailLog.executionTimeMs}ms)
+                                                    </span>
+                                                )}
+                                            </dd>
+                                        </div>
+                                    </dl>
+
+                                    {/* Detailed Metadata Grid */}
+                                    <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 text-xs border border-slate-200 rounded-md p-3.5">
                                         <div className="flex flex-col gap-0.5 pb-2.5 border-b border-slate-100 min-w-0">
                                             <dt className="text-[11px] font-medium text-slate-500">Người thao tác</dt>
                                             <dd className="text-slate-900 font-medium break-words">
@@ -1389,22 +1423,7 @@ export default function SystemLogList() {
                                         </div>
 
                                         <div className="flex flex-col gap-0.5 pb-2.5 border-b border-slate-100 min-w-0">
-                                            <dt className="text-[11px] font-medium text-slate-500">Địa chỉ IP</dt>
-                                            <dd className="font-mono font-medium text-slate-900 tabular-nums break-all">
-                                                {detailLog.ipAddress || '—'}
-                                            </dd>
-                                        </div>
-
-                                        <div className="flex flex-col gap-0.5 pb-2.5 border-b border-slate-100 min-w-0">
-                                            <dt className="text-[11px] font-medium text-slate-500">Phân hệ (Module)</dt>
-                                            <dd className="font-medium text-slate-900">
-                                                {MODULE_LABELS[detailLog.module] || detailLog.module}{' '}
-                                                <span className="font-mono text-[11px] text-slate-500">({detailLog.module})</span>
-                                            </dd>
-                                        </div>
-
-                                        <div className="flex flex-col gap-0.5 pb-2.5 border-b border-slate-100 min-w-0">
-                                            <dt className="text-[11px] font-medium text-slate-500">Đối tượng & ID</dt>
+                                            <dt className="text-[11px] font-medium text-slate-500">Đối tượng &amp; ID</dt>
                                             <dd className="text-slate-900 font-medium flex items-center gap-1.5 flex-wrap">
                                                 <span>{detailLog.targetEntity || 'Toàn hệ thống'}</span>
                                                 {detailLog.targetId && (
@@ -1416,24 +1435,10 @@ export default function SystemLogList() {
                                         </div>
 
                                         <div className="flex flex-col gap-0.5 pb-2.5 border-b border-slate-100 min-w-0">
-                                            <dt className="text-[11px] font-medium text-slate-500">Trạng thái & Phản hồi</dt>
-                                            <dd className="flex items-center gap-2 flex-wrap">
-                                                {renderStatusIndicator(detailLog.level)}
-                                                {detailLog.statusCode && (
-                                                    <>
-                                                        <span className="text-slate-300">·</span>
-                                                        <span className="text-slate-500">HTTP</span>
-                                                        {renderHttpCode(detailLog.statusCode)}
-                                                    </>
-                                                )}
-                                                {detailLog.executionTimeMs !== undefined && (
-                                                    <>
-                                                        <span className="text-slate-300">·</span>
-                                                        <span className="font-mono text-slate-600 tabular-nums">
-                                                            {detailLog.executionTimeMs} ms
-                                                        </span>
-                                                    </>
-                                                )}
+                                            <dt className="text-[11px] font-medium text-slate-500">Phân hệ (Module)</dt>
+                                            <dd className="font-medium text-slate-900">
+                                                {MODULE_LABELS[detailLog.module] || detailLog.module}{' '}
+                                                <span className="font-mono text-[11px] text-slate-500">({detailLog.module})</span>
                                             </dd>
                                         </div>
 
@@ -1469,30 +1474,30 @@ export default function SystemLogList() {
                                     </p>
                                     {detailLog.changes && detailLog.changes.length > 0 ? (
                                         <div className="border border-slate-200 rounded-md overflow-x-auto bg-white">
-                                            <table className="w-full text-left text-xs border-collapse">
-                                                <thead className="bg-slate-50 text-slate-600 text-[11px] font-semibold uppercase tracking-wider border-b border-slate-200">
+                                            <table className="w-full text-left text-sm border-collapse">
+                                                <thead className="bg-slate-50 text-slate-600 text-xs font-semibold border-b border-slate-200">
                                                     <tr>
-                                                        <th className="px-3.5 py-2.5 whitespace-nowrap">Trường dữ liệu</th>
-                                                        <th className="px-3.5 py-2.5 whitespace-nowrap">Giá trị trước</th>
-                                                        <th className="px-3.5 py-2.5 whitespace-nowrap">Giá trị sau</th>
+                                                        <th className="py-2 px-3 whitespace-nowrap">Trường dữ liệu</th>
+                                                        <th className="py-2 px-3 whitespace-nowrap">Giá trị trước</th>
+                                                        <th className="py-2 px-3 whitespace-nowrap">Giá trị sau</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-slate-200/80">
                                                     {detailLog.changes.map((ch, idx) => (
                                                         <tr key={idx} className="hover:bg-slate-50/60 transition-colors">
-                                                            <td className="px-3.5 py-2.5 font-medium text-slate-800 align-top">
+                                                            <td className="py-2 px-3 font-medium text-slate-800 align-top">
                                                                 <div>{ch.fieldName}</div>
                                                                 <span className="font-mono text-[11px] text-slate-400">
                                                                     {ch.field}
                                                                 </span>
                                                             </td>
-                                                            <td className="px-3.5 py-2.5 align-top">
-                                                                <span className="inline-block px-2 py-1 rounded-md bg-rose-50/70 text-rose-800 font-mono tabular-nums text-[11px] border border-rose-200 break-all">
+                                                            <td className="py-2 px-3 align-top">
+                                                                <span className="inline-block px-2 py-0.5 rounded-md bg-rose-50/70 text-rose-800 font-mono tabular-nums text-xs border border-rose-200 break-all">
                                                                     {String(ch.oldValue ?? 'Trống')}
                                                                 </span>
                                                             </td>
-                                                            <td className="px-3.5 py-2.5 align-top">
-                                                                <span className="inline-block px-2 py-1 rounded-md bg-emerald-50/70 text-emerald-800 font-mono tabular-nums text-[11px] border border-emerald-200 break-all font-medium">
+                                                            <td className="py-2 px-3 align-top">
+                                                                <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-50/70 text-emerald-800 font-mono tabular-nums text-xs border border-emerald-200 break-all font-medium">
                                                                     {String(ch.newValue ?? 'Trống')}
                                                                 </span>
                                                             </td>
@@ -1511,7 +1516,7 @@ export default function SystemLogList() {
                                 </div>
                             )}
 
-                            {/* TAB 3: REQUEST & RESPONSE PAYLOAD (LIGHT NEUTRAL MONOSPACE BOXES) */}
+                            {/* TAB 3: REQUEST & RESPONSE PAYLOAD */}
                             {activeTab === 'payload' && (
                                 <div className="space-y-4">
                                     <div className="space-y-1.5">
@@ -1523,7 +1528,7 @@ export default function SystemLogList() {
                                                 <button
                                                     type="button"
                                                     onClick={() => handleCopy(JSON.stringify(detailLog.requestPayload, null, 2), 'Request Payload')}
-                                                    className="text-xs text-blue-600 hover:underline inline-flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 rounded"
+                                                    className="text-xs text-blue-600 hover:underline inline-flex items-center gap-1 cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 rounded-md"
                                                 >
                                                     <Copy className="w-3 h-3" /> Sao chép
                                                 </button>
@@ -1545,7 +1550,7 @@ export default function SystemLogList() {
                                                 <button
                                                     type="button"
                                                     onClick={() => handleCopy(JSON.stringify(detailLog.responsePayload, null, 2), 'Response Payload')}
-                                                    className="text-xs text-blue-600 hover:underline inline-flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 rounded"
+                                                    className="text-xs text-blue-600 hover:underline inline-flex items-center gap-1 cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 rounded-md"
                                                 >
                                                     <Copy className="w-3 h-3" /> Sao chép
                                                 </button>
@@ -1593,16 +1598,26 @@ export default function SystemLogList() {
                 isOpen={isPurgeModalOpen}
                 onClose={() => setIsPurgeModalOpen(false)}
                 title="Dọn dẹp nhật ký hệ thống"
-                subtitle="Xóa bớt các nhật ký cũ hoặc không cần thiết để tối ưu dung lượng lưu trữ"
-                icon={Trash2}
+                subtitle="Xóa bớt các nhật ký cũ để tối ưu dung lượng lưu trữ"
                 size="md"
-                onSubmit={handleConfirmPurge}
-                submitText="Xác nhận dọn dẹp"
-                submitIcon={Trash2}
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    handleConfirmPurge();
+                }}
+                footer={
+                    <AdminModalFooter
+                        onCancel={() => setIsPurgeModalOpen(false)}
+                        onSubmit={() => {}}
+                        submitType="submit"
+                        submitVariant="danger"
+                        submitText="Xác nhận dọn dẹp"
+                        submitIcon={Trash2}
+                    />
+                }
             >
                 {() => (
-                    <div className="space-y-4">
-                        <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-md flex items-start gap-2.5 text-xs text-amber-900">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="md:col-span-12 p-3 bg-amber-50/70 border border-amber-200 rounded-md flex items-start gap-2.5 text-xs text-amber-900">
                             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                             <div>
                                 <p className="font-semibold">Lưu ý an toàn kiểm toán</p>
@@ -1612,28 +1627,32 @@ export default function SystemLogList() {
                             </div>
                         </div>
 
-                        <AdminSelect
-                            label="Khoảng thời gian lưu trữ"
-                            value={purgeOlderThanDays}
-                            onChange={(e) => setPurgeOlderThanDays(e.target.value)}
-                            options={[
-                                { label: 'Xóa nhật ký cũ hơn 7 ngày', value: '7' },
-                                { label: 'Xóa nhật ký cũ hơn 30 ngày (Khuyến nghị)', value: '30' },
-                                { label: 'Xóa nhật ký cũ hơn 60 ngày', value: '60' },
-                                { label: 'Xóa nhật ký cũ hơn 90 ngày', value: '90' },
-                            ]}
-                        />
+                        <div className="md:col-span-6">
+                            <AdminSelect
+                                label="Khoảng thời gian lưu trữ"
+                                value={purgeOlderThanDays}
+                                onChange={(e) => setPurgeOlderThanDays(e.target.value)}
+                                options={[
+                                    { label: 'Xóa nhật ký cũ hơn 7 ngày', value: '7' },
+                                    { label: 'Xóa nhật ký cũ hơn 30 ngày (Khuyến nghị)', value: '30' },
+                                    { label: 'Xóa nhật ký cũ hơn 60 ngày', value: '60' },
+                                    { label: 'Xóa nhật ký cũ hơn 90 ngày', value: '90' },
+                                ]}
+                            />
+                        </div>
 
-                        <AdminSelect
-                            label="Mức độ nhật ký cần dọn"
-                            value={purgeLevel}
-                            onChange={(e) => setPurgeLevel(e.target.value)}
-                            options={[
-                                { label: 'Dọn tất cả mức độ thỏa mãn thời gian', value: 'ALL' },
-                                { label: 'Chỉ xóa các log Thông tin (INFO)', value: 'INFO' },
-                                { label: 'Chỉ xóa các log Thành công (SUCCESS)', value: 'SUCCESS' },
-                            ]}
-                        />
+                        <div className="md:col-span-6">
+                            <AdminSelect
+                                label="Mức độ nhật ký cần dọn"
+                                value={purgeLevel}
+                                onChange={(e) => setPurgeLevel(e.target.value)}
+                                options={[
+                                    { label: 'Dọn tất cả mức độ thỏa mãn thời gian', value: 'ALL' },
+                                    { label: 'Chỉ xóa các log Thông tin (INFO)', value: 'INFO' },
+                                    { label: 'Chỉ xóa các log Thành công (SUCCESS)', value: 'SUCCESS' },
+                                ]}
+                            />
+                        </div>
                     </div>
                 )}
             </AdminModal>
@@ -1644,14 +1663,20 @@ export default function SystemLogList() {
                 onClose={() => setIsAddTestModalOpen(false)}
                 title="Ghi nhật ký thử nghiệm"
                 subtitle="Mô phỏng phát sinh một sự kiện hệ thống mới để kiểm tra luồng giám sát"
-                icon={Plus}
                 size="md"
                 onSubmit={handleCreateTestLog}
-                submitText="Tạo sự kiện log"
+                footer={
+                    <AdminModalFooter
+                        onCancel={() => setIsAddTestModalOpen(false)}
+                        onSubmit={() => {}}
+                        submitType="submit"
+                        submitText="Tạo sự kiện log"
+                    />
+                }
             >
                 {() => (
-                    <div className="space-y-4">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="md:col-span-6">
                             <AdminSelect
                                 label="Phân hệ"
                                 required
@@ -1667,6 +1692,8 @@ export default function SystemLogList() {
                                     { label: 'Thanh toán (PAYMENT)', value: 'PAYMENT' },
                                 ]}
                             />
+                        </div>
+                        <div className="md:col-span-6">
                             <AdminSelect
                                 label="Mức độ nghiêm trọng"
                                 required
@@ -1682,7 +1709,7 @@ export default function SystemLogList() {
                             />
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="md:col-span-6">
                             <AdminSelect
                                 label="Hành động"
                                 required
@@ -1697,6 +1724,8 @@ export default function SystemLogList() {
                                     { label: 'PAYMENT_PROCESS (Thanh toán)', value: 'PAYMENT_PROCESS' },
                                 ]}
                             />
+                        </div>
+                        <div className="md:col-span-6">
                             <AdminSelect
                                 label="Phương thức HTTP"
                                 value={testLogData.httpMethod}
@@ -1711,30 +1740,37 @@ export default function SystemLogList() {
                             />
                         </div>
 
-                        <AdminInput
-                            label="Tiêu đề thao tác"
-                            required
-                            value={testLogData.actionTitle}
-                            onChange={(e) => setTestLogData({ ...testLogData, actionTitle: e.target.value })}
-                        />
+                        <div className="md:col-span-12">
+                            <AdminInput
+                                label="Tiêu đề thao tác"
+                                required
+                                value={testLogData.actionTitle}
+                                onChange={(e) => setTestLogData({ ...testLogData, actionTitle: e.target.value })}
+                            />
+                        </div>
 
-                        <AdminInput
-                            label="Mô tả chi tiết hoạt động"
-                            required
-                            value={testLogData.description}
-                            onChange={(e) => setTestLogData({ ...testLogData, description: e.target.value })}
-                        />
+                        <div className="md:col-span-12">
+                            <AdminInput
+                                label="Mô tả chi tiết hoạt động"
+                                required
+                                value={testLogData.description}
+                                onChange={(e) => setTestLogData({ ...testLogData, description: e.target.value })}
+                            />
+                        </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="md:col-span-6">
                             <AdminInput
                                 label="Loại đối tượng"
                                 value={testLogData.targetEntity}
                                 onChange={(e) => setTestLogData({ ...testLogData, targetEntity: e.target.value })}
                             />
+                        </div>
+                        <div className="md:col-span-6">
                             <AdminInput
                                 label="Mã ID đối tượng"
                                 value={testLogData.targetId}
                                 onChange={(e) => setTestLogData({ ...testLogData, targetId: e.target.value })}
+                                className="font-mono"
                             />
                         </div>
                     </div>

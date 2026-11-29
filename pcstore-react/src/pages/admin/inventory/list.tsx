@@ -37,7 +37,9 @@ import {
 } from '../../../components/admin/common/table';
 import {
     AdminModal,
+    AdminModalFooter,
     AdminInput,
+    AdminSelect,
     AdminButton,
     AdminLabel,
     type ModalTab,
@@ -954,14 +956,13 @@ export default function WarehouseInventoryList() {
                         </div>
                     }
                     subtitle={`${selectedItem.categoryName} • ${selectedItem.brandName}`}
-                    icon={Warehouse}
                     size="2xl"
                     tabs={detailTabs}
                     activeTab={activeDetailTab}
                     onTabChange={(t) => setActiveDetailTab(t as any)}
                     showFooter={true}
                     footer={
-                        <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+                        <AdminModalFooter className="justify-between">
                             <div className="text-xs text-slate-500 tabular-nums">
                                 Giá trị lưu kho:{' '}
                                 <strong className="text-sm font-semibold text-slate-900">
@@ -990,14 +991,14 @@ export default function WarehouseInventoryList() {
                                     Đóng
                                 </AdminButton>
                             </div>
-                        </div>
+                        </AdminModalFooter>
                     }
                 >
                     {/* Tab 1: Stock Card Overview */}
                     {activeDetailTab === 'card' && (
                         <div className="space-y-4">
-                            {/* Flat Product Summary Bar */}
-                            <div className="p-3.5 bg-slate-50 rounded-md border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            {/* Product Summary Bar */}
+                            <div className="p-3.5 bg-slate-50/60 rounded-md border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                 <div className="flex items-center gap-3 min-w-0">
                                     {selectedItem.imageUrl ? (
                                         <img
@@ -1029,9 +1030,9 @@ export default function WarehouseInventoryList() {
                                 </div>
                             </div>
 
-                            {/* Flat 4-column Stock Metrics Strip */}
-                            <div className="border border-slate-200 rounded-md bg-white grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 divide-x divide-slate-200 tabular-nums">
-                                <div className="p-3.5">
+                            {/* Metadata Summary Grid */}
+                            <div className="border border-slate-200 rounded-md grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 tabular-nums">
+                                <div>
                                     <div className="text-xs text-slate-500">Tồn khả dụng</div>
                                     <div className="text-lg font-semibold text-emerald-700 mt-0.5">
                                         {selectedItem.availableStock.toLocaleString('vi-VN')}
@@ -1039,7 +1040,7 @@ export default function WarehouseInventoryList() {
                                     <div className="text-[11px] text-slate-400 mt-0.5">Sẵn sàng xuất bán</div>
                                 </div>
 
-                                <div className="p-3.5">
+                                <div>
                                     <div className="text-xs text-slate-500">Đã bán / Giữ chỗ</div>
                                     <div className="text-lg font-semibold text-slate-900 mt-0.5">
                                         {selectedItem.soldStock.toLocaleString('vi-VN')}
@@ -1047,7 +1048,7 @@ export default function WarehouseInventoryList() {
                                     <div className="text-[11px] text-slate-400 mt-0.5">Đang giao hoặc đã bán</div>
                                 </div>
 
-                                <div className="p-3.5">
+                                <div>
                                     <div className="text-xs text-slate-500">Hàng lỗi / Bảo hành</div>
                                     <div className="text-lg font-semibold text-rose-700 mt-0.5">
                                         {(selectedItem.defectiveStock + selectedItem.technicalStock).toLocaleString('vi-VN')}
@@ -1055,7 +1056,7 @@ export default function WarehouseInventoryList() {
                                     <div className="text-[11px] text-slate-400 mt-0.5">Chờ trả NCC / Kỹ thuật</div>
                                 </div>
 
-                                <div className="p-3.5">
+                                <div>
                                     <div className="text-xs text-slate-500">Tổng giá trị tồn</div>
                                     <div className="text-lg font-semibold text-slate-900 mt-0.5">
                                         {formatVND(selectedItem.inventoryValue)}
@@ -1064,20 +1065,20 @@ export default function WarehouseInventoryList() {
                                 </div>
                             </div>
 
-                            {/* Flat Safety Stock & Spec Table */}
-                            <div className="border border-slate-200 rounded-md bg-white divide-y divide-slate-200/80 text-xs">
-                                <div className="px-4 py-2.5 bg-slate-50 font-semibold text-slate-700">
+                            {/* Safety Stock & Spec Table */}
+                            <div className="border border-slate-200 rounded-md bg-white divide-y divide-slate-200/80 text-sm">
+                                <div className="px-3.5 py-2.5 bg-slate-50 text-xs font-semibold text-slate-700">
                                     Thông số tồn kho an toàn & Đánh giá
                                 </div>
-                                <div className="px-4 py-2.5 flex justify-between gap-4">
+                                <div className="px-3.5 py-2.5 flex justify-between gap-4">
                                     <span className="text-slate-500">Định mức an toàn tối thiểu</span>
                                     <span className="font-semibold text-slate-900 tabular-nums">5 sản phẩm</span>
                                 </div>
-                                <div className="px-4 py-2.5 flex justify-between gap-4">
+                                <div className="px-3.5 py-2.5 flex justify-between gap-4">
                                     <span className="text-slate-500">Tổng Serial đã ghi nhận qua các đợt nhập</span>
                                     <span className="font-semibold text-slate-900 tabular-nums">{selectedItem.totalSerialsReceived.toLocaleString('vi-VN')} serial</span>
                                 </div>
-                                <div className="px-4 py-2.5 flex justify-between gap-4">
+                                <div className="px-3.5 py-2.5 flex justify-between gap-4">
                                     <span className="text-slate-500 shrink-0">Đánh giá tồn kho</span>
                                     <span className="font-medium text-slate-800 text-right">
                                         {selectedItem.availableStock > 5
@@ -1122,27 +1123,27 @@ export default function WarehouseInventoryList() {
 
                             {/* Compact Serials Table */}
                             <div className="border border-slate-200 rounded-md overflow-x-auto bg-white max-h-[380px] overflow-y-auto">
-                                <table className="w-full text-left text-xs">
-                                    <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 sticky top-0 z-10">
+                                <table className="w-full text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs font-semibold border-b border-slate-200 sticky top-0 z-10">
                                         <tr>
-                                            <th className="px-3.5 py-2.5 w-10 text-center">#</th>
-                                            <th className="px-3.5 py-2.5">Mã Serial</th>
-                                            <th className="px-3.5 py-2.5">Trạng thái vòng đời</th>
-                                            <th className="px-3.5 py-2.5 text-right">Ngày tiếp nhận</th>
-                                            <th className="px-3.5 py-2.5 text-right">Hiệu lực</th>
+                                            <th className="py-2 px-3 w-10 text-center">#</th>
+                                            <th className="py-2 px-3">Mã Serial</th>
+                                            <th className="py-2 px-3">Trạng thái vòng đời</th>
+                                            <th className="py-2 px-3 text-right">Ngày tiếp nhận</th>
+                                            <th className="py-2 px-3 text-right">Hiệu lực</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-200/80">
                                         {productSerialsLoading ? (
                                             <tr>
-                                                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                                                <td colSpan={5} className="px-4 py-8 text-center text-slate-400 text-xs">
                                                     <RefreshCw className="w-4 h-4 animate-spin mx-auto text-blue-600 mb-2" />
                                                     Đang tải danh sách serial...
                                                 </td>
                                             </tr>
                                         ) : filteredModalSerials.length === 0 ? (
                                             <tr>
-                                                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                                                <td colSpan={5} className="px-4 py-8 text-center text-slate-400 text-xs">
                                                     Sản phẩm này chưa phát sinh Serial hoặc không khớp bộ lọc.
                                                 </td>
                                             </tr>
@@ -1154,21 +1155,21 @@ export default function WarehouseInventoryList() {
                                                 };
                                                 return (
                                                     <tr key={ser.id || sIdx} className="hover:bg-slate-50">
-                                                        <td className="px-3.5 py-2.5 text-center text-slate-400 font-mono tabular-nums">{sIdx + 1}</td>
-                                                        <td className="px-3.5 py-2.5 font-mono font-medium tabular-nums text-slate-900">
+                                                        <td className="py-2 px-3 text-center text-slate-400 font-mono tabular-nums text-xs">{sIdx + 1}</td>
+                                                        <td className="py-2 px-3 font-mono font-medium tabular-nums text-slate-900">
                                                             {ser.serialNumber}
                                                         </td>
-                                                        <td className="px-3.5 py-2.5">
+                                                        <td className="py-2 px-3">
                                                             <span
                                                                 className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border ${stConf.cls}`}
                                                             >
                                                                 {stConf.label}
                                                             </span>
                                                         </td>
-                                                        <td className="px-3.5 py-2.5 text-right text-slate-500 tabular-nums whitespace-nowrap">
+                                                        <td className="py-2 px-3 text-right text-slate-500 text-xs tabular-nums whitespace-nowrap">
                                                             {formatDateTime(ser.createdDate)}
                                                         </td>
-                                                        <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                                                        <td className="py-2 px-3 text-right text-xs whitespace-nowrap">
                                                             {ser.isTerminated || ser.terminated ? (
                                                                 <span className="text-rose-600 font-medium">Đã hủy</span>
                                                             ) : (
@@ -1201,15 +1202,14 @@ export default function WarehouseInventoryList() {
                             <p className="text-xs text-slate-600">
                                 Chọn trạng thái kinh doanh mới cho sản phẩm: <strong className="text-slate-900">{statusChangeTarget.productName}</strong>
                             </p>
-                            <select
+                            <AdminSelect
                                 value={newStatus}
                                 onChange={(e) => setNewStatus(e.target.value as BackendProductStatus)}
-                                className="w-full px-3 py-2 border border-slate-200 rounded-md text-xs bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
                             >
                                 <option value="ACTIVE">Đang kinh doanh & Sẵn sàng bán (ACTIVE)</option>
                                 <option value="OUT_OF_STOCK">Tạm hết hàng (OUT_OF_STOCK)</option>
                                 <option value="INACTIVE">Ngừng kinh doanh (INACTIVE)</option>
-                            </select>
+                            </AdminSelect>
                         </div>
                     }
                     variant="info"

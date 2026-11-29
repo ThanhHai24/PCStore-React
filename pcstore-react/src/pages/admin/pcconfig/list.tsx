@@ -39,6 +39,7 @@ import {
     type ModalTab,
 } from '../../../components/admin/common/modal';
 import { useToast } from '../../../components/admin/common/toast';
+import { ConfirmModal, useConfirmModal } from '../../../components/admin/common/confirmModal';
 import { adminProductService } from '../../../services/adminProductService';
 import { adminCategoryService } from '../../../services/adminCategoryService';
 import { adminBrandService } from '../../../services/adminBrandService';
@@ -58,7 +59,6 @@ import {
     cleanEmptySpecsForSaving,
 } from '../../../config/specTemplates';
 import { uploadImage, validateImageFile } from '../../../services/imgbbService';
-import { DragAndDropUpload } from '../../../components/admin/common/dragAndDropUpload';
 
 export interface ProductImageItem {
     id: string;
@@ -208,8 +208,8 @@ const GalleryManager: React.FC<GalleryManagerProps> = ({
 }) => {
     const avatarInputRef = useRef<HTMLInputElement>(null);
     const galleryInputRef = useRef<HTMLInputElement>(null);
-    const [customAvatarUrl, setCustomAvatarUrl] = useState('');
-    const [customGalleryUrl, setCustomGalleryUrl] = useState('');
+    const [isDraggingAvatar, setIsDraggingAvatar] = useState(false);
+    const [isDraggingGallery, setIsDraggingGallery] = useState(false);
 
     const handleAvatarFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -226,17 +226,20 @@ const GalleryManager: React.FC<GalleryManagerProps> = ({
         if (e.target) e.target.value = '';
     };
 
-    const handleCustomAvatarUrlSubmit = () => {
-        if (customAvatarUrl.trim()) {
-            onSetAvatarUrl(customAvatarUrl.trim());
-            setCustomAvatarUrl('');
+    const handleAvatarDrop = (e: React.DragEvent) => {
+        e.preventDefault();
+        setIsDraggingAvatar(false);
+        const file = e.dataTransfer.files?.[0];
+        if (file) {
+            onSelectAvatarFile(file);
         }
     };
 
-    const handleCustomGalleryUrlSubmit = () => {
-        if (customGalleryUrl.trim()) {
-            onAddGalleryUrl(customGalleryUrl.trim());
-            setCustomGalleryUrl('');
+    const handleGalleryDrop = (e: React.DragEvent) => {
+        e.preventDefault();
+        setIsDraggingGallery(false);
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            onAddGalleryFiles(e.dataTransfer.files);
         }
     };
 
@@ -247,14 +250,12 @@ const GalleryManager: React.FC<GalleryManagerProps> = ({
             {/* AVATAR SECTION */}
             <div className="bg-white p-4 rounded-md border border-slate-200 space-y-4">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                    <div>
-                        <h4 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-                            Ảnh đại diện cấu hình PC
-                            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 tabular-nums">
-                                1 ảnh
-                            </span>
-                        </h4>
-                    </div>
+                    <h4 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                        Ảnh đại diện cấu hình PC
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 tabular-nums">
+                            1 ảnh
+                        </span>
+                    </h4>
                     {isUploading && (
                         <span className="inline-flex items-center gap-1.5 text-xs text-blue-600 font-medium">
                             <Loader2 className="w-3.5 h-3.5 animate-spin" /> Đang tải ảnh...
@@ -262,8 +263,8 @@ const GalleryManager: React.FC<GalleryManagerProps> = ({
                     )}
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
-                    <div className="relative group w-36 h-36 aspect-square rounded-md bg-slate-50 border border-dashed border-slate-300 overflow-hidden flex items-center justify-center shrink-0 p-2">
+                <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
+                    <div className="relative group w-32 h-32 aspect-square rounded-md bg-slate-50 border border-dashed border-slate-300 overflow-hidden flex items-center justify-center shrink-0 p-2">
                         <img
                             src={avatarUrl || DEFAULT_PRODUCT_IMAGE}
                             alt="Avatar Preview"
@@ -283,22 +284,43 @@ const GalleryManager: React.FC<GalleryManagerProps> = ({
                             </button>
                         )}
                         {selectedAvatarFile && (
-                            <span className="absolute bottom-1.5 right-1.5 bg-blue-600 text-white text-[10px] font-medium px-1.5 py-0.5 rounded">
+                            <span className="absolute bottom-1.5 right-1.5 bg-blue-600 text-white text-[10px] font-medium px-1.5 py-0.5 rounded-md">
                                 Tệp mới
                             </span>
                         )}
                     </div>
 
-                    <div className="flex-1 w-full max-w-lg">
-                        <DragAndDropUpload
-                            multiple={false}
+                    <div className="flex-1 w-full">
+                        <input
+                            ref={avatarInputRef}
+                            type="file"
                             accept="image/*"
-                            maxSizeMB={32}
-                            title="Kéo thả ảnh đại diện vào đây hoặc"
-                            browseText="chọn từ máy tính"
-                            subtitle="PNG, JPG, WEBP, GIF · Tối đa 32 MB"
-                            onFileSelect={onSelectAvatarFile}
+                            onChange={handleAvatarFileInput}
+                            className="hidden"
                         />
+                        <div
+                            onClick={() => avatarInputRef.current?.click()}
+                            onDragOver={(e) => {
+                                e.preventDefault();
+                                setIsDraggingAvatar(true);
+                            }}
+                            onDragLeave={() => setIsDraggingAvatar(false)}
+                            onDrop={handleAvatarDrop}
+                            className={`rounded-md border border-dashed p-5 text-center transition-colors cursor-pointer ${
+                                isDraggingAvatar
+                                    ? 'border-blue-500 bg-blue-50/40'
+                                    : 'border-slate-300 hover:border-blue-500 bg-slate-50/40 hover:bg-slate-50'
+                            }`}
+                        >
+                            <Upload className="w-5 h-5 text-slate-500 mx-auto mb-2" />
+                            <p className="text-xs text-slate-700 font-medium">
+                                Kéo thả ảnh đại diện vào đây hoặc{' '}
+                                <span className="text-blue-600 hover:underline">chọn từ máy tính</span>
+                            </p>
+                            <p className="text-[11px] text-slate-500 mt-1">
+                                PNG, JPG, WEBP, GIF · Tối đa 32 MB
+                            </p>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -306,34 +328,52 @@ const GalleryManager: React.FC<GalleryManagerProps> = ({
             {/* GALLERY SECTION */}
             <div className="bg-white p-4 rounded-md border border-slate-200 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                    <div>
-                        <h4 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-                            Thư viện ảnh cấu hình
-                            <span
-                                className={`text-[11px] font-medium px-2 py-0.5 rounded-md border tabular-nums ${isGalleryFull
-                                    ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                    : 'bg-slate-100 text-slate-600 border-slate-200'
-                                    }`}
-                            >
-                                {gallery.length} / 10 ảnh
-                            </span>
-                        </h4>
-                    </div>
+                    <h4 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                        Thư viện ảnh cấu hình
+                        <span
+                            className={`text-[11px] font-medium px-2 py-0.5 rounded-md border tabular-nums ${isGalleryFull
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                                }`}
+                        >
+                            {gallery.length} / 10 ảnh
+                        </span>
+                    </h4>
                 </div>
 
                 {!isGalleryFull ? (
-                    <div className="w-full max-w-lg">
-                        <DragAndDropUpload
-                            multiple={true}
+                    <div>
+                        <input
+                            ref={galleryInputRef}
+                            type="file"
                             accept="image/*"
-                            maxFiles={10 - gallery.length}
-                            maxSizeMB={32}
-                            title="Kéo thả ảnh cấu hình vào đây hoặc"
-                            browseText="duyệt từ máy tính"
-                            subtitle={`PNG, JPG, WEBP, GIF · Tối đa ${10 - gallery.length} ảnh tiếp theo (32 MB / tệp)`}
-                            showFileList={false}
-                            onFilesSelect={onAddGalleryFiles}
+                            multiple
+                            onChange={handleGalleryFileInput}
+                            className="hidden"
                         />
+                        <div
+                            onClick={() => galleryInputRef.current?.click()}
+                            onDragOver={(e) => {
+                                e.preventDefault();
+                                setIsDraggingGallery(true);
+                            }}
+                            onDragLeave={() => setIsDraggingGallery(false)}
+                            onDrop={handleGalleryDrop}
+                            className={`rounded-md border border-dashed p-5 text-center transition-colors cursor-pointer ${
+                                isDraggingGallery
+                                    ? 'border-blue-500 bg-blue-50/40'
+                                    : 'border-slate-300 hover:border-blue-500 bg-slate-50/40 hover:bg-slate-50'
+                            }`}
+                        >
+                            <Upload className="w-5 h-5 text-slate-500 mx-auto mb-2" />
+                            <p className="text-xs text-slate-700 font-medium">
+                                Kéo thả ảnh cấu hình vào đây hoặc{' '}
+                                <span className="text-blue-600 hover:underline">duyệt từ máy tính</span>
+                            </p>
+                            <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                                PNG, JPG, WEBP, GIF · Tối đa {10 - gallery.length} ảnh tiếp theo (32 MB / tệp)
+                            </p>
+                        </div>
                     </div>
                 ) : (
                     <div className="p-3 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
@@ -341,7 +381,6 @@ const GalleryManager: React.FC<GalleryManagerProps> = ({
                         <span>Đã đạt tối đa 10 ảnh trong thư viện. Vui lòng xóa bớt ảnh nếu muốn thêm ảnh mới.</span>
                     </div>
                 )}
-
 
                 {gallery.length === 0 ? (
                     <div className="p-6 text-center border border-dashed border-slate-200 rounded-md bg-slate-50/50">
@@ -355,7 +394,7 @@ const GalleryManager: React.FC<GalleryManagerProps> = ({
                                 key={item.id}
                                 className="group relative aspect-square rounded-md bg-white border border-slate-200 p-1.5 hover:border-slate-300 transition-colors overflow-hidden flex items-center justify-center"
                             >
-                                <span className="absolute top-1.5 left-1.5 z-10 bg-slate-900/75 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded tabular-nums">
+                                <span className="absolute top-1.5 left-1.5 z-10 bg-slate-900/75 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md tabular-nums">
                                     #{index + 1}
                                 </span>
                                 <img
@@ -367,7 +406,7 @@ const GalleryManager: React.FC<GalleryManagerProps> = ({
                                     }}
                                 />
                                 {item.file && (
-                                    <span className="absolute top-1.5 right-1.5 z-10 bg-amber-600 text-white text-[10px] font-medium px-1.5 py-0.5 rounded">
+                                    <span className="absolute top-1.5 right-1.5 z-10 bg-amber-600 text-white text-[10px] font-medium px-1.5 py-0.5 rounded-md">
                                         Mới
                                     </span>
                                 )}
@@ -395,6 +434,7 @@ const GalleryManager: React.FC<GalleryManagerProps> = ({
 // ============================================================================
 export default function PCConfigList() {
     const { showToast } = useToast();
+    const { confirm, confirmModalProps } = useConfirmModal();
 
     // Data States
     const [products, setProducts] = useState<AdminProductItem[]>([]);
@@ -710,36 +750,63 @@ export default function PCConfigList() {
     };
 
     // Delete Product API Handler
-    const handleDeleteProduct = async (p: AdminProductItem) => {
-        if (!window.confirm(`Bạn có chắc chắn muốn xóa cấu hình "${p.name}" (Mã: ${p.sku}) khỏi hệ thống?`)) {
-            return;
-        }
-
-        try {
-            await adminProductService.deleteProduct(p.numericId);
-            showToast(`Đã xóa thành công cấu hình "${p.name}"`, 'success');
-            loadProducts(true);
-        } catch (err: any) {
-            showToast(`Xóa cấu hình thất bại: ${err.message}`, 'error');
-        }
+    const handleDeleteProduct = (p: AdminProductItem) => {
+        confirm(
+            {
+                title: 'Xóa cấu hình PC',
+                message: (
+                    <>
+                        Bạn có chắc chắn muốn xóa cấu hình{' '}
+                        <span className="font-medium text-slate-900">{p.name}</span> (Mã:{' '}
+                        <span className="font-mono font-medium text-slate-900">{p.sku}</span>) khỏi hệ
+                        thống?
+                    </>
+                ),
+                description:
+                    'Hành động này không thể hoàn tác. Cấu hình PC này sẽ bị xóa khỏi danh mục kinh doanh.',
+                confirmText: 'Xóa cấu hình',
+                variant: 'danger',
+            },
+            async () => {
+                try {
+                    await adminProductService.deleteProduct(p.numericId);
+                    showToast(`Đã xóa thành công cấu hình "${p.name}"`, 'success');
+                    loadProducts(true);
+                } catch (err: any) {
+                    showToast(`Xóa cấu hình thất bại: ${err.message}`, 'error');
+                }
+            }
+        );
     };
 
     // Quick Status Toggle Handler
-    const handleToggleStatus = async (p: AdminProductItem) => {
+    const handleToggleStatus = (p: AdminProductItem) => {
         const nextStatus: BackendProductStatus = p.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
-        const actionText = nextStatus === 'ACTIVE' ? 'Mở bán cấu hình' : 'Tạm ẩn cấu hình';
+        const isHiding = nextStatus === 'INACTIVE';
+        const actionText = isHiding ? 'Tạm ẩn cấu hình' : 'Mở bán cấu hình';
 
-        if (!window.confirm(`Bạn có chắc chắn muốn ${actionText.toLowerCase()} "${p.name}"?`)) {
-            return;
-        }
-
-        try {
-            await adminProductService.updateProductStatus(p.numericId, nextStatus);
-            showToast(`Đã chuyển trạng thái cấu hình "${p.sku}" thành ${nextStatus}`, 'success');
-            loadProducts(true);
-        } catch (err: any) {
-            showToast(`Cập nhật trạng thái thất bại: ${err.message}`, 'error');
-        }
+        confirm(
+            {
+                title: isHiding ? 'Tạm ẩn cấu hình PC' : 'Mở bán cấu hình PC',
+                message: (
+                    <>
+                        Bạn có chắc chắn muốn {actionText.toLowerCase()}{' '}
+                        <span className="font-medium text-slate-900">{p.name}</span>?
+                    </>
+                ),
+                confirmText: actionText,
+                variant: isHiding ? 'warning' : 'info',
+            },
+            async () => {
+                try {
+                    await adminProductService.updateProductStatus(p.numericId, nextStatus);
+                    showToast(`Đã chuyển trạng thái cấu hình "${p.sku}" thành ${nextStatus}`, 'success');
+                    loadProducts(true);
+                } catch (err: any) {
+                    showToast(`Cập nhật trạng thái thất bại: ${err.message}`, 'error');
+                }
+            }
+        );
     };
 
     // Open Edit Modal
@@ -1448,7 +1515,6 @@ export default function PCConfigList() {
                 isOpen={isAddModalOpen}
                 onClose={() => !isSubmitting && setIsAddModalOpen(false)}
                 title="Thêm mới cấu hình PC"
-                description="Tạo cấu hình bộ máy PC hoàn chỉnh, thiết lập danh mục PC và chọn danh sách linh kiện thành phần."
                 size="2xl"
                 tabs={modalTabs}
                 activeTab={activeAddTab}
@@ -1458,18 +1524,17 @@ export default function PCConfigList() {
                         onCancel={() => setIsAddModalOpen(false)}
                         onSubmit={handleAddSubmit}
                         isSubmitting={isSubmitting || isUploadingProductImage}
-                        submittingText={isUploadingProductImage ? 'Đang tải ảnh lên...' : 'Đang tạo cấu hình PC...'}
+                        submittingText={isUploadingProductImage ? 'Đang tải ảnh lên...' : 'Đang lưu cấu hình PC...'}
                         cancelText="Hủy bỏ"
-                        submitText="Tạo cấu hình PC"
+                        submitText="Lưu cấu hình PC"
                     />
                 }
             >
-                <div className="py-2">
+                <div className="py-1">
                     {/* TAB 1: THÔNG TIN CƠ BẢN */}
                     {activeAddTab === 'basic' && (
-                        <div className="space-y-4">
-                            {/* Tên cấu hình */}
-                            <div>
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="md:col-span-8">
                                 <AdminLabel required>Tên cấu hình PC</AdminLabel>
                                 <AdminInput
                                     type="text"
@@ -1487,19 +1552,31 @@ export default function PCConfigList() {
                                 />
                             </div>
 
-                            {/* Slug */}
-                            <div>
+                            <div className="md:col-span-4">
+                                <AdminLabel required>Mã SKU cấu hình</AdminLabel>
+                                <AdminInput
+                                    type="text"
+                                    required
+                                    placeholder="PC-GAMING-01"
+                                    value={addForm.sku}
+                                    onChange={(e) => setAddForm({ ...addForm, sku: e.target.value.toUpperCase() })}
+                                    className="font-mono uppercase"
+                                />
+                            </div>
+
+                            <div className="md:col-span-12">
                                 <AdminLabel
                                     required
                                     action={
-                                        <button
+                                        <AdminButton
                                             type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            icon={RefreshCw}
                                             onClick={() => setAddForm((prev) => ({ ...prev, slug: generateSlug(prev.name) }))}
-                                            className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 font-medium cursor-pointer"
                                         >
-                                            <RefreshCw className="w-3 h-3" />
                                             Tạo lại slug
-                                        </button>
+                                        </AdminButton>
                                     }
                                 >
                                     Đường dẫn tĩnh (Slug URL)
@@ -1514,95 +1591,76 @@ export default function PCConfigList() {
                                 />
                             </div>
 
-                            {/* SKU */}
-                            <div>
-                                <AdminLabel required>Mã SKU cấu hình</AdminLabel>
-                                <AdminInput
-                                    type="text"
+                            <div className="md:col-span-6">
+                                <AdminLabel required>Danh mục PC</AdminLabel>
+                                <AdminSelect
+                                    value={addForm.primaryCategoryId}
+                                    onChange={(e) => {
+                                        const catId = e.target.value;
+                                        setAddForm((prev) => ({
+                                            ...prev,
+                                            primaryCategoryId: catId,
+                                        }));
+                                    }}
                                     required
-                                    placeholder="PC-GAMING-01"
-                                    value={addForm.sku}
-                                    onChange={(e) => setAddForm({ ...addForm, sku: e.target.value.toUpperCase() })}
-                                    className="font-mono uppercase"
-                                />
+                                >
+                                    <option value="">-- Chọn danh mục PC --</option>
+                                    {pcCategories.map((c) => (
+                                        <option key={c.id} value={c.id}>
+                                            {c.name}
+                                        </option>
+                                    ))}
+                                </AdminSelect>
                             </div>
 
-                            {/* Danh mục PC & Thương hiệu */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                    <AdminLabel required>Danh mục PC</AdminLabel>
-                                    <AdminSelect
-                                        value={addForm.primaryCategoryId}
-                                        onChange={(e) => {
-                                            const catId = e.target.value;
-                                            setAddForm((prev) => ({
-                                                ...prev,
-                                                primaryCategoryId: catId,
-                                            }));
-                                        }}
-                                        required
-                                    >
-                                        <option value="">-- Chọn danh mục PC --</option>
-                                        {pcCategories.map((c) => (
-                                            <option key={c.id} value={c.id}>
-                                                {c.name}
-                                            </option>
-                                        ))}
-                                    </AdminSelect>
-                                </div>
-
-                                <div>
-                                    <AdminLabel>Thương hiệu / Hãng lắp ráp</AdminLabel>
-                                    <AdminSelect
-                                        value={addForm.brandId}
-                                        onChange={(e) => setAddForm({ ...addForm, brandId: e.target.value })}
-                                    >
-                                        <option value="">-- Chọn thương hiệu --</option>
-                                        {brands.map((b) => (
-                                            <option key={b.id} value={b.id}>
-                                                {b.name}
-                                            </option>
-                                        ))}
-                                    </AdminSelect>
-                                </div>
+                            <div className="md:col-span-6">
+                                <AdminLabel>Thương hiệu / Hãng lắp ráp</AdminLabel>
+                                <AdminSelect
+                                    value={addForm.brandId}
+                                    onChange={(e) => setAddForm({ ...addForm, brandId: e.target.value })}
+                                >
+                                    <option value="">-- Chọn thương hiệu --</option>
+                                    {brands.map((b) => (
+                                        <option key={b.id} value={b.id}>
+                                            {b.name}
+                                        </option>
+                                    ))}
+                                </AdminSelect>
                             </div>
                         </div>
                     )}
 
                     {/* TAB 2: GIÁ & TRẠNG THÁI */}
                     {activeAddTab === 'pricing' && (
-                        <div className="space-y-5">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                    <AdminLabel required>Giá niêm yết trọn bộ (VNĐ)</AdminLabel>
-                                    <AdminInput
-                                        type="number"
-                                        required
-                                        min="0"
-                                        step="50000"
-                                        value={addForm.price}
-                                        onChange={(e) => setAddForm({ ...addForm, price: Number(e.target.value) || 0 })}
-                                        suffixText="VNĐ"
-                                        helperText={`Hiển thị: ${formatVND(addForm.price)}`}
-                                        className="font-semibold tabular-nums"
-                                    />
-                                </div>
-
-                                <div>
-                                    <AdminLabel>Trạng thái bán</AdminLabel>
-                                    <AdminSelect
-                                        value={addForm.status}
-                                        onChange={(e) => setAddForm({ ...addForm, status: e.target.value as BackendProductStatus })}
-                                    >
-                                        <option value="ACTIVE">Đang bán (Active)</option>
-                                        <option value="OUT_OF_STOCK">Tạm hết hàng (Out of Stock)</option>
-                                        <option value="INACTIVE">Tạm ẩn (Inactive)</option>
-                                    </AdminSelect>
-                                </div>
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="md:col-span-6">
+                                <AdminLabel required>Giá niêm yết trọn bộ (VNĐ)</AdminLabel>
+                                <AdminInput
+                                    type="number"
+                                    required
+                                    min="0"
+                                    step="50000"
+                                    value={addForm.price}
+                                    onChange={(e) => setAddForm({ ...addForm, price: Number(e.target.value) || 0 })}
+                                    suffixText="VNĐ"
+                                    helperText={`Hiển thị: ${formatVND(addForm.price)}`}
+                                    className="font-semibold tabular-nums"
+                                />
                             </div>
 
-                            {/* Mô tả chi tiết */}
-                            <div>
+                            <div className="md:col-span-6">
+                                <AdminLabel>Trạng thái bán</AdminLabel>
+                                <AdminSelect
+                                    value={addForm.status}
+                                    onChange={(e) => setAddForm({ ...addForm, status: e.target.value as BackendProductStatus })}
+                                >
+                                    <option value="ACTIVE">Đang bán (Active)</option>
+                                    <option value="OUT_OF_STOCK">Tạm hết hàng (Out of Stock)</option>
+                                    <option value="INACTIVE">Tạm ẩn (Inactive)</option>
+                                </AdminSelect>
+                            </div>
+
+                            <div className="md:col-span-12">
                                 <AdminLabel>Bài viết giới thiệu & bảo hành cấu hình</AdminLabel>
                                 <AdminTextarea
                                     rows={5}
@@ -1662,7 +1720,6 @@ export default function PCConfigList() {
                     isOpen={isEditModalOpen}
                     onClose={() => !isSubmitting && setIsEditModalOpen(false)}
                     title={`Chỉnh sửa: ${editForm.name}`}
-                    description="Cập nhật thông tin cấu hình PC, danh mục và danh sách linh kiện thành phần."
                     size="2xl"
                     tabs={modalTabs}
                     activeTab={activeEditTab}
@@ -1672,17 +1729,17 @@ export default function PCConfigList() {
                             onCancel={() => setIsEditModalOpen(false)}
                             onSubmit={handleEditSubmit}
                             isSubmitting={isSubmitting || isUploadingProductImage}
-                            submittingText={isUploadingProductImage ? 'Đang tải ảnh lên...' : 'Đang cập nhật cấu hình...'}
+                            submittingText={isUploadingProductImage ? 'Đang tải ảnh lên...' : 'Đang lưu cấu hình PC...'}
                             cancelText="Hủy bỏ"
-                            submitText="Cập nhật cấu hình"
+                            submitText="Lưu cấu hình PC"
                         />
                     }
                 >
-                    <div className="py-2">
+                    <div className="py-1">
                         {/* TAB 1: THÔNG TIN CƠ BẢN */}
                         {activeEditTab === 'basic' && (
-                            <div className="space-y-4">
-                                <div>
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="md:col-span-8">
                                     <AdminLabel required>Tên cấu hình PC</AdminLabel>
                                     <AdminInput
                                         type="text"
@@ -1692,7 +1749,7 @@ export default function PCConfigList() {
                                     />
                                 </div>
 
-                                <div>
+                                <div className="md:col-span-4">
                                     <AdminLabel required>Mã SKU</AdminLabel>
                                     <AdminInput
                                         type="text"
@@ -1703,17 +1760,18 @@ export default function PCConfigList() {
                                     />
                                 </div>
 
-                                <div>
+                                <div className="md:col-span-12">
                                     <AdminLabel
                                         action={
-                                            <button
+                                            <AdminButton
                                                 type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                icon={RefreshCw}
                                                 onClick={() => setEditForm((prev) => (prev ? { ...prev, slug: generateSlug(prev.name) } : null))}
-                                                className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 font-medium cursor-pointer"
                                             >
-                                                <RefreshCw className="w-3 h-3" />
-                                                Tạo lại từ tên
-                                            </button>
+                                                Tạo lại slug
+                                            </AdminButton>
                                         }
                                     >
                                         Đường dẫn tĩnh (Slug URL)
@@ -1727,89 +1785,85 @@ export default function PCConfigList() {
                                     />
                                 </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <AdminLabel>Danh mục PC</AdminLabel>
-                                        <AdminSelect
-                                            value={editForm.primaryCategoryId ?? ''}
-                                            onChange={(e) => {
-                                                const catId = e.target.value ? Number(e.target.value) : null;
-                                                const selectedCat = categories.find((c) => c.id === catId);
-                                                const catName = selectedCat?.name || '';
-                                                const templateInfo = getSpecTemplateForCategory(catName);
+                                <div className="md:col-span-6">
+                                    <AdminLabel>Danh mục PC</AdminLabel>
+                                    <AdminSelect
+                                        value={editForm.primaryCategoryId ?? ''}
+                                        onChange={(e) => {
+                                            const catId = e.target.value ? Number(e.target.value) : null;
+                                            const selectedCat = categories.find((c) => c.id === catId);
+                                            const catName = selectedCat?.name || '';
+                                            const templateInfo = getSpecTemplateForCategory(catName);
 
-                                                setEditForm((prev) => {
-                                                    if (!prev) return null;
-                                                    const mergedSpecs = mergeSpecsWithTemplate(prev.specification, templateInfo.items);
-                                                    return {
-                                                        ...prev,
-                                                        primaryCategoryId: catId,
-                                                        category: catName,
-                                                        specification: mergedSpecs,
-                                                    };
-                                                });
-                                            }}
-                                        >
-                                            <option value="">-- Chọn danh mục PC --</option>
-                                            {pcCategories.map((c) => (
-                                                <option key={c.id} value={c.id}>
-                                                    🖥️ {c.name}
-                                                </option>
-                                            ))}
-                                        </AdminSelect>
-                                    </div>
+                                            setEditForm((prev) => {
+                                                if (!prev) return null;
+                                                const mergedSpecs = mergeSpecsWithTemplate(prev.specification, templateInfo.items);
+                                                return {
+                                                    ...prev,
+                                                    primaryCategoryId: catId,
+                                                    category: catName,
+                                                    specification: mergedSpecs,
+                                                };
+                                            });
+                                        }}
+                                    >
+                                        <option value="">-- Chọn danh mục PC --</option>
+                                        {pcCategories.map((c) => (
+                                            <option key={c.id} value={c.id}>
+                                                {c.name}
+                                            </option>
+                                        ))}
+                                    </AdminSelect>
+                                </div>
 
-                                    <div>
-                                        <AdminLabel>Thương hiệu</AdminLabel>
-                                        <AdminSelect
-                                            value={editForm.brandId ?? ''}
-                                            onChange={(e) => setEditForm({ ...editForm, brandId: e.target.value ? Number(e.target.value) : null })}
-                                        >
-                                            <option value="">-- Chọn thương hiệu --</option>
-                                            {brands.map((b) => (
-                                                <option key={b.id} value={b.id}>
-                                                    {b.name}
-                                                </option>
-                                            ))}
-                                        </AdminSelect>
-                                    </div>
+                                <div className="md:col-span-6">
+                                    <AdminLabel>Thương hiệu</AdminLabel>
+                                    <AdminSelect
+                                        value={editForm.brandId ?? ''}
+                                        onChange={(e) => setEditForm({ ...editForm, brandId: e.target.value ? Number(e.target.value) : null })}
+                                    >
+                                        <option value="">-- Chọn thương hiệu --</option>
+                                        {brands.map((b) => (
+                                            <option key={b.id} value={b.id}>
+                                                {b.name}
+                                            </option>
+                                        ))}
+                                    </AdminSelect>
                                 </div>
                             </div>
                         )}
 
                         {/* TAB 2: GIÁ & TRẠNG THÁI */}
                         {activeEditTab === 'pricing' && (
-                            <div className="space-y-5">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <AdminLabel required>Giá niêm yết (VNĐ)</AdminLabel>
-                                        <AdminInput
-                                            type="number"
-                                            required
-                                            min="0"
-                                            step="50000"
-                                            value={editForm.price}
-                                            onChange={(e) => setEditForm({ ...editForm, price: Number(e.target.value) || 0 })}
-                                            suffixText="VNĐ"
-                                            helperText={`Hiển thị: ${formatVND(editForm.price)}`}
-                                            className="font-semibold tabular-nums"
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <AdminLabel>Trạng thái bán</AdminLabel>
-                                        <AdminSelect
-                                            value={editForm.status}
-                                            onChange={(e) => setEditForm({ ...editForm, status: e.target.value as BackendProductStatus })}
-                                        >
-                                            <option value="ACTIVE">Đang bán (Active)</option>
-                                            <option value="OUT_OF_STOCK">Tạm hết hàng (Out of Stock)</option>
-                                            <option value="INACTIVE">Tạm ẩn (Inactive)</option>
-                                        </AdminSelect>
-                                    </div>
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="md:col-span-6">
+                                    <AdminLabel required>Giá niêm yết (VNĐ)</AdminLabel>
+                                    <AdminInput
+                                        type="number"
+                                        required
+                                        min="0"
+                                        step="50000"
+                                        value={editForm.price}
+                                        onChange={(e) => setEditForm({ ...editForm, price: Number(e.target.value) || 0 })}
+                                        suffixText="VNĐ"
+                                        helperText={`Hiển thị: ${formatVND(editForm.price)}`}
+                                        className="font-semibold tabular-nums"
+                                    />
                                 </div>
 
-                                <div>
+                                <div className="md:col-span-6">
+                                    <AdminLabel>Trạng thái bán</AdminLabel>
+                                    <AdminSelect
+                                        value={editForm.status}
+                                        onChange={(e) => setEditForm({ ...editForm, status: e.target.value as BackendProductStatus })}
+                                    >
+                                        <option value="ACTIVE">Đang bán (Active)</option>
+                                        <option value="OUT_OF_STOCK">Tạm hết hàng (Out of Stock)</option>
+                                        <option value="INACTIVE">Tạm ẩn (Inactive)</option>
+                                    </AdminSelect>
+                                </div>
+
+                                <div className="md:col-span-12">
                                     <AdminLabel>Bài viết giới thiệu & bảo hành cấu hình</AdminLabel>
                                     <AdminTextarea
                                         rows={6}
@@ -1868,18 +1922,26 @@ export default function PCConfigList() {
                 <AdminModal
                     isOpen={isDetailModalOpen}
                     onClose={() => setIsDetailModalOpen(false)}
-                    title="Chi tiết cấu hình PC"
-                    description={`Xem đầy đủ thông số, linh kiện cấu hình và thông tin của ${selectedProduct.name}`}
+                    title={selectedProduct.name}
+                    subtitle={`SKU: ${selectedProduct.sku} · ${selectedProduct.category}`}
                     size="2xl"
                     tabs={detailTabs}
                     activeTab={activeDetailTab}
                     onTabChange={setActiveDetailTab}
                     footer={
-                        <div className="flex items-center justify-between w-full">
+                        <AdminModalFooter className="justify-between">
                             <span className="text-xs text-slate-500 font-mono tabular-nums">
                                 ID: #{selectedProduct.numericId} · Tạo ngày: {selectedProduct.createdAt}
                             </span>
                             <div className="flex items-center gap-2">
+                                <AdminButton
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => setIsDetailModalOpen(false)}
+                                >
+                                    Đóng
+                                </AdminButton>
                                 <AdminButton
                                     type="button"
                                     variant="primary"
@@ -1892,20 +1954,12 @@ export default function PCConfigList() {
                                 >
                                     Chỉnh sửa cấu hình
                                 </AdminButton>
-                                <AdminButton
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={() => setIsDetailModalOpen(false)}
-                                >
-                                    Đóng
-                                </AdminButton>
                             </div>
-                        </div>
+                        </AdminModalFooter>
                     }
                 >
-                    <div className="space-y-5">
-                        {/* FLAT SUMMARY HEADER */}
+                    <div className="space-y-4">
+                        {/* SUMMARY HEADER */}
                         <div className="flex flex-col sm:flex-row items-center gap-4 pb-4 border-b border-slate-200">
                             <div className="w-20 h-20 aspect-square rounded-md bg-white border border-slate-200 p-1.5 overflow-hidden shrink-0">
                                 <img
@@ -1940,30 +1994,30 @@ export default function PCConfigList() {
 
                         {/* TAB 1: TỔNG QUAN CẤU HÌNH */}
                         {activeDetailTab === 'overview' && (
-                            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 text-xs">
-                                <div className="space-y-1 pb-2 border-b border-slate-100">
-                                    <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Danh mục PC</dt>
-                                    <dd className="font-medium text-slate-900">{selectedProduct.category}</dd>
+                            <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md text-xs">
+                                <div className="min-w-0">
+                                    <dt className="text-[11px] font-medium text-slate-500">Danh mục PC</dt>
+                                    <dd className="font-medium text-slate-900 mt-1 truncate">{selectedProduct.category}</dd>
                                 </div>
-                                <div className="space-y-1 pb-2 border-b border-slate-100">
-                                    <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Hãng lắp ráp</dt>
-                                    <dd className="font-medium text-slate-900">{selectedProduct.brand}</dd>
+                                <div className="min-w-0">
+                                    <dt className="text-[11px] font-medium text-slate-500">Hãng lắp ráp</dt>
+                                    <dd className="font-medium text-slate-900 mt-1 truncate">{selectedProduct.brand}</dd>
                                 </div>
-                                <div className="space-y-1 pb-2 border-b border-slate-100">
-                                    <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Mã SKU</dt>
-                                    <dd className="font-mono font-medium text-slate-900 tabular-nums">{selectedProduct.sku}</dd>
+                                <div className="min-w-0">
+                                    <dt className="text-[11px] font-medium text-slate-500">Mã SKU</dt>
+                                    <dd className="font-mono font-semibold text-slate-900 mt-1 tabular-nums">{selectedProduct.sku}</dd>
                                 </div>
-                                <div className="space-y-1 pb-2 border-b border-slate-100">
-                                    <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Đường dẫn slug</dt>
-                                    <dd className="font-mono text-slate-700 truncate">/{selectedProduct.slug}</dd>
+                                <div className="min-w-0">
+                                    <dt className="text-[11px] font-medium text-slate-500">Trạng thái</dt>
+                                    <dd className="mt-1">{renderStatusIndicator(selectedProduct.status)}</dd>
                                 </div>
-                                <div className="space-y-1 pb-2 border-b border-slate-100">
-                                    <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Trạng thái</dt>
-                                    <dd>{renderStatusIndicator(selectedProduct.status)}</dd>
+                                <div className="col-span-2 min-w-0">
+                                    <dt className="text-[11px] font-medium text-slate-500">Đường dẫn slug</dt>
+                                    <dd className="font-mono text-slate-700 mt-1 truncate">/{selectedProduct.slug}</dd>
                                 </div>
-                                <div className="space-y-1 pb-2 border-b border-slate-100">
-                                    <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Ngày tạo</dt>
-                                    <dd className="font-medium text-slate-900 tabular-nums">{selectedProduct.createdAt}</dd>
+                                <div className="col-span-2 min-w-0">
+                                    <dt className="text-[11px] font-medium text-slate-500">Ngày tạo</dt>
+                                    <dd className="font-medium text-slate-900 mt-1 tabular-nums">{selectedProduct.createdAt}</dd>
                                 </div>
                             </dl>
                         )}
@@ -2023,6 +2077,8 @@ export default function PCConfigList() {
                     </div>
                 </AdminModal>
             )}
+
+            <ConfirmModal {...confirmModalProps} />
         </div>
     );
 }

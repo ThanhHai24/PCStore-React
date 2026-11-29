@@ -52,11 +52,11 @@ export const AdminLabel: React.FC<AdminLabelProps> = ({
 
     const labelElement = (
         <label
-            className={`block text-sm font-medium text-gray-700 ${!action ? 'mb-1.5' : ''} ${className}`}
+            className={`block text-sm font-medium text-slate-700 ${!action ? 'mb-1.5' : ''} ${className}`}
             {...props}
         >
             {children}
-            {required && <span className="text-rose-500 ml-1">*</span>}
+            {required && <span className="text-red-500 ml-1">*</span>}
         </label>
     );
 
@@ -116,9 +116,9 @@ export const AdminInput = forwardRef<HTMLInputElement, AdminInputProps>(
         const effectivePrefixIcon = icon || prefixIcon;
 
         const baseInputStyles =
-            'w-full px-3 py-2 rounded-md border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-sm text-gray-800 transition-all placeholder:text-gray-400 disabled:bg-gray-50 disabled:text-gray-500';
+            'w-full px-3 py-2 rounded-md border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 text-sm text-slate-900 transition-colors placeholder:text-slate-400 disabled:bg-slate-50 disabled:text-slate-500';
 
-        const errorStyles = error ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : '';
+        const errorStyles = error ? 'border-red-500 focus:ring-red-600 focus:border-red-600' : '';
 
         // If prefix/suffix text or icon exists, wrap in composite input container
         const hasAddon = Boolean(prefixText || suffixText || effectivePrefixIcon || suffixIcon);
@@ -128,19 +128,19 @@ export const AdminInput = forwardRef<HTMLInputElement, AdminInputProps>(
         if (hasAddon) {
             inputElement = (
                 <div
-                    className={`flex items-center rounded-md border shadow-2xs overflow-hidden transition-all ${
+                    className={`flex items-center rounded-md border bg-white overflow-hidden transition-colors ${
                         error
-                            ? 'border-rose-400 focus-within:ring-2 focus-within:ring-rose-500/20 focus-within:border-rose-500'
-                            : 'border-gray-200 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-600'
+                            ? 'border-red-500 focus-within:ring-1 focus-within:ring-red-600 focus-within:border-red-600'
+                            : 'border-slate-300 focus-within:ring-1 focus-within:ring-blue-600 focus-within:border-blue-600'
                     }`}
                 >
                     {prefixText && (
-                        <span className="inline-flex items-center px-3.5 py-2 bg-gray-50 text-gray-500 text-xs font-mono border-r border-gray-200 shrink-0">
+                        <span className="inline-flex items-center px-3 py-2 bg-slate-50 text-slate-500 text-xs font-mono border-r border-slate-200 shrink-0 select-none">
                             {prefixText}
                         </span>
                     )}
                     {effectivePrefixIcon && (
-                        <span className="inline-flex items-center pl-3 text-gray-400 shrink-0">
+                        <span className="inline-flex items-center pl-3 text-slate-400 shrink-0">
                             {renderIconNode(effectivePrefixIcon, 'w-4 h-4')}
                         </span>
                     )}
@@ -148,16 +148,16 @@ export const AdminInput = forwardRef<HTMLInputElement, AdminInputProps>(
                         ref={ref}
                         id={inputId}
                         required={required}
-                        className={`w-full px-3 py-2 text-sm text-gray-800 focus:outline-none bg-transparent placeholder:text-gray-400 disabled:bg-gray-50 disabled:text-gray-500 ${inputClassName} ${className}`}
+                        className={`w-full px-3 py-2 text-sm text-slate-900 focus:outline-none bg-transparent placeholder:text-slate-400 disabled:bg-slate-50 disabled:text-slate-500 ${inputClassName} ${className}`}
                         {...props}
                     />
                     {suffixIcon && (
-                        <span className="inline-flex items-center pr-3 text-gray-400 shrink-0">
+                        <span className="inline-flex items-center pr-3 text-slate-400 shrink-0">
                             {renderIconNode(suffixIcon, 'w-4 h-4')}
                         </span>
                     )}
                     {suffixText && (
-                        <span className="inline-flex items-center px-3.5 py-2 bg-gray-50 text-gray-500 text-xs font-medium border-l border-gray-200 shrink-0">
+                        <span className="inline-flex items-center px-3 py-2 bg-slate-50 text-slate-600 text-xs font-medium border-l border-slate-200 shrink-0 select-none">
                             {suffixText}
                         </span>
                     )}
@@ -182,8 +182,8 @@ export const AdminInput = forwardRef<HTMLInputElement, AdminInputProps>(
                         {label}
                     </AdminLabel>
                     {inputElement}
-                    {error && <p className="text-xs text-rose-500 mt-1">{error}</p>}
-                    {!error && helperText && <p className="text-xs text-gray-400 mt-1">{helperText}</p>}
+                    {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+                    {!error && helperText && <p className="text-xs text-slate-500 mt-1">{helperText}</p>}
                 </div>
             );
         }
@@ -285,8 +285,8 @@ export const AdminSelect = forwardRef<HTMLSelectElement, AdminSelectProps>(
                         {label}
                     </AdminLabel>
                     {selectElement}
-                    {error && <p className="text-xs text-rose-500 mt-1">{error}</p>}
-                    {!error && helperText && <p className="text-xs text-gray-400 mt-1">{helperText}</p>}
+                    {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+                    {!error && helperText && <p className="text-xs text-slate-500 mt-1">{helperText}</p>}
                 </div>
             );
         }
@@ -329,9 +329,9 @@ export const AdminTextarea = forwardRef<HTMLTextAreaElement, AdminTextareaProps>
         const textareaId = id || (typeof label === 'string' ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
 
         const baseStyles =
-            'w-full px-3 py-2 rounded-md border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-sm text-gray-800 transition-all placeholder:text-gray-400 disabled:bg-gray-50 disabled:text-gray-500';
+            'w-full px-3 py-2 rounded-md border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 text-sm text-slate-900 transition-colors placeholder:text-slate-400 disabled:bg-slate-50 disabled:text-slate-500';
 
-        const errorStyles = error ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : '';
+        const errorStyles = error ? 'border-red-500 focus:ring-red-600 focus:border-red-600' : '';
 
         const textareaElement = (
             <textarea
@@ -351,8 +351,8 @@ export const AdminTextarea = forwardRef<HTMLTextAreaElement, AdminTextareaProps>
                         {label}
                     </AdminLabel>
                     {textareaElement}
-                    {error && <p className="text-xs text-rose-500 mt-1">{error}</p>}
-                    {!error && helperText && <p className="text-xs text-gray-400 mt-1">{helperText}</p>}
+                    {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+                    {!error && helperText && <p className="text-xs text-slate-500 mt-1">{helperText}</p>}
                 </div>
             );
         }
@@ -408,40 +408,38 @@ export const AdminButton = forwardRef<HTMLButtonElement, AdminButtonProps>(
                 break;
             case 'danger':
                 variantClasses =
-                    'bg-rose-600 text-white font-semibold hover:bg-rose-700 border border-rose-600 disabled:opacity-50';
+                    'bg-red-600 text-white font-medium hover:bg-red-700 border border-red-600 disabled:opacity-50';
                 break;
             case 'ghost':
                 variantClasses =
-                    'text-blue-600 hover:text-blue-800 font-medium hover:bg-blue-50/50 disabled:opacity-50';
+                    'text-blue-600 hover:text-blue-700 font-medium hover:bg-blue-50 disabled:opacity-50';
                 break;
             case 'outline':
                 variantClasses =
-                    'border border-slate-200 bg-white text-slate-700 font-medium hover:bg-slate-50 active:bg-slate-100 disabled:opacity-50';
+                    'border border-slate-300 bg-white text-slate-700 font-medium hover:bg-slate-50 active:bg-slate-100 disabled:opacity-50';
                 break;
             case 'primary':
             default:
                 variantClasses =
-                    'bg-blue-600 text-white font-semibold hover:bg-blue-700 border border-blue-600 disabled:opacity-50';
+                    'bg-blue-600 text-white font-medium hover:bg-blue-700 border border-blue-600 disabled:opacity-50';
                 break;
         }
 
         // Size Styles
         let sizeClasses = '';
         if (variant === 'ghost') {
-            sizeClasses = size === 'sm' ? 'text-[11px] px-1.5 py-1 rounded' : 'text-xs px-2 py-1 rounded-md';
+            sizeClasses = size === 'sm' ? 'text-[11px] px-1.5 py-0.5 rounded-md' : 'text-xs px-2 py-1 rounded-md';
         } else {
             switch (size) {
                 case 'sm':
-                    sizeClasses = 'px-3.5 py-1.5 text-xs rounded-md';
+                    sizeClasses = 'px-3 py-1.5 text-xs rounded-md';
                     break;
                 case 'lg':
-                    sizeClasses = 'px-7 py-3 text-base rounded-md';
+                    sizeClasses = 'px-5 py-2.5 text-sm rounded-md';
                     break;
                 case 'md':
                 default:
-                    sizeClasses = variant === 'secondary' || variant === 'cancel'
-                        ? 'px-5 py-2.5 text-sm rounded-md'
-                        : 'px-6 py-2.5 text-sm rounded-md';
+                    sizeClasses = 'px-4 py-2 text-sm rounded-md';
                     break;
             }
         }
@@ -567,15 +565,15 @@ export const AdminModalHeader: React.FC<AdminModalHeaderProps> = ({
     const renderedHeaderIcon = renderIconNode(HeaderIcon, 'w-5 h-5');
 
     return (
-        <div className={`px-6 pt-4 pb-3.5 border-b border-slate-200 flex items-start justify-between gap-4 shrink-0 ${className}`}>
+        <div className={`px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4 shrink-0 bg-white ${className}`}>
             <div className="flex items-center gap-3 min-w-0">
                 {renderedHeaderIcon && (
-                    <div className="w-9 h-9 rounded-md bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 font-bold border border-blue-100">
+                    <div className="w-8 h-8 rounded-md bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-200/70">
                         {renderedHeaderIcon}
                     </div>
                 )}
                 <div className="min-w-0">
-                    <h2 className="text-base font-semibold text-slate-900 tracking-tight flex items-center gap-2 truncate">
+                    <h2 className="text-lg font-semibold text-slate-900 tracking-tight flex items-center gap-2 truncate">
                         {title}
                         {badge}
                     </h2>
@@ -589,7 +587,7 @@ export const AdminModalHeader: React.FC<AdminModalHeaderProps> = ({
                 <button
                     type="button"
                     onClick={onClose}
-                    className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors shrink-0 cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors shrink-0 cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
                     title="Đóng (Esc)"
                 >
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

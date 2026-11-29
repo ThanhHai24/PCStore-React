@@ -24,7 +24,7 @@ import {
     Cell,
 } from 'recharts';
 import { DataTable, type Column } from '../../../../components/admin/common/table';
-import { AdminModal, AdminButton } from '../../../../components/admin/common/modal';
+import { AdminModal, AdminModalFooter, AdminButton } from '../../../../components/admin/common/modal';
 import { useToast } from '../../../../components/admin/common/toast';
 import { SelectDropdown } from '../../../../components/admin/common/selectDropdown';
 import { adminAnalyticsService } from '../../../../services/adminAnalyticsService';
@@ -1645,67 +1645,68 @@ export default function OrderStatusReportPage() {
                 title={`Chi tiết đơn hàng: ${selectedOrderDetail?.orderCode || ''}`}
                 subtitle={`Ngày đặt: ${
                     selectedOrderDetail ? formatDateVN(selectedOrderDetail.orderDate) : ''
-                } lúc ${selectedOrderDetail?.orderTime || ''} • Kênh: ${
+                } lúc ${selectedOrderDetail?.orderTime || ''} · Kênh: ${
                     selectedOrderDetail?.channelLabel || ''
                 }`}
-                icon={ShoppingBag}
                 size="lg"
                 footer={
-                    <AdminButton variant="secondary" onClick={() => setSelectedOrderDetail(null)}>
-                        Đóng cửa sổ
-                    </AdminButton>
+                    <AdminModalFooter
+                        onCancel={() => setSelectedOrderDetail(null)}
+                        cancelText="Đóng"
+                    />
                 }
             >
                 {selectedOrderDetail && (
                     <div className="space-y-4">
-                        {/* Top status & customer info (flat 3-column divide-x strip) */}
-                        <div className="bg-white border border-slate-200 rounded-md grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200">
-                            <div className="p-3.5 space-y-1">
-                                <div className="text-[11px] font-medium text-slate-500">
-                                    Thông tin khách hàng
-                                </div>
-                                <div className="font-semibold text-slate-900 text-sm">
+                        {/* Crisp 4-column metadata summary grid */}
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md text-xs">
+                            <div>
+                                <div className="text-slate-500">Khách hàng</div>
+                                <div className="font-semibold text-slate-900 mt-0.5 truncate">
                                     {selectedOrderDetail.customerName}
                                 </div>
-                                <div className="text-xs text-slate-600 tabular-nums">
-                                    {selectedOrderDetail.customerPhone} • {selectedOrderDetail.customerCity}
+                                <div className="font-mono text-slate-600 tabular-nums">
+                                    {selectedOrderDetail.customerPhone}
                                 </div>
                             </div>
 
-                            <div className="p-3.5 space-y-1 tabular-nums">
-                                <div className="text-[11px] font-medium text-slate-500">
-                                    Thanh toán &amp; Giá trị
+                            <div>
+                                <div className="text-slate-500">Thanh toán</div>
+                                <div className="font-medium text-slate-900 mt-0.5">
+                                    {selectedOrderDetail.paymentMethodLabel}
                                 </div>
-                                <div className="font-semibold text-slate-900 text-base">
-                                    {formatVND(selectedOrderDetail.totalAmount)}
-                                </div>
-                                <div className="text-xs text-slate-600">
-                                    {selectedOrderDetail.paymentMethodLabel} • {selectedOrderDetail.itemsCount} sản phẩm
+                                <div className="text-slate-500 tabular-nums">
+                                    {selectedOrderDetail.itemsCount} sản phẩm
                                 </div>
                             </div>
 
-                            <div className="p-3.5 space-y-1">
-                                <div className="text-[11px] font-medium text-slate-500">
-                                    Trạng thái &amp; SLA xử lý
-                                </div>
-                                <div>
+                            <div>
+                                <div className="text-slate-500">Trạng thái &amp; SLA</div>
+                                <div className="mt-1">
                                     {(() => {
                                         const meta = ORDER_STATUS_META[selectedOrderDetail.status];
                                         return (
-                                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                                            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
                                                 <span className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`} />
                                                 {meta.label}
                                             </span>
                                         );
                                     })()}
                                 </div>
-                                <div className="text-xs text-slate-600 tabular-nums">
-                                    Thời gian xử lý: <strong className="font-medium text-slate-900">{selectedOrderDetail.processingHours} giờ</strong>
+                                <div className="text-slate-600 tabular-nums mt-0.5">
+                                    Xử lý: <strong className="font-medium text-slate-900">{selectedOrderDetail.processingHours} giờ</strong>
+                                </div>
+                            </div>
+
+                            <div className="md:text-right">
+                                <div className="text-slate-500">Tổng giá trị</div>
+                                <div className="font-mono font-semibold text-slate-900 text-base tabular-nums mt-0.5">
+                                    {formatVND(selectedOrderDetail.totalAmount)}
                                 </div>
                                 {selectedOrderDetail.cancelReturnReasonText && (
-                                    <div className="text-xs text-rose-600 flex items-center gap-1 pt-0.5">
+                                    <div className="text-rose-600 flex items-center md:justify-end gap-1 mt-0.5">
                                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                                        <span>{selectedOrderDetail.cancelReturnReasonText}</span>
+                                        <span className="truncate">{selectedOrderDetail.cancelReturnReasonText}</span>
                                     </div>
                                 )}
                             </div>
@@ -1713,40 +1714,40 @@ export default function OrderStatusReportPage() {
 
                         {/* Items Table */}
                         <div className="border border-slate-200 rounded-md overflow-hidden">
-                            <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 font-semibold text-xs text-slate-700">
+                            <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 font-semibold text-xs text-slate-700 uppercase tracking-wider">
                                 Danh mục linh kiện PC trong đơn hàng
                             </div>
                             <div className="overflow-x-auto">
-                                <table className="w-full text-left text-xs">
-                                    <thead className="bg-white text-slate-500 font-medium border-b border-slate-200">
+                                <table className="w-full text-left text-sm">
+                                    <thead className="bg-white text-slate-500 text-xs font-medium border-b border-slate-200">
                                         <tr>
-                                            <th className="px-3.5 py-2.5">Mã SKU</th>
-                                            <th className="px-3.5 py-2.5">Tên linh kiện / Sản phẩm</th>
-                                            <th className="px-3.5 py-2.5">Nhóm</th>
-                                            <th className="px-3.5 py-2.5 text-right">SL</th>
-                                            <th className="px-3.5 py-2.5 text-right">Đơn giá</th>
-                                            <th className="px-3.5 py-2.5 text-right">Thành tiền</th>
+                                            <th className="px-3 py-2">Mã SKU</th>
+                                            <th className="px-3 py-2">Tên linh kiện / Sản phẩm</th>
+                                            <th className="px-3 py-2">Nhóm</th>
+                                            <th className="px-3 py-2 text-right">SL</th>
+                                            <th className="px-3 py-2 text-right">Đơn giá</th>
+                                            <th className="px-3 py-2 text-right">Thành tiền</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 tabular-nums">
                                         {selectedOrderDetail.items.map((it, i) => (
                                             <tr key={i} className="hover:bg-slate-50">
-                                                <td className="px-3.5 py-2.5 font-medium text-blue-600 whitespace-nowrap">
+                                                <td className="px-3 py-2 font-mono text-xs font-medium text-blue-600 whitespace-nowrap">
                                                     {it.sku}
                                                 </td>
-                                                <td className="px-3.5 py-2.5 font-medium text-slate-900">
+                                                <td className="px-3 py-2 font-medium text-slate-900">
                                                     {it.name}
                                                 </td>
-                                                <td className="px-3.5 py-2.5 text-slate-600 whitespace-nowrap">
+                                                <td className="px-3 py-2 text-xs text-slate-600 whitespace-nowrap">
                                                     {it.category}
                                                 </td>
-                                                <td className="px-3.5 py-2.5 text-right font-medium text-slate-800">
+                                                <td className="px-3 py-2 text-right font-mono font-medium text-slate-800">
                                                     {it.quantity}
                                                 </td>
-                                                <td className="px-3.5 py-2.5 text-right text-slate-700 whitespace-nowrap">
+                                                <td className="px-3 py-2 text-right font-mono text-slate-700 whitespace-nowrap">
                                                     {formatVND(it.unitPrice)}
                                                 </td>
-                                                <td className="px-3.5 py-2.5 text-right font-semibold text-slate-900 whitespace-nowrap">
+                                                <td className="px-3 py-2 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
                                                     {formatVND(it.unitPrice * it.quantity)}
                                                 </td>
                                             </tr>

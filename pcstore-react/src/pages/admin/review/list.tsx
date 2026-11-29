@@ -27,6 +27,7 @@ import {
 } from '../../../components/admin/common/table';
 import {
     AdminModal,
+    AdminModalFooter,
     AdminButton,
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
@@ -859,16 +860,17 @@ export const ReviewCommentList: React.FC = () => {
             <AdminModal
                 isOpen={!!selectedReview}
                 onClose={() => setSelectedReview(null)}
-                title="Chi tiết Đánh giá Sản phẩm"
+                title="Chi tiết đánh giá sản phẩm"
                 subtitle={selectedReview?.productName || `Sản phẩm #${selectedReview?.productId}`}
-                icon={Star}
+                size="lg"
                 showFooter={true}
                 footer={
                     selectedReview ? (
-                        <div className="flex items-center justify-end gap-3 w-full">
+                        <AdminModalFooter>
                             <AdminButton
                                 type="button"
                                 variant="danger"
+                                size="sm"
                                 icon={Trash2}
                                 onClick={() =>
                                     setDeleteTarget({
@@ -880,22 +882,23 @@ export const ReviewCommentList: React.FC = () => {
                                     })
                                 }
                             >
-                                Xóa đánh giá này
+                                Xóa đánh giá
                             </AdminButton>
                             <AdminButton
                                 type="button"
                                 variant="secondary"
+                                size="sm"
                                 onClick={() => setSelectedReview(null)}
                             >
                                 Đóng
                             </AdminButton>
-                        </div>
+                        </AdminModalFooter>
                     ) : undefined
                 }
             >
                 {selectedReview && (
                     <div className="space-y-4 text-xs">
-                        {/* Flat Product Context Strip */}
+                        {/* Product Context Strip */}
                         <div className="pb-4 border-b border-slate-200 flex items-center justify-between flex-wrap gap-3">
                             <div className="flex items-center gap-3 min-w-0">
                                 {selectedReview.productImage && (
@@ -928,37 +931,50 @@ export const ReviewCommentList: React.FC = () => {
                             </span>
                         </div>
 
-                        {/* Customer & Rating Header */}
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                            <div>
-                                <p className="font-semibold text-sm text-slate-900">
+                        {/* Metadata Summary Grid */}
+                        <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md">
+                            <div className="min-w-0">
+                                <dt className="text-[11px] font-medium text-slate-500">Khách hàng</dt>
+                                <dd className="text-xs font-semibold text-slate-900 mt-0.5 truncate">
                                     {selectedReview.userName}
-                                </p>
-                                <p className="text-slate-500 text-[11px] tabular-nums mt-0.5">
-                                    Mã KH: #{selectedReview.userId} · {selectedReview.date}
-                                </p>
+                                </dd>
                             </div>
-                            <div className="flex items-center gap-2">
-                                <div className="flex items-center gap-0.5">
-                                    {[1, 2, 3, 4, 5].map((s) => (
-                                        <Star
-                                            key={s}
-                                            className={`w-4 h-4 ${
-                                                s <= selectedReview.rating
-                                                    ? 'fill-amber-400 text-amber-400'
-                                                    : 'fill-slate-200 text-slate-200'
-                                            }`}
-                                        />
-                                    ))}
-                                </div>
-                                <span className="text-xs font-semibold text-slate-700 tabular-nums">
-                                    {selectedReview.rating}/5
-                                </span>
+                            <div className="min-w-0">
+                                <dt className="text-[11px] font-medium text-slate-500">Mã khách hàng</dt>
+                                <dd className="text-xs font-mono font-medium text-slate-900 mt-0.5 tabular-nums">
+                                    #{selectedReview.userId}
+                                </dd>
                             </div>
-                        </div>
+                            <div className="min-w-0">
+                                <dt className="text-[11px] font-medium text-slate-500">Mức đánh giá</dt>
+                                <dd className="mt-0.5 flex items-center gap-1.5">
+                                    <div className="flex items-center gap-0.5">
+                                        {[1, 2, 3, 4, 5].map((s) => (
+                                            <Star
+                                                key={s}
+                                                className={`w-3.5 h-3.5 ${
+                                                    s <= selectedReview.rating
+                                                        ? 'fill-amber-400 text-amber-400'
+                                                        : 'fill-slate-200 text-slate-200'
+                                                }`}
+                                            />
+                                        ))}
+                                    </div>
+                                    <span className="text-xs font-semibold text-slate-700 tabular-nums">
+                                        {selectedReview.rating}/5
+                                    </span>
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="text-[11px] font-medium text-slate-500">Thời gian</dt>
+                                <dd className="text-xs font-medium text-slate-900 mt-0.5 tabular-nums">
+                                    {selectedReview.date}
+                                </dd>
+                            </div>
+                        </dl>
 
-                        {/* Quoted Review Content */}
-                        <div className="border-l-2 border-slate-300 bg-slate-50/70 pl-3.5 pr-3 py-2.5 rounded-r-md">
+                        {/* Review Content */}
+                        <div className="border border-slate-200 bg-slate-50/60 p-3.5 rounded-md">
                             <p className="text-sm text-slate-800 leading-relaxed whitespace-pre-line break-words">
                                 {selectedReview.comment || 'Không có lời bình.'}
                             </p>
@@ -990,14 +1006,14 @@ export const ReviewCommentList: React.FC = () => {
             <AdminModal
                 isOpen={!!selectedComment}
                 onClose={() => setSelectedComment(null)}
-                title="Chi tiết Bình luận & Phản hồi Khách hàng"
+                title="Chi tiết bình luận & phản hồi"
                 subtitle={selectedComment?.productName || `Sản phẩm #${selectedComment?.productId}`}
-                icon={MessageSquare}
+                size="lg"
                 showFooter={false}
             >
                 {selectedComment && (
-                    <div className="space-y-5 text-xs">
-                        {/* Flat Product Context Strip */}
+                    <div className="space-y-4 text-xs">
+                        {/* Product Context Strip */}
                         <div className="pb-4 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
                             <div className="flex items-center gap-3 min-w-0">
                                 {selectedComment.productImage && (
@@ -1044,20 +1060,37 @@ export const ReviewCommentList: React.FC = () => {
                             </AdminButton>
                         </div>
 
-                        {/* Root Question Quote (Flat, Left-Border Accent) */}
-                        <div className="space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 min-w-0">
-                                    <span className="font-semibold text-sm text-slate-900 truncate">
-                                        {selectedComment.userName}
-                                    </span>
-                                    <span className="text-slate-500 tabular-nums shrink-0">· {selectedComment.date}</span>
-                                </div>
-                                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 font-mono tabular-nums text-[11px] shrink-0">
-                                    #{selectedComment.id}
-                                </span>
+                        {/* Metadata Summary Grid */}
+                        <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md">
+                            <div className="min-w-0">
+                                <dt className="text-[11px] font-medium text-slate-500">Người gửi</dt>
+                                <dd className="text-xs font-semibold text-slate-900 mt-0.5 truncate">
+                                    {selectedComment.userName}
+                                </dd>
                             </div>
-                            <div className="border-l-2 border-blue-600 bg-slate-50/70 pl-3.5 pr-3 py-2.5 rounded-r-md">
+                            <div className="min-w-0">
+                                <dt className="text-[11px] font-medium text-slate-500">Mã bình luận</dt>
+                                <dd className="text-xs font-mono font-medium text-slate-900 mt-0.5 tabular-nums">
+                                    #{selectedComment.id}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="text-[11px] font-medium text-slate-500">Phản hồi</dt>
+                                <dd className="text-xs font-medium text-slate-900 mt-0.5 tabular-nums">
+                                    {selectedComment.replies.length} phản hồi
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="text-[11px] font-medium text-slate-500">Thời gian</dt>
+                                <dd className="text-xs font-medium text-slate-900 mt-0.5 tabular-nums">
+                                    {selectedComment.date}
+                                </dd>
+                            </div>
+                        </dl>
+
+                        {/* Root Question Content */}
+                        <div className="space-y-2">
+                            <div className="border border-slate-200 bg-slate-50/60 p-3.5 rounded-md">
                                 <p className="text-slate-800 text-sm leading-relaxed whitespace-pre-line break-words">
                                     {selectedComment.content}
                                 </p>
@@ -1130,7 +1163,7 @@ export const ReviewCommentList: React.FC = () => {
                                                                         rep.images || []
                                                                     );
                                                                 }}
-                                                                className="p-1 text-slate-500 hover:text-blue-600 hover:bg-slate-100 rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                                                                className="p-1 text-slate-500 hover:text-blue-600 hover:bg-slate-100 rounded-md cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
                                                                 title="Sửa phản hồi"
                                                             >
                                                                 <Edit3 className="w-3.5 h-3.5" />
@@ -1141,7 +1174,7 @@ export const ReviewCommentList: React.FC = () => {
                                                             onClick={() =>
                                                                 handleDeleteReplyInModal(rep.id)
                                                             }
-                                                            className="p-1 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600/40"
+                                                            className="p-1 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-md cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
                                                             title="Xóa phản hồi"
                                                         >
                                                             <Trash2 className="w-3.5 h-3.5" />
@@ -1157,30 +1190,31 @@ export const ReviewCommentList: React.FC = () => {
                                                             onChange={(e) =>
                                                                 setEditingReplyText(e.target.value)
                                                             }
-                                                            className="w-full bg-white border border-slate-300 rounded-md p-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+                                                            className="w-full bg-white border border-slate-300 rounded-md p-2.5 text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
                                                         />
                                                         <div className="flex justify-end gap-2">
-                                                            <button
+                                                            <AdminButton
                                                                 type="button"
+                                                                variant="secondary"
+                                                                size="sm"
                                                                 onClick={() =>
                                                                     setEditingReplyId(null)
                                                                 }
-                                                                className="px-3 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium cursor-pointer"
                                                             >
-                                                                Hủy
-                                                            </button>
-                                                            <button
+                                                                Hủy bỏ
+                                                            </AdminButton>
+                                                            <AdminButton
                                                                 type="button"
-                                                                disabled={savingReplyEdit}
+                                                                variant="primary"
+                                                                size="sm"
+                                                                isLoading={savingReplyEdit}
+                                                                loadingText="Đang lưu..."
                                                                 onClick={() =>
                                                                     handleSaveReplyEdit(rep.id)
                                                                 }
-                                                                className="px-3 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer"
                                                             >
-                                                                {savingReplyEdit
-                                                                    ? 'Đang lưu...'
-                                                                    : 'Lưu'}
-                                                            </button>
+                                                                Lưu phản hồi
+                                                            </AdminButton>
                                                         </div>
                                                     </div>
                                                 ) : (
@@ -1212,7 +1246,7 @@ export const ReviewCommentList: React.FC = () => {
                             )}
                         </div>
 
-                        {/* Flat Admin Reply Input Form */}
+                        {/* Admin Reply Input Form */}
                         <form
                             onSubmit={handleSendAdminReply}
                             className="pt-4 border-t border-slate-200 space-y-3"
@@ -1226,7 +1260,7 @@ export const ReviewCommentList: React.FC = () => {
                                 value={replyText}
                                 onChange={(e) => setReplyText(e.target.value)}
                                 placeholder="Nhập nội dung tư vấn, giải đáp cho khách hàng..."
-                                className="w-full bg-white border border-slate-200 rounded-md p-3 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+                                className="w-full bg-white border border-slate-300 rounded-md p-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
                             />
 
                             {replyFiles.length > 0 && (
@@ -1283,33 +1317,28 @@ export const ReviewCommentList: React.FC = () => {
                                         }}
                                         className="hidden"
                                     />
-                                    <button
+                                    <AdminButton
                                         type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        icon={Camera}
                                         onClick={() => replyFileRef.current?.click()}
-                                        className="text-xs font-medium text-slate-600 hover:text-blue-600 flex items-center gap-1.5 cursor-pointer rounded-md px-2 py-1 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
                                     >
-                                        <Camera className="w-4 h-4" />
-                                        <span>Đính kèm ảnh</span>
-                                    </button>
+                                        Đính kèm ảnh
+                                    </AdminButton>
                                 </div>
 
-                                <button
+                                <AdminButton
                                     type="submit"
-                                    disabled={
-                                        submittingReply ||
-                                        (!replyText.trim() && replyFiles.length === 0)
-                                    }
-                                    className="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs border border-blue-600 flex items-center gap-1.5 disabled:opacity-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                                    variant="primary"
+                                    size="sm"
+                                    icon={Send}
+                                    isLoading={submittingReply}
+                                    loadingText="Đang gửi..."
+                                    disabled={!replyText.trim() && replyFiles.length === 0}
                                 >
-                                    {submittingReply ? (
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    ) : (
-                                        <Send className="w-3.5 h-3.5" />
-                                    )}
-                                    <span>
-                                        {submittingReply ? 'Đang gửi...' : 'Gửi phản hồi QTV'}
-                                    </span>
-                                </button>
+                                    Gửi phản hồi QTV
+                                </AdminButton>
                             </div>
                         </form>
                     </div>

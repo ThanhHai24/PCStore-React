@@ -1,6 +1,4 @@
-/* Lucian UX/UI Prompt #070 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#070 */
 /* eslint-disable react-refresh/only-export-components */
-
 import React, {
     createContext,
     useContext,
@@ -9,8 +7,15 @@ import React, {
     useMemo,
     useEffect,
     useRef,
-    useLayoutEffect,
 } from 'react';
+import {
+    CheckCircle2,
+    XCircle,
+    AlertTriangle,
+    Info,
+    Loader2,
+    X,
+} from 'lucide-react';
 
 export type ToastType =
     | 'success'
@@ -27,7 +32,7 @@ export interface ToastItem {
     type: ToastType;
     title?: string;
     message: React.ReactNode;
-    duration?: number; // ms, default 4500. 0 means persistent
+    duration?: number; // ms, default 4000. 0 means persistent
     action?: {
         label: string;
         onClick: () => void;
@@ -56,11 +61,38 @@ export interface ToastContextType {
             promise: Promise<T>,
             msgs: {
                 loading?: { title?: string; message: React.ReactNode };
-                success?: { title?: string; message: React.ReactNode } | ((data: T) => { title?: string; message: React.ReactNode });
-                error?: { title?: string; message: React.ReactNode } | ((err: unknown) => { title?: string; message: React.ReactNode });
+                success?:
+                    | { title?: string; message: React.ReactNode }
+                    | ((data: T) => { title?: string; message: React.ReactNode });
+                error?:
+                    | { title?: string; message: React.ReactNode }
+                    | ((err: unknown) => { title?: string; message: React.ReactNode });
             }
         ) => Promise<T>;
     };
+}
+
+/**
+ * Extract the most accurate Vietnamese error message from a Spring Boot / Axios / Fetch error.
+ */
+export function extractApiErrorMessage(
+    err: unknown,
+    fallback = 'Đã xảy ra lỗi không xác định. Vui lòng thử lại.'
+): string {
+    if (!err) return fallback;
+    if (typeof err === 'string') return err.trim() || fallback;
+    if (typeof err === 'object') {
+        const e = err as Record<string, any>;
+        const responseMsg =
+            e?.response?.data?.message ||
+            e?.response?.data?.error ||
+            e?.data?.message ||
+            e?.message;
+        if (typeof responseMsg === 'string' && responseMsg.trim()) {
+            return responseMsg.trim();
+        }
+    }
+    return fallback;
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
@@ -92,852 +124,323 @@ export const useToast = (): ToastContextType => {
 };
 
 interface InternalToastItem extends ToastItem {
-    left: number;
-    initialDuration: number;
     isLeaving?: boolean;
-    leaveDir?: number;
-    isEntering?: boolean;
 }
 
-const TOAST_ICONS = {
-    ok: (
-        <svg viewBox="0 0 18 18" aria-hidden="true">
-            <path d="M4 9.4l3.2 3.2L14 5.6" />
-        </svg>
-    ),
-    err: (
-        <svg viewBox="0 0 18 18" aria-hidden="true">
-            <path d="M9 5v5M9 13h.01" />
-        </svg>
-    ),
-    warn: (
-        <svg viewBox="0 0 18 18" aria-hidden="true">
-            <path d="M9 3.5L2.5 15h13L9 3.5z" />
-            <path d="M9 7.5v3.5M9 13.5h.01" />
-        </svg>
-    ),
-    info: (
-        <svg viewBox="0 0 18 18" aria-hidden="true">
-            <path d="M3.5 4.5h11v7h-6l-3 2.5v-2.5h-2z" />
-        </svg>
-    ),
-    wait: <i aria-hidden="true" />,
-};
-
-const getToastMeta = (type: ToastType) => {
+const getToastVariant = (type: ToastType) => {
     switch (type) {
         case 'success':
         case 'ok':
-            return { color: 'var(--ux-mint)', icon: TOAST_ICONS.ok, role: 'status' as const };
+            return {
+                accentBorder: 'border-l-emerald-600',
+                icon: <CheckCircle2 className="w-[18px] h-[18px] text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />,
+                role: 'status' as const,
+            };
         case 'error':
         case 'err':
-            return { color: 'var(--ux-danger)', icon: TOAST_ICONS.err, role: 'alert' as const };
+            return {
+                accentBorder: 'border-l-red-600',
+                icon: <XCircle className="w-[18px] h-[18px] text-red-600 shrink-0 mt-0.5" aria-hidden="true" />,
+                role: 'alert' as const,
+            };
         case 'warning':
-            return { color: 'var(--ux-warn)', icon: TOAST_ICONS.warn, role: 'status' as const };
+            return {
+                accentBorder: 'border-l-amber-600',
+                icon: <AlertTriangle className="w-[18px] h-[18px] text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />,
+                role: 'status' as const,
+            };
         case 'wait':
         case 'loading':
-            return { color: 'var(--ux-warn)', icon: TOAST_ICONS.wait, role: 'status' as const };
+            return {
+                accentBorder: 'border-l-blue-600',
+                icon: <Loader2 className="w-[18px] h-[18px] text-blue-600 animate-spin shrink-0 mt-0.5" aria-hidden="true" />,
+                role: 'status' as const,
+            };
         case 'info':
         default:
-            return { color: 'var(--ux-accent)', icon: TOAST_ICONS.info, role: 'status' as const };
+            return {
+                accentBorder: 'border-l-blue-600',
+                icon: <Info className="w-[18px] h-[18px] text-blue-600 shrink-0 mt-0.5" aria-hidden="true" />,
+                role: 'status' as const,
+            };
     }
 };
 
 interface ToastCardProps {
     toast: InternalToastItem;
     onClose: (id: string, dir?: number) => void;
-    onReLayout: () => void;
-    domRef: (el: HTMLDivElement | null) => void;
+    onMouseEnter?: () => void;
+    onMouseLeave?: () => void;
 }
 
 export const AdminToastCard: React.FC<ToastCardProps> = ({
     toast,
     onClose,
-    onReLayout,
-    domRef,
+    onMouseEnter,
+    onMouseLeave,
 }) => {
-    const meta = getToastMeta(toast.type);
-    const cardElRef = useRef<HTMLDivElement | null>(null);
-    const dragDataRef = useRef({ startX: 0, dx: 0, isDragging: false, pointerId: -1 });
-
-    useLayoutEffect(() => {
-        const el = cardElRef.current;
-        if (!el) return;
-        if (toast.isEntering) {
-            // Force reflow for spring entrance animation
-            void el.offsetWidth;
-            const animId = requestAnimationFrame(() => {
-                el.classList.remove('enter');
-                onReLayout();
-            });
-            return () => cancelAnimationFrame(animId);
-        }
-    }, [toast.isEntering, onReLayout]);
-
-    const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-        if ((e.target as HTMLElement).closest('button')) return;
-        const el = e.currentTarget;
-        dragDataRef.current = {
-            startX: e.clientX,
-            dx: 0,
-            isDragging: true,
-            pointerId: e.pointerId,
-        };
-        try {
-            el.setPointerCapture(e.pointerId);
-        } catch {
-            // ignore if unsupported
-        }
-        el.classList.add('drag');
-    };
-
-    const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-        if (!dragDataRef.current.isDragging) return;
-        const dx = e.clientX - dragDataRef.current.startX;
-        dragDataRef.current.dx = dx;
-        const el = e.currentTarget;
-        el.style.setProperty('--dx', `${dx}px`);
-        el.style.setProperty('--o', `${Math.max(0.2, 1 - Math.abs(dx) / 260)}`);
-    };
-
-    const handlePointerUpOrCancel = (e: React.PointerEvent<HTMLDivElement>) => {
-        if (!dragDataRef.current.isDragging) return;
-        dragDataRef.current.isDragging = false;
-        const el = e.currentTarget;
-        try {
-            if (el.hasPointerCapture(dragDataRef.current.pointerId)) {
-                el.releasePointerCapture(dragDataRef.current.pointerId);
-            }
-        } catch {
-            // ignore
-        }
-        el.classList.remove('drag');
-        const dx = dragDataRef.current.dx;
-        if (Math.abs(dx) > 90) {
-            onClose(toast.id, dx > 0 ? 1 : -1);
-        } else {
-            el.style.setProperty('--dx', '0px');
-            el.style.removeProperty('--o');
-            onReLayout();
-        }
-    };
-
-    // Main title vs descriptive sub-message
-    const mainTitle = toast.title ?? (typeof toast.message === 'string' ? toast.message : '');
-    const subMessage = toast.title ? toast.message : null;
-
-    let classNames = 'u070-t';
-    if (toast.isEntering) classNames += ' enter';
-    if (toast.isLeaving) {
-        classNames += ' leave';
-        if (toast.leaveDir) classNames += ' side';
-    }
+    const variant = getToastVariant(toast.type);
+    const hasTitle = Boolean(toast.title);
 
     return (
         <div
             id={toast.id}
-            ref={(el) => {
-                cardElRef.current = el;
-                domRef(el);
-            }}
-            className={classNames}
-            role={meta.role}
-            style={{
-                '--c': meta.color,
-                ...(toast.leaveDir ? { '--dir': toast.leaveDir } : {}),
-            } as React.CSSProperties}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUpOrCancel}
-            onPointerCancel={handlePointerUpOrCancel}
+            role={variant.role}
+            onMouseEnter={onMouseEnter}
+            onMouseLeave={onMouseLeave}
+            className={`pointer-events-auto relative w-full max-w-sm rounded-md bg-white border border-slate-200 border-l-[3px] ${variant.accentBorder} shadow-md px-3.5 py-3 flex items-start gap-2.5 font-sans transition-all duration-200 ${
+                toast.isLeaving
+                    ? 'opacity-0 translate-x-3 scale-[0.98]'
+                    : 'opacity-100 translate-x-0 scale-100 animate-in fade-in slide-in-from-right-3 duration-200'
+            }`}
         >
-            <span className="u070-ic" aria-hidden="true">
-                {meta.icon}
-            </span>
+            {variant.icon}
 
-            <span className="u070-tx">
-                <b>{mainTitle}</b>
-                {subMessage && <small>{subMessage}</small>}
-            </span>
+            <div className="flex-1 min-w-0">
+                {hasTitle ? (
+                    <>
+                        <p className="text-sm font-semibold text-slate-900 leading-snug">
+                            {toast.title}
+                        </p>
+                        {toast.message && (
+                            <div className="mt-0.5 text-xs text-slate-600 leading-relaxed line-clamp-3 break-words tabular-nums">
+                                {toast.message}
+                            </div>
+                        )}
+                    </>
+                ) : (
+                    <div className="text-sm font-medium text-slate-900 leading-snug line-clamp-3 break-words tabular-nums">
+                        {toast.message}
+                    </div>
+                )}
 
-            {toast.action && (
-                <button
-                    type="button"
-                    className="u070-act"
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        toast.action?.onClick();
-                        onClose(toast.id);
-                    }}
-                >
-                    {toast.action.label}
-                </button>
-            )}
+                {toast.action && (
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            toast.action?.onClick();
+                            onClose(toast.id);
+                        }}
+                        className="mt-1.5 inline-flex items-center text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline transition-colors cursor-pointer"
+                    >
+                        {toast.action.label}
+                    </button>
+                )}
+            </div>
 
             <button
                 type="button"
-                className="u070-x"
                 aria-label="Đóng thông báo"
                 onClick={(e) => {
                     e.stopPropagation();
                     onClose(toast.id);
                 }}
+                className="p-0.5 -mt-0.5 -mr-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
             >
-                <svg viewBox="0 0 14 14" aria-hidden="true">
-                    <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" />
-                </svg>
+                <X className="w-4 h-4" />
             </button>
-
-            {toast.initialDuration > 0 && <span className="u070-bar" aria-hidden="true" />}
         </div>
     );
 };
 
 export interface ToastContainerProps {
-    toasts: ToastItem[];
+    toasts: InternalToastItem[];
     onClose: (id: string, dir?: number) => void;
-    position?: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left' | 'bottom-center';
+    position?: 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left' | 'bottom-center';
+    onPauseToast?: (id: string) => void;
+    onResumeToast?: (id: string) => void;
 }
+
+const POSITION_CLASSES: Record<NonNullable<ToastContainerProps['position']>, string> = {
+    'top-right': 'top-4 right-4 items-end',
+    'top-left': 'top-4 left-4 items-start',
+    'bottom-right': 'bottom-4 right-4 items-end',
+    'bottom-left': 'bottom-4 left-4 items-start',
+    'bottom-center': 'bottom-4 left-1/2 -translate-x-1/2 items-center',
+};
 
 export const AdminToastContainer: React.FC<ToastContainerProps> = ({
     toasts,
     onClose,
-    position = 'bottom-right',
+    position = 'top-right',
+    onPauseToast,
+    onResumeToast,
 }) => {
-    const [open, setOpen] = useState(false);
-    const [liveMessage, setLiveMessage] = useState('');
-    const zoneRef = useRef<HTMLDivElement>(null);
-    const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-    const openRef = useRef(open);
-    const toastsRef = useRef<ToastItem[]>(toasts);
-
-    useEffect(() => {
-        openRef.current = open;
-    }, [open]);
-
-    useEffect(() => {
-        toastsRef.current = toasts;
-    }, [toasts]);
-
-    const isTop = position.startsWith('top');
-
-    // Announce newest toasts via aria-live polite region
-    const prevToastsCountRef = useRef(toasts.length);
-    useEffect(() => {
-        if (toasts.length > prevToastsCountRef.current && toasts[0]) {
-            const newest = toasts[0];
-            const text = newest.title || (typeof newest.message === 'string' ? newest.message : 'Thông báo mới');
-            setLiveMessage(text);
-        }
-        prevToastsCountRef.current = toasts.length;
-    }, [toasts]);
-
-    // Layout calculation for stacking layers vs fan-out list
-    const updateLayout = useCallback(() => {
-        let acc = 0;
-        const activeToasts = (toastsRef.current as InternalToastItem[]).filter((t) => !t.isLeaving);
-
-        activeToasts.forEach((t, i) => {
-            const el = cardRefs.current.get(t.id);
-            if (!el) return;
-
-            el.classList.toggle('back', !openRef.current && i > 0);
-
-            if (openRef.current) {
-                const yVal = isTop ? `${acc}px` : `-${acc}px`;
-                el.style.setProperty('--y', yVal);
-                el.style.setProperty('--s', '1');
-                el.style.setProperty('--o', '1');
-                el.inert = false;
-                acc += el.offsetHeight + 8;
-            } else {
-                const yVal = isTop ? `${i * 14}px` : `-${i * 14}px`;
-                el.style.setProperty('--y', yVal);
-                el.style.setProperty('--s', (1 - i * 0.06).toFixed(2));
-                el.style.setProperty('--o', i > 2 ? '0' : '1');
-                el.inert = i > 0;
-            }
-
-            el.style.zIndex = `${50 - i}`;
-        });
-
-        if (zoneRef.current) {
-            const zoneHeight = openRef.current && activeToasts.length > 0 ? Math.max(68, acc) : 68;
-            zoneRef.current.style.height = `${zoneHeight}px`;
-        }
-    }, [isTop]);
-
-    // Re-run layout on state changes
-    useEffect(() => {
-        updateLayout();
-    }, [updateLayout, open, toasts]);
-
-    // High-performance countdown loop: pauses completely when hovered or focused
-    useEffect(() => {
-        let lastTime = performance.now();
-        let animId: number;
-
-        const loop = (now: number) => {
-            const dt = now - lastTime;
-            lastTime = now;
-
-            if (!openRef.current) {
-                const active = (toastsRef.current as InternalToastItem[]).filter((t) => !t.isLeaving);
-                const topToast = active[0];
-
-                if (topToast && topToast.initialDuration > 0 && topToast.left !== Infinity) {
-                    topToast.left -= dt;
-                    const cardEl = cardRefs.current.get(topToast.id);
-                    if (cardEl) {
-                        const ratio = Math.max(0, topToast.left / topToast.initialDuration);
-                        cardEl.style.setProperty('--left', ratio.toFixed(3));
-                    }
-                    if (topToast.left <= 0) {
-                        onClose(topToast.id);
-                    }
-                }
-            }
-
-            animId = requestAnimationFrame(loop);
-        };
-
-        animId = requestAnimationFrame(loop);
-        return () => cancelAnimationFrame(animId);
-    }, [onClose]);
-
-    // Hover & focus event listeners to fan out and freeze countdown
-    const handlePointerEnter = (e: React.PointerEvent) => {
-        if (e.pointerType === 'mouse') {
-            setOpen(true);
-        }
-    };
-
-    const handlePointerLeave = (e: React.PointerEvent) => {
-        if (e.pointerType === 'mouse') {
-            const zone = zoneRef.current;
-            if (zone && !zone.contains(document.activeElement)) {
-                setOpen(false);
-            }
-        }
-    };
-
-    const handleFocusIn = () => {
-        setOpen(true);
-    };
-
-    const handleFocusOut = (e: React.FocusEvent) => {
-        const zone = zoneRef.current;
-        if (zone && !zone.contains(e.relatedTarget as Node)) {
-            setOpen(false);
-        }
-    };
-
-    const handleZoneClick = (e: React.MouseEvent) => {
-        if ((e.target as HTMLElement).closest('button')) return;
-        if (toasts.length > 1) {
-            setOpen((prev) => !prev);
-        }
-    };
-
     if (toasts.length === 0) return null;
 
-    const positionClass = `u070-pos-${position} ${isTop ? 'u070-pos-top' : 'u070-pos-bottom'}`;
-
     return (
-        <aside
-            aria-label="Thông báo hệ thống"
-            className={`ux u070 u070-root ${positionClass}`}
+        <div
+            aria-live="polite"
+            aria-relevant="additions text"
+            className={`fixed z-[9999] flex flex-col gap-2 w-[calc(100vw-2rem)] max-w-sm pointer-events-none ${POSITION_CLASSES[position]}`}
         >
-            <style>{`
-                .u070 {
-                  --ux-page: #F4F2EE;
-                  --ux-surface: #FFFFFF;
-                  --ux-surface-2: #F5F3EF;
-                  --ux-surface-3: #EAE7E1;
-                  --ux-ink: #16151B;
-                  --ux-ink-2: #57535F;
-                  --ux-ink-3: #8E8A97;
-                  --ux-line: rgba(22,21,27,.09);
-                  --ux-line-2: rgba(22,21,27,.17);
-                  --ux-accent: #6A57F2;
-                  --ux-accent-2: #2F8FE0;
-                  --ux-accent-soft: rgba(106,87,242,.12);
-                  --ux-accent-ink: #FFFFFF;
-                  --ux-mint: #119C72;
-                  --ux-warn: #D6731E;
-                  --ux-danger: #D93A55;
-                  --ux-glass: rgba(255,255,255,.58);
-                  --ux-glass-line: rgba(255,255,255,.85);
-                  --ux-shadow: rgba(40,30,80,.14);
-                  --ux-shadow-strong: rgba(40,30,80,.3);
-                  --ux-grad: linear-gradient(120deg,#7B61FF,#3D8BFF 55%,#1FB89A);
-                  --ux-ease: cubic-bezier(.2,.8,.2,1);
-                  --ux-spring: cubic-bezier(.34,1.45,.64,1);
-
-                  font-family: inherit;
-                  color: var(--ux-ink);
-                  -webkit-font-smoothing: antialiased;
-                  letter-spacing: -.01em;
-                  -webkit-tap-highlight-color: transparent;
-                  word-break: keep-all;
-                  overflow-wrap: break-word;
-                }
-
-                @media (prefers-color-scheme: dark) {
-                  :root:not([data-theme="light"]) .u070 {
-                    --ux-page: #07080D;
-                    --ux-surface: #13141C;
-                    --ux-surface-2: #1A1B25;
-                    --ux-surface-3: #252632;
-                    --ux-ink: #F4F0E8;
-                    --ux-ink-2: rgba(244,240,232,.68);
-                    --ux-ink-3: rgba(244,240,232,.42);
-                    --ux-line: rgba(255,255,255,.08);
-                    --ux-line-2: rgba(255,255,255,.16);
-                    --ux-accent: #B7A4FF;
-                    --ux-accent-2: #7DB4FF;
-                    --ux-accent-soft: rgba(183,164,255,.15);
-                    --ux-accent-ink: #0B0C12;
-                    --ux-mint: #7EE8C0;
-                    --ux-warn: #FFB26B;
-                    --ux-danger: #FF7D8C;
-                    --ux-glass: rgba(255,255,255,.07);
-                    --ux-glass-line: rgba(255,255,255,.18);
-                    --ux-shadow: rgba(0,0,0,.45);
-                    --ux-shadow-strong: rgba(0,0,0,.72);
-                    --ux-grad: linear-gradient(120deg,#B7A4FF,#7DB4FF 55%,#A5F2D3);
-                  }
-                }
-
-                :root[data-theme="dark"] .u070,
-                .dark .u070,
-                [data-theme="dark"] .u070 {
-                  --ux-page: #07080D;
-                  --ux-surface: #13141C;
-                  --ux-surface-2: #1A1B25;
-                  --ux-surface-3: #252632;
-                  --ux-ink: #F4F0E8;
-                  --ux-ink-2: rgba(244,240,232,.68);
-                  --ux-ink-3: rgba(244,240,232,.42);
-                  --ux-line: rgba(255,255,255,.08);
-                  --ux-line-2: rgba(255,255,255,.16);
-                  --ux-accent: #B7A4FF;
-                  --ux-accent-2: #7DB4FF;
-                  --ux-accent-soft: rgba(183,164,255,.15);
-                  --ux-accent-ink: #0B0C12;
-                  --ux-mint: #7EE8C0;
-                  --ux-warn: #FFB26B;
-                  --ux-danger: #FF7D8C;
-                  --ux-glass: rgba(255,255,255,.07);
-                  --ux-glass-line: rgba(255,255,255,.18);
-                  --ux-shadow: rgba(0,0,0,.45);
-                  --ux-shadow-strong: rgba(0,0,0,.72);
-                  --ux-grad: linear-gradient(120deg,#B7A4FF,#7DB4FF 55%,#A5F2D3);
-                }
-
-                .u070, .u070 *, .u070 *::before, .u070 *::after {
-                  box-sizing: border-box;
-                }
-
-                :where(.u070) :is(button,input,textarea,select) {
-                  font: inherit;
-                  color: inherit;
-                }
-                :where(.u070) button {
-                  cursor: pointer;
-                }
-                .u070 :focus-visible {
-                  outline: 2px solid var(--ux-accent);
-                  outline-offset: 3px;
-                }
-                .u070 [hidden] {
-                  display: none !important;
-                }
-
-                @media (prefers-reduced-motion: reduce) {
-                  .u070, .u070 *, .u070 *::before, .u070 *::after {
-                    animation-duration: .001ms !important;
-                    animation-iteration-count: 1 !important;
-                    transition-duration: .001ms !important;
-                    scroll-behavior: auto !important;
-                  }
-                }
-
-                .u070-root {
-                  position: fixed;
-                  z-index: 9999;
-                  pointer-events: none;
-                  width: 360px;
-                  max-width: calc(100vw - 32px);
-                }
-                .u070-pos-bottom-right {
-                  bottom: 24px;
-                  right: 24px;
-                }
-                .u070-pos-bottom-left {
-                  bottom: 24px;
-                  left: 24px;
-                }
-                .u070-pos-top-right {
-                  top: 24px;
-                  right: 24px;
-                }
-                .u070-pos-top-left {
-                  top: 24px;
-                  left: 24px;
-                }
-                .u070-pos-bottom-center {
-                  bottom: 24px;
-                  left: 50%;
-                  transform: translateX(-50%);
-                }
-
-                @media (max-width: 640px) {
-                  .u070-root.u070-pos-bottom-right,
-                  .u070-root.u070-pos-bottom-left,
-                  .u070-root.u070-pos-bottom-center {
-                    left: 16px;
-                    right: 16px;
-                    bottom: 16px;
-                    width: auto;
-                    max-width: none;
-                    transform: none;
-                  }
-                  .u070-root.u070-pos-top-right,
-                  .u070-root.u070-pos-top-left {
-                    left: 16px;
-                    right: 16px;
-                    top: 16px;
-                    width: auto;
-                    max-width: none;
-                    transform: none;
-                  }
-                }
-
-                .u070-zone {
-                  position: relative;
-                  width: 100%;
-                  outline: none;
-                  pointer-events: auto;
-                  transition: height .35s var(--ux-spring);
-                }
-
-                .u070-t {
-                  position: absolute;
-                  left: 0;
-                  right: 0;
-                  display: flex;
-                  align-items: center;
-                  gap: 12px;
-                  min-height: 68px;
-                  padding: 12px 14px 12px 14px;
-                  border-radius: 20px;
-                  background: var(--ux-surface);
-                  box-shadow: 0 0 0 1px var(--ux-line), 0 16px 30px -18px var(--ux-shadow-strong);
-                  transform: translate(var(--dx, 0px), var(--y, 0px)) scale(var(--s, 1));
-                  opacity: var(--o, 1);
-                  transition: transform .5s var(--ux-spring), opacity .35s;
-                  touch-action: pan-y;
-                  user-select: none;
-                  -webkit-user-select: none;
-                  pointer-events: auto;
-                  cursor: grab;
-                }
-                .u070-t:active {
-                  cursor: grabbing;
-                }
-                .u070-pos-bottom .u070-t {
-                  bottom: 0;
-                  transform-origin: 50% 100%;
-                }
-                .u070-pos-top .u070-t {
-                  top: 0;
-                  transform-origin: 50% 0%;
-                }
-                .u070-t.drag {
-                  transition: none !important;
-                }
-                .u070-pos-bottom .u070-t.enter {
-                  transform: translateY(90px) scale(.9);
-                  opacity: 0;
-                }
-                .u070-pos-top .u070-t.enter {
-                  transform: translateY(-90px) scale(.9);
-                  opacity: 0;
-                }
-                .u070-t.leave {
-                  transform: translate(var(--dx, 0px), var(--y, 0px)) scale(var(--s, 1));
-                  opacity: 0;
-                  pointer-events: none;
-                }
-                .u070-t.leave.side {
-                  transform: translate(calc(var(--dir, 1) * 420px), var(--y, 0px)) rotate(calc(var(--dir, 1) * 8deg));
-                  opacity: 0;
-                  pointer-events: none;
-                }
-                .u070-t > * {
-                  transition: opacity .25s;
-                }
-                .u070-t.back > * {
-                  opacity: 0;
-                  pointer-events: none;
-                }
-                .u070-ic {
-                  width: 36px;
-                  height: 36px;
-                  flex: none;
-                  border-radius: 12px;
-                  display: grid;
-                  place-items: center;
-                  background: color-mix(in srgb, var(--c) 15%, transparent);
-                  color: var(--c);
-                  transition: background .3s, color .3s;
-                }
-                .u070-ic svg {
-                  width: 18px;
-                  height: 18px;
-                  fill: none;
-                  stroke: currentColor;
-                  stroke-width: 2.4;
-                  stroke-linecap: round;
-                  stroke-linejoin: round;
-                }
-                .u070-ic i {
-                  width: 18px;
-                  height: 18px;
-                  border-radius: 50%;
-                  border: 2.5px solid currentColor;
-                  border-right-color: transparent;
-                  animation: u070-spin .7s linear infinite;
-                }
-                @keyframes u070-spin {
-                  to { transform: rotate(360deg); }
-                }
-                .u070-tx {
-                  flex: 1;
-                  min-width: 0;
-                }
-                .u070-tx b {
-                  display: block;
-                  font-size: 14px;
-                  font-weight: 750;
-                  letter-spacing: -.02em;
-                  color: var(--ux-ink);
-                  line-height: 1.3;
-                }
-                .u070-tx small {
-                  display: block;
-                  margin-top: 2px;
-                  font-size: 12.5px;
-                  font-weight: 550;
-                  color: var(--ux-ink-3);
-                  line-height: 1.35;
-                  white-space: normal;
-                  overflow: hidden;
-                  text-overflow: ellipsis;
-                  display: -webkit-box;
-                  -webkit-line-clamp: 2;
-                  -webkit-box-orient: vertical;
-                }
-                .u070-act {
-                  height: 32px;
-                  padding: 0 11px;
-                  border: 0;
-                  border-radius: 10px;
-                  background: var(--ux-surface-2);
-                  font-size: 12.5px;
-                  font-weight: 750;
-                  color: var(--ux-ink);
-                  white-space: nowrap;
-                  flex-shrink: 0;
-                  transition: background .2s, transform .2s;
-                }
-                .u070-act:hover {
-                  background: var(--ux-surface-3);
-                }
-                .u070-act:active {
-                  transform: scale(.95);
-                }
-                .u070-x {
-                  width: 30px;
-                  height: 30px;
-                  flex: none;
-                  border: 0;
-                  padding: 0;
-                  border-radius: 50%;
-                  display: grid;
-                  place-items: center;
-                  background: none;
-                  color: var(--ux-ink-3);
-                  transition: background .2s, color .2s;
-                }
-                .u070-x:hover {
-                  background: var(--ux-surface-2);
-                  color: var(--ux-ink);
-                }
-                .u070-x svg {
-                  width: 14px;
-                  height: 14px;
-                  fill: none;
-                  stroke: currentColor;
-                  stroke-width: 2.4;
-                  stroke-linecap: round;
-                }
-                .u070-act:focus-visible, .u070-x:focus-visible {
-                  outline: 2px solid var(--ux-accent);
-                  outline-offset: 1px;
-                }
-                .u070-bar {
-                  position: absolute;
-                  left: 16px;
-                  right: 16px;
-                  bottom: 0;
-                  height: 2px;
-                  border-radius: 2px;
-                  background: var(--c);
-                  opacity: .5;
-                  transform-origin: 0 50%;
-                  transform: scaleX(var(--left, 1));
-                  transition: background .3s;
-                }
-                .u070-live {
-                  position: absolute;
-                  width: 1px;
-                  height: 1px;
-                  overflow: hidden;
-                  clip: rect(0 0 0 0);
-                }
-            `}</style>
-
-            <div
-                ref={zoneRef}
-                className="u070-zone"
-                role="region"
-                aria-label="Notifications"
-                tabIndex={-1}
-                onPointerEnter={handlePointerEnter}
-                onPointerLeave={handlePointerLeave}
-                onFocusCapture={handleFocusIn}
-                onBlurCapture={handleFocusOut}
-                onClick={handleZoneClick}
-            >
-                {(toasts as InternalToastItem[]).map((item) => (
-                    <AdminToastCard
-                        key={item.id}
-                        toast={item}
-                        onClose={onClose}
-                        onReLayout={updateLayout}
-                        domRef={(el) => {
-                            if (el) cardRefs.current.set(item.id, el);
-                            else cardRefs.current.delete(item.id);
-                        }}
-                    />
-                ))}
-
-                <div className="u070-live" aria-live="polite">
-                    {liveMessage}
-                </div>
-            </div>
-        </aside>
+            {toasts.map((item) => (
+                <AdminToastCard
+                    key={item.id}
+                    toast={item}
+                    onClose={onClose}
+                    onMouseEnter={() => onPauseToast?.(item.id)}
+                    onMouseLeave={() => onResumeToast?.(item.id)}
+                />
+            ))}
+        </div>
     );
 };
 
 export interface ToastProviderProps {
     children: React.ReactNode;
-    position?: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left' | 'bottom-center';
+    position?: ToastContainerProps['position'];
     defaultDuration?: number;
 }
 
 export const ToastProvider: React.FC<ToastProviderProps> = ({
     children,
-    position = 'bottom-right',
-    defaultDuration = 4500,
+    position = 'top-right',
+    defaultDuration = 4000,
 }) => {
     const [toasts, setToasts] = useState<InternalToastItem[]>([]);
+    const timersRef = useRef<Map<string, { timerId: ReturnType<typeof setTimeout>; remaining: number; startedAt: number }>>(
+        new Map()
+    );
+    const recentToastRef = useRef<{ signature: string; at: number } | null>(null);
 
-    const removeToast = useCallback((id: string, dir?: number) => {
-        const el = document.getElementById(id);
-        if (el) {
-            el.classList.add('leave');
-            if (dir) {
-                el.style.setProperty('--dir', String(dir));
-                el.classList.add('side');
-            }
+    const clearTimer = useCallback((id: string) => {
+        const entry = timersRef.current.get(id);
+        if (entry) {
+            clearTimeout(entry.timerId);
+            timersRef.current.delete(id);
         }
+    }, []);
 
-        setToasts((prev) =>
-            prev.map((item) => {
-                if (item.id === id) {
-                    return { ...item, isLeaving: true, leaveDir: dir || 0 };
-                }
-                return item;
-            })
-        );
+    const removeToast = useCallback(
+        (id: string) => {
+            clearTimer(id);
+            setToasts((prev) =>
+                prev.map((item) => (item.id === id ? { ...item, isLeaving: true } : item))
+            );
+            setTimeout(() => {
+                setToasts((prev) => prev.filter((item) => item.id !== id));
+            }, 200);
+        },
+        [clearTimer]
+    );
 
-        setTimeout(() => {
-            setToasts((prev) => prev.filter((item) => item.id !== id));
-        }, 450);
+    const scheduleDismiss = useCallback(
+        (id: string, duration: number) => {
+            clearTimer(id);
+            if (!duration || duration <= 0 || !Number.isFinite(duration)) return;
+            const startedAt = Date.now();
+            const timerId = setTimeout(() => {
+                timersRef.current.delete(id);
+                removeToast(id);
+            }, duration);
+            timersRef.current.set(id, { timerId, remaining: duration, startedAt });
+        },
+        [clearTimer, removeToast]
+    );
+
+    const pauseToast = useCallback((id: string) => {
+        const entry = timersRef.current.get(id);
+        if (!entry) return;
+        clearTimeout(entry.timerId);
+        const elapsed = Date.now() - entry.startedAt;
+        entry.remaining = Math.max(400, entry.remaining - elapsed);
+    }, []);
+
+    const resumeToast = useCallback(
+        (id: string) => {
+            const entry = timersRef.current.get(id);
+            if (!entry) return;
+            scheduleDismiss(id, entry.remaining);
+        },
+        [scheduleDismiss]
+    );
+
+    // Cleanup all timers on unmount
+    useEffect(() => {
+        const timers = timersRef.current;
+        return () => {
+            timers.forEach((entry) => clearTimeout(entry.timerId));
+            timers.clear();
+        };
     }, []);
 
     const updateToast = useCallback(
         (id: string, updates: Partial<ToastItem>) => {
             setToasts((prev) =>
                 prev.map((item) => {
-                    if (item.id === id) {
-                        const newType = updates.type ?? item.type;
-                        const newDuration =
-                            updates.duration !== undefined
-                                ? updates.duration
-                                : item.initialDuration || defaultDuration;
+                    if (item.id !== id) return item;
+                    const nextType = updates.type ?? item.type;
+                    const isWaitType = nextType === 'wait' || nextType === 'loading';
+                    const nextDuration =
+                        updates.duration !== undefined
+                            ? updates.duration
+                            : isWaitType
+                            ? 0
+                            : defaultDuration;
 
-                        return {
-                            ...item,
-                            ...updates,
-                            type: newType,
-                            left: newDuration > 0 ? newDuration : Infinity,
-                            initialDuration: newDuration,
-                        };
+                    if (isWaitType) {
+                        clearTimer(id);
+                    } else if (nextDuration > 0) {
+                        scheduleDismiss(id, nextDuration);
                     }
-                    return item;
+
+                    return {
+                        ...item,
+                        ...updates,
+                        duration: nextDuration,
+                    };
                 })
             );
         },
-        [defaultDuration]
+        [defaultDuration, clearTimer, scheduleDismiss]
     );
 
     const clearAllToasts = useCallback(() => {
-        setToasts((prev) =>
-            prev.map((item) => ({ ...item, isLeaving: true, leaveDir: 0 }))
-        );
+        timersRef.current.forEach((entry) => clearTimeout(entry.timerId));
+        timersRef.current.clear();
+        setToasts((prev) => prev.map((item) => ({ ...item, isLeaving: true })));
         setTimeout(() => {
             setToasts([]);
-        }, 450);
+        }, 200);
     }, []);
 
     const addToast = useCallback(
         (toast: Omit<ToastItem, 'id'>): string => {
+            // Deduplicate identical consecutive toasts within 800ms to prevent spam
+            if (typeof toast.message === 'string') {
+                const sig = `${toast.type}|${toast.title ?? ''}|${toast.message}`;
+                const now = Date.now();
+                if (
+                    recentToastRef.current &&
+                    recentToastRef.current.signature === sig &&
+                    now - recentToastRef.current.at < 800
+                ) {
+                    return '';
+                }
+                recentToastRef.current = { signature: sig, at: now };
+            }
+
             const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
             const isWaitType = toast.type === 'wait' || toast.type === 'loading';
-            const duration = toast.duration !== undefined ? toast.duration : defaultDuration;
-            const initialLeft = isWaitType ? Infinity : (duration > 0 ? duration : Infinity);
+            const duration =
+                toast.duration !== undefined ? toast.duration : isWaitType ? 0 : defaultDuration;
 
             const newToast: InternalToastItem = {
                 id,
                 duration,
-                initialDuration: duration,
-                left: initialLeft,
-                isEntering: true,
                 ...toast,
             };
 
-            setToasts((prev) => [newToast, ...prev]);
+            setToasts((prev) => [newToast, ...prev].slice(0, 5));
 
-            // If autoDone is enabled for wait toasts, transition to done after autoDoneDuration
+            if (!isWaitType && duration > 0) {
+                scheduleDismiss(id, duration);
+            }
+
             if (isWaitType && toast.autoDone) {
-                const isReducedMotion =
-                    typeof window !== 'undefined' &&
-                    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                const autoDoneTimeout = toast.autoDoneDuration || (isReducedMotion ? 300 : 1800);
+                const autoDoneTimeout = toast.autoDoneDuration || 1800;
                 setTimeout(() => {
                     updateToast(id, {
                         type: 'success',
@@ -950,10 +453,9 @@ export const ToastProvider: React.FC<ToastProviderProps> = ({
 
             return id;
         },
-        [defaultDuration, updateToast]
+        [defaultDuration, scheduleDismiss, updateToast]
     );
 
-    // Bind to global toast helper for utility use outside React tree
     useEffect(() => {
         globalAddToast = addToast;
         return () => {
@@ -1002,13 +504,17 @@ export const ToastProvider: React.FC<ToastProviderProps> = ({
             promise: Promise<T>,
             msgs: {
                 loading?: { title?: string; message: React.ReactNode };
-                success?: { title?: string; message: React.ReactNode } | ((data: T) => { title?: string; message: React.ReactNode });
-                error?: { title?: string; message: React.ReactNode } | ((err: unknown) => { title?: string; message: React.ReactNode });
+                success?:
+                    | { title?: string; message: React.ReactNode }
+                    | ((data: T) => { title?: string; message: React.ReactNode });
+                error?:
+                    | { title?: string; message: React.ReactNode }
+                    | ((err: unknown) => { title?: string; message: React.ReactNode });
             }
         ): Promise<T> => {
             const id = addToast({
-                type: 'wait',
-                title: msgs.loading?.title ?? 'Đang lưu...',
+                type: 'loading',
+                title: msgs.loading?.title ?? 'Đang xử lý...',
                 message: msgs.loading?.message ?? 'Vui lòng chờ trong giây lát',
                 duration: 0,
             });
@@ -1018,20 +524,15 @@ export const ToastProvider: React.FC<ToastProviderProps> = ({
                     const succ = typeof msgs.success === 'function' ? msgs.success(data) : msgs.success;
                     updateToast(id, {
                         type: 'success',
-                        title: succ?.title ?? 'Hoàn tất',
-                        message: succ?.message ?? 'Đã lưu thành công!',
+                        title: succ?.title ?? 'Thao tác hoàn tất',
+                        message: succ?.message ?? 'Dữ liệu đã được cập nhật.',
                         duration: defaultDuration,
                     });
                     return data;
                 })
                 .catch((err) => {
                     const errConf = typeof msgs.error === 'function' ? msgs.error(err) : msgs.error;
-                    const errMsg =
-                        err instanceof Error
-                            ? err.message
-                            : typeof err === 'string'
-                            ? err
-                            : 'Có lỗi xảy ra khi xử lý dữ liệu';
+                    const errMsg = extractApiErrorMessage(err, 'Có lỗi xảy ra khi xử lý dữ liệu.');
                     updateToast(id, {
                         type: 'error',
                         title: errConf?.title ?? 'Lỗi xử lý',
@@ -1084,6 +585,8 @@ export const ToastProvider: React.FC<ToastProviderProps> = ({
                 toasts={toasts}
                 onClose={removeToast}
                 position={position}
+                onPauseToast={pauseToast}
+                onResumeToast={resumeToast}
             />
         </ToastContext.Provider>
     );

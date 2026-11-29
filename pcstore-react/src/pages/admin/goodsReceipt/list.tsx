@@ -1616,11 +1616,28 @@ export default function GoodsReceiptList() {
                 onClose={() => setIsAddModalOpen(false)}
                 title="Tạo phiếu nhập hàng mới"
                 subtitle="Chọn đơn đặt hàng (PO) đã duyệt và thiết lập thông tin tiếp nhận ban đầu"
-                icon={Ticket}
                 size="lg"
                 onSubmit={handleCreateReceipt}
-                isSubmitting={isSubmitting}
-                submitText="Tạo phiếu nhập"
+                footer={
+                    <AdminModalFooter>
+                        <AdminButton
+                            type="button"
+                            variant="secondary"
+                            onClick={() => setIsAddModalOpen(false)}
+                            disabled={isSubmitting}
+                        >
+                            Hủy bỏ
+                        </AdminButton>
+                        <AdminButton
+                            type="submit"
+                            variant="primary"
+                            isLoading={isSubmitting}
+                            disabled={isSubmitting}
+                        >
+                            Tạo phiếu nhập
+                        </AdminButton>
+                    </AdminModalFooter>
+                }
             >
                 <div className="space-y-4">
                     {/* Select PO */}
@@ -1645,29 +1662,31 @@ export default function GoodsReceiptList() {
                         </p>
                     </div>
 
-                    {/* Flat PO Summary Strip if selected */}
+                    {/* Metadata Summary Grid if PO selected */}
                     {formPoId > 0 && poMap.get(formPoId) && (
-                        <div className="p-3.5 bg-slate-50 rounded-md border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                            <div className="space-y-1">
-                                <div className="text-slate-500">
-                                    Mã đơn PO:{' '}
-                                    <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                                        {poMap.get(formPoId)?.code}
-                                    </span>
-                                </div>
-                                <div className="text-slate-500">
-                                    Tên đơn / NCC:{' '}
-                                    <span className="font-medium text-slate-900">{poMap.get(formPoId)?.name || '---'}</span>
+                        <div className="border border-slate-200 rounded-md grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 text-xs tabular-nums">
+                            <div>
+                                <div className="text-slate-500">Mã đơn PO</div>
+                                <div className="font-mono font-semibold text-slate-900 mt-0.5">
+                                    {poMap.get(formPoId)?.code}
                                 </div>
                             </div>
-                            <div className="space-y-1 sm:text-right tabular-nums">
-                                <div className="text-slate-500">
-                                    Tổng giá trị PO:{' '}
-                                    <span className="font-semibold text-slate-900">{formatVND(poMap.get(formPoId)?.totalAmount)}</span>
+                            <div>
+                                <div className="text-slate-500">Tên đơn / NCC</div>
+                                <div className="font-medium text-slate-900 mt-0.5 truncate">
+                                    {poMap.get(formPoId)?.name || '---'}
                                 </div>
-                                <div className="text-slate-500">
-                                    Trạng thái PO:{' '}
-                                    <span className="font-medium text-slate-800">{poMap.get(formPoId)?.status}</span>
+                            </div>
+                            <div>
+                                <div className="text-slate-500">Tổng giá trị PO</div>
+                                <div className="font-semibold text-slate-900 mt-0.5">
+                                    {formatVND(poMap.get(formPoId)?.totalAmount)}
+                                </div>
+                            </div>
+                            <div>
+                                <div className="text-slate-500">Trạng thái PO</div>
+                                <div className="font-medium text-slate-800 mt-0.5">
+                                    {poMap.get(formPoId)?.status}
                                 </div>
                             </div>
                         </div>
@@ -1690,27 +1709,27 @@ export default function GoodsReceiptList() {
                                 </div>
                             ) : (
                                 <div className="border border-slate-200 rounded-md overflow-x-auto max-h-48 overflow-y-auto">
-                                    <table className="w-full text-left text-xs">
-                                        <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 sticky top-0">
+                                    <table className="w-full text-left text-sm">
+                                        <thead className="bg-slate-50 text-slate-600 text-xs font-semibold border-b border-slate-200 sticky top-0">
                                             <tr>
-                                                <th className="px-3 py-2">Mặt hàng</th>
-                                                <th className="px-3 py-2 text-right">Đặt mua</th>
-                                                <th className="px-3 py-2 text-right">Đã nhận</th>
-                                                <th className="px-3 py-2 text-right">Còn lại</th>
-                                                <th className="px-3 py-2 text-right">Đơn giá</th>
+                                                <th className="py-2 px-3">Mặt hàng</th>
+                                                <th className="py-2 px-3 text-right">Đặt mua</th>
+                                                <th className="py-2 px-3 text-right">Đã nhận</th>
+                                                <th className="py-2 px-3 text-right">Còn lại</th>
+                                                <th className="py-2 px-3 text-right">Đơn giá</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-200/80 bg-white">
                                             {formItems.map((item) => (
                                                 <tr key={item.purchaseOrderItemId} className="hover:bg-slate-50">
-                                                    <td className="px-3 py-2">
+                                                    <td className="py-2 px-3">
                                                         <div className="font-medium text-slate-900 line-clamp-1">{item.productName}</div>
                                                         <div className="text-[11px] font-mono tabular-nums text-slate-500">{item.productCode}</div>
                                                     </td>
-                                                    <td className="px-3 py-2 text-right text-slate-800 tabular-nums">{item.quantityOrder}</td>
-                                                    <td className="px-3 py-2 text-right text-slate-600 tabular-nums">{item.quantityReceivedBefore}</td>
-                                                    <td className="px-3 py-2 text-right font-semibold text-slate-900 tabular-nums">{item.remainingQuantity}</td>
-                                                    <td className="px-3 py-2 text-right text-slate-800 tabular-nums whitespace-nowrap">{formatVND(item.actualUnitCost)}</td>
+                                                    <td className="py-2 px-3 text-right text-slate-800 tabular-nums">{item.quantityOrder}</td>
+                                                    <td className="py-2 px-3 text-right text-slate-600 tabular-nums">{item.quantityReceivedBefore}</td>
+                                                    <td className="py-2 px-3 text-right font-semibold text-slate-900 tabular-nums">{item.remainingQuantity}</td>
+                                                    <td className="py-2 px-3 text-right text-slate-800 tabular-nums whitespace-nowrap">{formatVND(item.actualUnitCost)}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
@@ -1720,9 +1739,9 @@ export default function GoodsReceiptList() {
                         </div>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                         {/* Receipt Code */}
-                        <div>
+                        <div className="md:col-span-5">
                             <AdminLabel required>Mã phiếu nhập</AdminLabel>
                             <div className="flex gap-2">
                                 <AdminInput
@@ -1747,7 +1766,7 @@ export default function GoodsReceiptList() {
                         </div>
 
                         {/* Receipt Name */}
-                        <div>
+                        <div className="md:col-span-4">
                             <AdminLabel>Tên phiếu nhập</AdminLabel>
                             <AdminInput
                                 type="text"
@@ -1758,7 +1777,7 @@ export default function GoodsReceiptList() {
                         </div>
 
                         {/* Received At */}
-                        <div className="md:col-span-2">
+                        <div className="md:col-span-3">
                             <AdminLabel>Thời gian nhận hàng</AdminLabel>
                             <AdminInput
                                 type="datetime-local"
@@ -1770,7 +1789,7 @@ export default function GoodsReceiptList() {
                     </div>
 
                     {/* Subtle Workflow Note */}
-                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-600 flex items-start gap-2">
+                    <div className="p-3 bg-slate-50/60 border border-slate-200 rounded-md text-xs text-slate-600 flex items-start gap-2">
                         <Barcode className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
                         <div>
                             Sau khi tạo phiếu, cửa sổ quét Serial sẽ tự động mở để kiểm đếm linh kiện. Khi hoàn thành nhập kho, đơn PO liên kết sẽ chuyển sang trạng thái <strong className="text-slate-800">Đã nhận đủ</strong>.
@@ -1787,14 +1806,31 @@ export default function GoodsReceiptList() {
                 onClose={() => setIsEditModalOpen(false)}
                 title={`Chỉnh sửa phiếu nhập: ${formCode}`}
                 subtitle="Cập nhật thông tin cơ bản của phiếu nhập hàng nháp"
-                icon={Edit}
                 size="md"
                 onSubmit={handleEditReceiptInfo}
-                isSubmitting={isSubmitting}
-                submitText="Lưu thay đổi"
+                footer={
+                    <AdminModalFooter>
+                        <AdminButton
+                            type="button"
+                            variant="secondary"
+                            onClick={() => setIsEditModalOpen(false)}
+                            disabled={isSubmitting}
+                        >
+                            Hủy bỏ
+                        </AdminButton>
+                        <AdminButton
+                            type="submit"
+                            variant="primary"
+                            isLoading={isSubmitting}
+                            disabled={isSubmitting}
+                        >
+                            Cập nhật phiếu nhập
+                        </AdminButton>
+                    </AdminModalFooter>
+                }
             >
-                <div className="space-y-4">
-                    <div>
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="md:col-span-6">
                         <AdminLabel required>Mã phiếu nhập</AdminLabel>
                         <AdminInput
                             type="text"
@@ -1804,21 +1840,21 @@ export default function GoodsReceiptList() {
                             required
                         />
                     </div>
-                    <div>
-                        <AdminLabel>Tên phiếu nhập</AdminLabel>
-                        <AdminInput
-                            type="text"
-                            value={formName}
-                            onChange={(e) => setFormName(e.target.value)}
-                        />
-                    </div>
-                    <div>
+                    <div className="md:col-span-6">
                         <AdminLabel>Thời gian nhận hàng</AdminLabel>
                         <AdminInput
                             type="datetime-local"
                             value={formReceivedAt}
                             onChange={(e) => setFormReceivedAt(e.target.value)}
                             className="tabular-nums"
+                        />
+                    </div>
+                    <div className="md:col-span-12">
+                        <AdminLabel>Tên phiếu nhập</AdminLabel>
+                        <AdminInput
+                            type="text"
+                            value={formName}
+                            onChange={(e) => setFormName(e.target.value)}
                         />
                     </div>
                 </div>
@@ -1839,11 +1875,10 @@ export default function GoodsReceiptList() {
                         </div>
                     }
                     subtitle={`${scanningReceipt.name} • PO: ${scanningReceipt.poCode} • ${scanningReceipt.supplierName}`}
-                    icon={Barcode}
                     size="2xl"
                     showFooter={true}
                     footer={
-                        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between w-full gap-3">
+                        <AdminModalFooter className="justify-between">
                             <div className="flex items-center gap-3 text-xs text-slate-600 tabular-nums flex-wrap">
                                 <span>
                                     Tổng Serial: <strong className="text-slate-900">{totalScannedSerials}</strong>
@@ -1894,13 +1929,12 @@ export default function GoodsReceiptList() {
                                     disabled={isSavingSerials || isCompletingReceipt || totalScannedSerials === 0}
                                     isLoading={isCompletingReceipt}
                                     icon={CheckCircle2}
-                                    className="!bg-emerald-600 hover:!bg-emerald-700"
                                     title="Xác nhận hoàn tất phiếu nhập và chuyển trạng thái đơn PO sang ĐÃ NHẬN"
                                 >
                                     Hoàn thành nhập kho
                                 </AdminButton>
                             </div>
-                        </div>
+                        </AdminModalFooter>
                     }
                 >
                     <div className="space-y-4">
@@ -2222,14 +2256,13 @@ export default function GoodsReceiptList() {
                         </div>
                     }
                     subtitle={`${selectedReceipt.name} • ${selectedReceipt.receivedAt}`}
-                    icon={Ticket}
                     size="2xl"
                     tabs={detailTabs}
                     activeTab={activeDetailTab}
                     onTabChange={(t) => setActiveDetailTab(t as any)}
                     showFooter={true}
                     footer={
-                        <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+                        <AdminModalFooter className="justify-between">
                             <div className="text-xs text-slate-500 tabular-nums">
                                 Tổng giá trị phiếu:{' '}
                                 <strong className="text-sm font-semibold text-slate-900">
@@ -2268,7 +2301,6 @@ export default function GoodsReceiptList() {
                                             variant="primary"
                                             onClick={() => handleRequestStatusAction(selectedReceipt, 'CONFIRMED')}
                                             icon={CheckCircle2}
-                                            className="!bg-emerald-600 hover:!bg-emerald-700"
                                         >
                                             Xác nhận nhập kho
                                         </AdminButton>
@@ -2294,14 +2326,14 @@ export default function GoodsReceiptList() {
                                     Đóng
                                 </AdminButton>
                             </div>
-                        </div>
+                        </AdminModalFooter>
                     }
                 >
                     {/* Tab 1: Overview */}
                     {activeDetailTab === 'overview' && (
                         <div className="space-y-4">
-                            {/* Flat Status Description Bar */}
-                            <div className="p-3.5 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-600 flex items-center justify-between gap-3">
+                            {/* Status Description Bar */}
+                            <div className="p-3.5 rounded-md border border-slate-200 bg-slate-50/60 text-xs text-slate-600 flex items-center justify-between gap-3">
                                 <div className="flex items-center gap-2.5">
                                     {renderReceiptStatusIndicator(selectedReceipt.status)}
                                     <span className="text-slate-300">|</span>
@@ -2309,30 +2341,30 @@ export default function GoodsReceiptList() {
                                 </div>
                             </div>
 
-                            {/* Flat 4-column Summary Strip */}
-                            <div className="border border-slate-200 rounded-md bg-white grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 divide-x divide-slate-200 tabular-nums">
-                                <div className="p-3.5">
+                            {/* Metadata Summary Grid */}
+                            <div className="border border-slate-200 rounded-md grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 tabular-nums">
+                                <div>
                                     <div className="text-xs text-slate-500">Tổng SL thực nhận</div>
                                     <div className="text-lg font-semibold text-slate-900 mt-0.5">
                                         {selectedReceipt.totalQuantityReceived}{' '}
                                         <span className="text-xs font-normal text-slate-500">SP</span>
                                     </div>
                                 </div>
-                                <div className="p-3.5">
+                                <div>
                                     <div className="text-xs text-slate-500">Đạt chuẩn vào kho</div>
                                     <div className="text-lg font-semibold text-emerald-700 mt-0.5">
                                         {selectedReceipt.totalQuantityAccepted}{' '}
                                         <span className="text-xs font-normal text-slate-500">SP</span>
                                     </div>
                                 </div>
-                                <div className="p-3.5">
+                                <div>
                                     <div className="text-xs text-slate-500">Lỗi / Chờ trả NCC</div>
                                     <div className="text-lg font-semibold text-rose-700 mt-0.5">
                                         {selectedReceipt.totalQuantityDefective}{' '}
                                         <span className="text-xs font-normal text-slate-500">SP</span>
                                     </div>
                                 </div>
-                                <div className="p-3.5">
+                                <div>
                                     <div className="text-xs text-slate-500">Tổng giá trị phiếu</div>
                                     <div className="text-lg font-semibold text-slate-900 mt-0.5">
                                         {formatVND(selectedReceipt.totalAmount)}
@@ -2393,16 +2425,16 @@ export default function GoodsReceiptList() {
                     {activeDetailTab === 'items' && (
                         <div className="space-y-3">
                             <div className="border border-slate-200 rounded-md overflow-x-auto bg-white">
-                                <table className="w-full text-left text-xs">
-                                    <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                                <table className="w-full text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs font-semibold border-b border-slate-200">
                                         <tr>
-                                            <th className="px-3.5 py-2.5 w-10 text-center">#</th>
-                                            <th className="px-3.5 py-2.5">Mặt hàng</th>
-                                            <th className="px-3.5 py-2.5 text-right">Đơn giá nhập</th>
-                                            <th className="px-3.5 py-2.5 text-right">Tổng nhận</th>
-                                            <th className="px-3.5 py-2.5 text-right">Đạt chuẩn</th>
-                                            <th className="px-3.5 py-2.5 text-right">Lỗi hỏng</th>
-                                            <th className="px-3.5 py-2.5 text-right">Thành tiền</th>
+                                            <th className="py-2 px-3 w-10 text-center">#</th>
+                                            <th className="py-2 px-3">Mặt hàng</th>
+                                            <th className="py-2 px-3 text-right">Đơn giá nhập</th>
+                                            <th className="py-2 px-3 text-right">Tổng nhận</th>
+                                            <th className="py-2 px-3 text-right">Đạt chuẩn</th>
+                                            <th className="py-2 px-3 text-right">Lỗi hỏng</th>
+                                            <th className="py-2 px-3 text-right">Thành tiền</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-200/80">
@@ -2410,8 +2442,8 @@ export default function GoodsReceiptList() {
                                             const itemInfo = getDetailItemInfo(it.purchaseOrderItemId);
                                             return (
                                             <tr key={it.id || idx} className="hover:bg-slate-50/80">
-                                                <td className="px-3.5 py-2.5 text-center text-slate-400 font-mono tabular-nums">{idx + 1}</td>
-                                                <td className="px-3.5 py-2.5">
+                                                <td className="py-2 px-3 text-center text-slate-400 text-xs font-mono tabular-nums">{idx + 1}</td>
+                                                <td className="py-2 px-3">
                                                     <div className="font-medium text-slate-900">
                                                         {itemInfo.name}
                                                     </div>
@@ -2425,19 +2457,19 @@ export default function GoodsReceiptList() {
                                                         <span>{it.productSerials?.length || 0} serial được định danh</span>
                                                     </div>
                                                 </td>
-                                                <td className="px-3.5 py-2.5 text-right text-slate-700 tabular-nums whitespace-nowrap">
+                                                <td className="py-2 px-3 text-right text-slate-700 tabular-nums whitespace-nowrap">
                                                     {formatVND(it.actualUnitCost)}
                                                 </td>
-                                                <td className="px-3.5 py-2.5 text-right font-medium text-slate-900 tabular-nums">
+                                                <td className="py-2 px-3 text-right font-medium text-slate-900 tabular-nums">
                                                     {it.quantityReceived}
                                                 </td>
-                                                <td className="px-3.5 py-2.5 text-right font-medium text-emerald-700 tabular-nums">
+                                                <td className="py-2 px-3 text-right font-medium text-emerald-700 tabular-nums">
                                                     {it.quantityAccepted}
                                                 </td>
-                                                <td className="px-3.5 py-2.5 text-right font-medium text-rose-700 tabular-nums">
+                                                <td className="py-2 px-3 text-right font-medium text-rose-700 tabular-nums">
                                                     {it.quantityDefective}
                                                 </td>
-                                                <td className="px-3.5 py-2.5 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                                                <td className="py-2 px-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                                                     {formatVND((it.actualUnitCost || 0) * (it.quantityReceived || 0))}
                                                 </td>
                                             </tr>
@@ -2446,13 +2478,13 @@ export default function GoodsReceiptList() {
                                     </tbody>
                                     <tfoot className="bg-slate-50 font-semibold border-t border-slate-200 text-slate-900 tabular-nums">
                                         <tr>
-                                            <td colSpan={3} className="px-3.5 py-2.5 text-right text-slate-600">
+                                            <td colSpan={3} className="py-2 px-3 text-right text-xs text-slate-600">
                                                 Tổng cộng
                                             </td>
-                                            <td className="px-3.5 py-2.5 text-right">{selectedReceipt.totalQuantityReceived}</td>
-                                            <td className="px-3.5 py-2.5 text-right text-emerald-700">{selectedReceipt.totalQuantityAccepted}</td>
-                                            <td className="px-3.5 py-2.5 text-right text-rose-700">{selectedReceipt.totalQuantityDefective}</td>
-                                            <td className="px-3.5 py-2.5 text-right text-sm whitespace-nowrap">{formatVND(selectedReceipt.totalAmount)}</td>
+                                            <td className="py-2 px-3 text-right">{selectedReceipt.totalQuantityReceived}</td>
+                                            <td className="py-2 px-3 text-right text-emerald-700">{selectedReceipt.totalQuantityAccepted}</td>
+                                            <td className="py-2 px-3 text-right text-rose-700">{selectedReceipt.totalQuantityDefective}</td>
+                                            <td className="py-2 px-3 text-right text-sm whitespace-nowrap">{formatVND(selectedReceipt.totalAmount)}</td>
                                         </tr>
                                     </tfoot>
                                 </table>
@@ -2465,62 +2497,65 @@ export default function GoodsReceiptList() {
                         <div className="space-y-3">
                             {/* Filter Serials */}
                             <div className="flex flex-col sm:flex-row justify-between gap-2.5">
-                                <div className="relative flex-1">
-                                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                                    <input
+                                <div className="flex-1">
+                                    <AdminInput
                                         type="text"
                                         value={serialSearchFilter}
                                         onChange={(e) => setSerialSearchFilter(e.target.value)}
                                         placeholder="Tra cứu số Serial..."
-                                        className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-md text-xs font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
+                                        prefixIcon={Search}
+                                        className="font-mono tabular-nums"
                                     />
                                 </div>
 
                                 <div className="flex items-center gap-2">
-                                    <select
-                                        value={serialStatusFilter}
-                                        onChange={(e) => setSerialStatusFilter(e.target.value)}
-                                        className="px-3 py-2 border border-slate-200 rounded-md text-xs bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
-                                    >
-                                        <option value="ALL">Tất cả tình trạng serial</option>
-                                        <option value="GOOD_CONDITION">Đạt chuẩn (GOOD_CONDITION)</option>
-                                        <option value="DEFECTIVE">Lỗi hỏng (DEFECTIVE)</option>
-                                        <option value="IN_STOCK">Trong kho (IN_STOCK)</option>
-                                        <option value="PENDING_RETURN">Chờ hoàn trả (PENDING_RETURN)</option>
-                                    </select>
+                                    <div className="w-56">
+                                        <AdminSelect
+                                            value={serialStatusFilter}
+                                            onChange={(e) => setSerialStatusFilter(e.target.value)}
+                                        >
+                                            <option value="ALL">Tất cả tình trạng serial</option>
+                                            <option value="GOOD_CONDITION">Đạt chuẩn (GOOD_CONDITION)</option>
+                                            <option value="DEFECTIVE">Lỗi hỏng (DEFECTIVE)</option>
+                                            <option value="IN_STOCK">Trong kho (IN_STOCK)</option>
+                                            <option value="PENDING_RETURN">Chờ hoàn trả (PENDING_RETURN)</option>
+                                        </AdminSelect>
+                                    </div>
 
                                     {(selectedReceipt.status === 'DRAFT' || selectedReceipt.status === 'PENDING') && (
-                                        <button
+                                        <AdminButton
                                             type="button"
+                                            variant="primary"
+                                            size="sm"
                                             onClick={() => {
                                                 setIsDetailModalOpen(false);
                                                 handleOpenScanModal(selectedReceipt);
                                             }}
-                                            className="px-3 py-2 bg-blue-600 text-white text-xs font-medium rounded-md hover:bg-blue-700 transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                                            icon={Barcode}
+                                            className="shrink-0"
                                         >
-                                            <Barcode className="w-3.5 h-3.5" />
-                                            <span>Quét Serial</span>
-                                        </button>
+                                            Quét Serial
+                                        </AdminButton>
                                     )}
                                 </div>
                             </div>
 
                             {/* Serials Table */}
                             <div className="border border-slate-200 rounded-md overflow-x-auto bg-white max-h-[420px] overflow-y-auto">
-                                <table className="w-full text-left text-xs">
-                                    <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 sticky top-0 z-10">
+                                <table className="w-full text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs font-semibold border-b border-slate-200 sticky top-0 z-10">
                                         <tr>
-                                            <th className="px-3.5 py-2.5 w-10 text-center">#</th>
-                                            <th className="px-3.5 py-2.5">Số Serial</th>
-                                            <th className="px-3.5 py-2.5">Trạng thái vòng đời</th>
-                                            <th className="px-3.5 py-2.5">Mặt hàng PO</th>
-                                            <th className="px-3.5 py-2.5 text-right">Hiệu lực</th>
+                                            <th className="py-2 px-3 w-10 text-center">#</th>
+                                            <th className="py-2 px-3">Số Serial</th>
+                                            <th className="py-2 px-3">Trạng thái vòng đời</th>
+                                            <th className="py-2 px-3">Mặt hàng PO</th>
+                                            <th className="py-2 px-3 text-right">Hiệu lực</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-200/80">
                                         {filteredDetailSerials.length === 0 ? (
                                             <tr>
-                                                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                                                <td colSpan={5} className="px-4 py-8 text-center text-slate-400 text-xs">
                                                     Không tìm thấy Serial nào phù hợp.
                                                 </td>
                                             </tr>
@@ -2534,18 +2569,18 @@ export default function GoodsReceiptList() {
 
                                                 return (
                                                     <tr key={serial.id || sIdx} className="hover:bg-slate-50">
-                                                        <td className="px-3.5 py-2.5 text-center text-slate-400 font-mono tabular-nums">{sIdx + 1}</td>
-                                                        <td className="px-3.5 py-2.5 font-mono font-medium tabular-nums text-slate-900">
+                                                        <td className="py-2 px-3 text-center text-slate-400 text-xs font-mono tabular-nums">{sIdx + 1}</td>
+                                                        <td className="py-2 px-3 font-mono font-medium tabular-nums text-slate-900">
                                                             {serial.serialNumber}
                                                         </td>
-                                                        <td className="px-3.5 py-2.5">
+                                                        <td className="py-2 px-3">
                                                             <span
                                                                 className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border ${conf.badgeClass}`}
                                                             >
                                                                 {conf.label}
                                                             </span>
                                                         </td>
-                                                        <td className="px-3.5 py-2.5 text-slate-700">
+                                                        <td className="py-2 px-3 text-slate-700">
                                                             <div className="font-medium text-slate-900">{getDetailItemInfo(purchaseOrderItemId).name}</div>
                                                             {getDetailItemInfo(purchaseOrderItemId).code && (
                                                                 <div className="text-[11px] font-mono text-slate-500">
@@ -2553,11 +2588,11 @@ export default function GoodsReceiptList() {
                                                                 </div>
                                                             )}
                                                         </td>
-                                                        <td className="px-3.5 py-2.5 text-right">
+                                                        <td className="py-2 px-3 text-right">
                                                             {serial.isTerminated || serial.terminated ? (
-                                                                <span className="text-rose-600 text-[11px] font-medium">Đã hủy</span>
+                                                                <span className="text-rose-600 text-xs font-medium">Đã hủy</span>
                                                             ) : (
-                                                                <span className="text-emerald-700 text-[11px] font-medium">Hoạt động</span>
+                                                                <span className="text-emerald-700 text-xs font-medium">Hoạt động</span>
                                                             )}
                                                         </td>
                                                     </tr>

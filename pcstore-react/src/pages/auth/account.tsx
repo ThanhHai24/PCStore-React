@@ -31,6 +31,7 @@ import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { uploadImage, validateImageFile } from '../../services/imgbbService';
 import { DragAndDropUpload } from '../../components/admin/common/dragAndDropUpload';
+import { ConfirmModal, useConfirmModal } from '../../components/admin/common/confirmModal';
 import { orderService } from '../../services/orderService';
 import { orderFulfillmentService } from '../../services/orderFulfillmentService';
 import { reviewCommentService } from '../../services/reviewCommentService';
@@ -41,6 +42,7 @@ export const Account: React.FC = () => {
     const { user, logout, updateProfile, changePassword, loading } = useAuth();
     const { wishlist, removeFromWishlist, clearWishlist } = useWishlist();
     const { addToCart } = useCart();
+    const { confirm, confirmModalProps } = useConfirmModal();
     const navigate = useNavigate();
     const location = useLocation();
 
@@ -806,27 +808,40 @@ export const Account: React.FC = () => {
                                                     {ord.status === 'DELIVERING' && (
                                                         <button
                                                             type="button"
-                                                            onClick={async () => {
-                                                                if (
-                                                                    window.confirm(
-                                                                        `Bạn xác nhận đã nhận được kiện hàng cho đơn ${ord.code} và ngoại quan nguyên vẹn?`
-                                                                    )
-                                                                ) {
-                                                                    await orderFulfillmentService.confirmCustomerDelivery(
-                                                                        ord.id,
-                                                                        {
-                                                                            customerName: ord.recipientName,
-                                                                            inspectionPassed: true,
-                                                                            customerNotes:
-                                                                                'Khách hàng tự xác nhận nhận hàng thành công qua tài khoản cá nhân.',
-                                                                        }
-                                                                    );
-                                                                    setOrderActionMsg({
-                                                                        type: 'success',
-                                                                        text: `Đã xác nhận nhận hàng thành công cho đơn ${ord.code}. Cảm ơn bạn đã mua sắm tại PCStore!`,
-                                                                    });
-                                                                    fetchCustomerOrders();
-                                                                }
+                                                            onClick={() => {
+                                                                confirm(
+                                                                    {
+                                                                        title: 'Xác nhận đã nhận được hàng',
+                                                                        message: (
+                                                                            <>
+                                                                                Bạn xác nhận đã nhận được
+                                                                                kiện hàng cho đơn{' '}
+                                                                                <span className="font-mono font-medium text-slate-900">
+                                                                                    {ord.code}
+                                                                                </span>{' '}
+                                                                                và ngoại quan nguyên vẹn?
+                                                                            </>
+                                                                        ),
+                                                                        confirmText: 'Xác nhận đã nhận hàng',
+                                                                        variant: 'info',
+                                                                    },
+                                                                    async () => {
+                                                                        await orderFulfillmentService.confirmCustomerDelivery(
+                                                                            ord.id,
+                                                                            {
+                                                                                customerName: ord.recipientName,
+                                                                                inspectionPassed: true,
+                                                                                customerNotes:
+                                                                                    'Khách hàng tự xác nhận nhận hàng thành công qua tài khoản cá nhân.',
+                                                                            }
+                                                                        );
+                                                                        setOrderActionMsg({
+                                                                            type: 'success',
+                                                                            text: `Đã xác nhận nhận hàng thành công cho đơn ${ord.code}. Cảm ơn bạn đã mua sắm tại PCStore!`,
+                                                                        });
+                                                                        fetchCustomerOrders();
+                                                                    }
+                                                                );
                                                             }}
                                                             className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg transition-colors cursor-pointer shadow-xs flex items-center gap-1"
                                                             title="Xác nhận bạn đã nhận được hàng và kiện hàng nguyên vẹn"
@@ -1646,6 +1661,8 @@ export const Account: React.FC = () => {
                     </div>
                 </div>
             )}
+
+            <ConfirmModal {...confirmModalProps} />
         </div>
     );
 };

@@ -36,7 +36,7 @@ import { AdminFilter, type FilterField } from '../../../components/admin/common/
 import { AdminTable, AdminActionDropdown, type Column } from '../../../components/admin/common/table';
 import {
     AdminModal,
-    AdminModalHeader,
+    AdminModalFooter,
     AdminLabel,
     AdminInput,
     AdminSelect,
@@ -484,61 +484,75 @@ export default function DeliveryList() {
             {/* ======================================================== */}
             {/* MODAL XÁC NHẬN KHÁCH HÀNG NHẬN HÀNG THÀNH CÔNG (GĐ 4 B3) */}
             {/* ======================================================== */}
-            {isDeliveryConfirmModalOpen && targetRecord && (
-                <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 flex items-center justify-center p-4">
-                    <div className="bg-white max-w-2xl w-full max-h-[90vh] rounded-md border border-slate-200 overflow-hidden flex flex-col">
-                        <AdminModalHeader
-                            title={`Xác nhận nhận hàng: ${targetRecord.orderCode}`}
-                            subtitle="Nghiệm thu ngoại quan & Đóng quy trình bán hàng"
-                            icon={CheckCircle2}
-                            onClose={() => setIsDeliveryConfirmModalOpen(false)}
-                        />
-
-                        <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
-                            {/* Flat 2-column order & carrier summary */}
-                            <dl className="bg-slate-50 p-3.5 rounded-md border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <dt className="text-slate-500">Người nhận</dt>
-                                    <dd className="font-medium text-slate-900 mt-0.5">{targetRecord.recipientName}</dd>
-                                    <dd className="font-mono text-slate-600 tabular-nums">{targetRecord.recipientPhone}</dd>
-                                </div>
-                                <div>
-                                    <dt className="text-slate-500">Đơn vị vận chuyển &amp; Vận đơn</dt>
-                                    <dd className="font-medium text-slate-900 mt-0.5">{targetRecord.carrierInfo?.carrierName}</dd>
-                                    <dd className="font-mono text-slate-600 tabular-nums">{targetRecord.carrierInfo?.trackingNumber}</dd>
-                                </div>
-                                <div className="sm:col-span-2 border-t border-slate-200 pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                    <div className="text-slate-600 truncate" title={targetRecord.address}>
-                                        <span className="text-slate-500">Địa chỉ:</span> {targetRecord.address}
-                                    </div>
-                                    <div className="font-mono font-semibold text-slate-900 text-sm tabular-nums shrink-0">
-                                        {formatVND(targetRecord.finalAmount)}
-                                    </div>
-                                </div>
-                            </dl>
-
-                            {/* Kiểm tra ngoại quan kiện hàng */}
-                            <div className="bg-emerald-50/70 p-3.5 rounded-md border border-emerald-200">
-                                <label className="flex items-start gap-2.5 cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={inspectionPassed}
-                                        onChange={(e) => setInspectionPassed(e.target.checked)}
-                                        className="rounded text-emerald-600 focus:ring-emerald-500 mt-0.5"
-                                    />
-                                    <div>
-                                        <span className="font-semibold text-emerald-950 block">
-                                            Khách hàng đã kiểm tra ngoại quan kiện hàng nguyên vẹn
-                                        </span>
-                                        <span className="text-[11px] text-emerald-800 tabular-nums">
-                                            Tem niêm phong PCStore còn nguyên seal, thùng carton không cấn móp, đầy đủ {targetRecord.assignedSerials.length} mã serial chỉ định.
-                                        </span>
-                                    </div>
-                                </label>
-                            </div>
-
-                            {/* Người nhận thực tế */}
+            <AdminModal
+                isOpen={isDeliveryConfirmModalOpen && !!targetRecord}
+                onClose={() => setIsDeliveryConfirmModalOpen(false)}
+                title={targetRecord ? `Xác nhận nhận hàng: ${targetRecord.orderCode}` : 'Xác nhận nhận hàng'}
+                subtitle="Nghiệm thu ngoại quan & Đóng quy trình bán hàng"
+                size="lg"
+                footer={
+                    <AdminModalFooter
+                        onCancel={() => setIsDeliveryConfirmModalOpen(false)}
+                        cancelText="Hủy bỏ"
+                        onSubmit={handleConfirmDeliverySuccess}
+                        isSubmitting={isSubmitting}
+                        submitText="Xác nhận nhận hàng thành công"
+                        submitIcon={CheckCircle2}
+                    />
+                }
+            >
+                {targetRecord && (
+                    <div className="space-y-4">
+                        {/* Crisp 4-column order & carrier metadata summary */}
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md text-xs">
                             <div>
+                                <div className="text-slate-500">Người nhận</div>
+                                <div className="font-semibold text-slate-900 mt-0.5 truncate">{targetRecord.recipientName}</div>
+                                <div className="font-mono text-slate-600 tabular-nums">{targetRecord.recipientPhone}</div>
+                            </div>
+                            <div>
+                                <div className="text-slate-500">Đơn vị vận chuyển</div>
+                                <div className="font-semibold text-slate-900 mt-0.5 truncate">{targetRecord.carrierInfo?.carrierName || 'ĐVVC đối tác'}</div>
+                                <div className="font-mono text-slate-600 tabular-nums truncate">{targetRecord.carrierInfo?.trackingNumber || '—'}</div>
+                            </div>
+                            <div>
+                                <div className="text-slate-500">Giá trị / COD</div>
+                                <div className="font-mono font-semibold text-slate-900 text-sm tabular-nums mt-0.5">
+                                    {formatVND(targetRecord.finalAmount)}
+                                </div>
+                                <div className="text-slate-500 tabular-nums">{targetRecord.assignedSerials.length} serial</div>
+                            </div>
+                            <div>
+                                <div className="text-slate-500">Địa chỉ giao hàng</div>
+                                <div className="text-slate-800 mt-0.5 line-clamp-2" title={targetRecord.address}>
+                                    {targetRecord.address}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Kiểm tra ngoại quan kiện hàng */}
+                        <div className="bg-slate-50 p-3.5 rounded-md border border-slate-200">
+                            <label className="flex items-start gap-2.5 cursor-pointer text-xs">
+                                <input
+                                    type="checkbox"
+                                    checked={inspectionPassed}
+                                    onChange={(e) => setInspectionPassed(e.target.checked)}
+                                    className="rounded-md border-slate-300 text-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 mt-0.5"
+                                />
+                                <div>
+                                    <span className="font-semibold text-slate-900 block">
+                                        Khách hàng đã kiểm tra ngoại quan kiện hàng nguyên vẹn
+                                    </span>
+                                    <span className="text-slate-600 tabular-nums">
+                                        Tem niêm phong PCStore còn nguyên seal, thùng carton không cấn móp, đầy đủ {targetRecord.assignedSerials.length} mã serial chỉ định.
+                                    </span>
+                                </div>
+                            </label>
+                        </div>
+
+                        {/* 12-column form fields */}
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="md:col-span-6">
                                 <AdminLabel>Họ tên người nhận thực tế</AdminLabel>
                                 <AdminInput
                                     type="text"
@@ -548,238 +562,220 @@ export default function DeliveryList() {
                                 />
                             </div>
 
-                            {/* Ghi chú phản hồi của khách hàng */}
-                            <div>
+                            <div className="md:col-span-6">
+                                <AdminLabel>Bộ phận / Nhân viên xác nhận</AdminLabel>
+                                <AdminInput
+                                    type="text"
+                                    value={staffName}
+                                    onChange={(e) => setStaffName(e.target.value)}
+                                />
+                            </div>
+
+                            <div className="md:col-span-12">
                                 <AdminLabel>Ý kiến / Ghi chú phản hồi của khách hàng</AdminLabel>
                                 <AdminTextarea
-                                    rows={2}
+                                    rows={3}
                                     value={customerNotes}
                                     onChange={(e) => setCustomerNotes(e.target.value)}
                                 />
                             </div>
-
-                            {/* Cảnh báo cập nhật serial */}
-                            <div className="px-3.5 py-2.5 bg-amber-50 border border-amber-200 rounded-md text-[11px] text-amber-900">
-                                <strong>Hiệu lực hệ thống:</strong> Khi bấm xác nhận, đơn hàng sẽ chuyển sang{' '}
-                                <strong>Hoàn tất giao dịch (COMPLETED)</strong> và toàn bộ các mã serial gán vào đơn sẽ chuyển trạng thái{' '}
-                                <strong>ĐÃ BÁN (SOLD)</strong>.
-                            </div>
                         </div>
 
-                        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-                            <AdminButton
-                                type="button"
-                                variant="secondary"
-                                onClick={() => setIsDeliveryConfirmModalOpen(false)}
-                            >
-                                Hủy
-                            </AdminButton>
-                            <AdminButton
-                                type="button"
-                                variant="primary"
-                                onClick={handleConfirmDeliverySuccess}
-                                isLoading={isSubmitting}
-                                icon={CheckCircle2}
-                                className="!bg-emerald-600 hover:!bg-emerald-700"
-                            >
-                                Xác nhận nhận hàng thành công
-                            </AdminButton>
+                        {/* Cảnh báo cập nhật serial */}
+                        <div className="px-3.5 py-2.5 bg-amber-50 border border-amber-200 rounded-md text-xs text-amber-900">
+                            <strong>Hiệu lực hệ thống:</strong> Khi bấm xác nhận, đơn hàng sẽ chuyển sang{' '}
+                            <strong>Hoàn tất giao dịch (COMPLETED)</strong> và toàn bộ các mã serial gán vào đơn sẽ chuyển trạng thái{' '}
+                            <strong>ĐÃ BÁN (SOLD)</strong>.
                         </div>
                     </div>
-                </div>
-            )}
+                )}
+            </AdminModal>
 
             {/* ======================================================== */}
             {/* MODAL XEM CHI TIẾT LỘ TRÌNH ĐVVC NGOÀI                   */}
             {/* ======================================================== */}
-            {isTrackingModalOpen && trackingRecord && (
-                <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 flex items-center justify-center p-4">
-                    <div className="bg-white max-w-3xl w-full max-h-[90vh] rounded-md border border-slate-200 overflow-hidden flex flex-col">
-                        <AdminModalHeader
-                            title={`Lộ trình vận chuyển: ${trackingRecord.carrierInfo?.carrierName}`}
-                            subtitle={`Mã vận đơn: ${trackingRecord.carrierInfo?.trackingNumber} · Đơn: ${trackingRecord.orderCode}`}
-                            icon={Truck}
-                            onClose={() => setIsTrackingModalOpen(false)}
-                        />
-
-                        <div className="p-5 overflow-y-auto space-y-4 text-xs flex-1">
-                            {/* Flat 2-column carrier & recipient summary */}
-                            <dl className="bg-slate-50 p-3.5 rounded-md border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <dt className="text-[11px] text-slate-500 uppercase font-medium">Người nhận &amp; Địa chỉ</dt>
-                                    <dd className="font-semibold text-slate-900 mt-0.5">
-                                        {trackingRecord.recipientName}{' '}
-                                        <span className="font-mono font-normal text-slate-600 tabular-nums">
-                                            ({trackingRecord.recipientPhone})
-                                        </span>
-                                    </dd>
-                                    <dd className="text-slate-600 mt-0.5">{trackingRecord.address}</dd>
+            <AdminModal
+                isOpen={isTrackingModalOpen && !!trackingRecord}
+                onClose={() => setIsTrackingModalOpen(false)}
+                title={trackingRecord ? `Lộ trình vận chuyển: ${trackingRecord.carrierInfo?.carrierName || 'ĐVVC đối tác'}` : 'Lộ trình vận chuyển'}
+                subtitle={trackingRecord ? `Mã vận đơn: ${trackingRecord.carrierInfo?.trackingNumber || '—'} · Đơn: ${trackingRecord.orderCode}` : undefined}
+                size="xl"
+                footer={
+                    <AdminModalFooter
+                        onCancel={() => setIsTrackingModalOpen(false)}
+                        cancelText="Đóng"
+                    />
+                }
+            >
+                {trackingRecord && (
+                    <div className="space-y-4">
+                        {/* Crisp 4-column carrier & recipient summary */}
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md text-xs">
+                            <div>
+                                <div className="text-slate-500">Người nhận</div>
+                                <div className="font-semibold text-slate-900 mt-0.5 truncate">{trackingRecord.recipientName}</div>
+                                <div className="font-mono text-slate-600 tabular-nums">{trackingRecord.recipientPhone}</div>
+                            </div>
+                            <div>
+                                <div className="text-slate-500">Đơn vị vận chuyển</div>
+                                <div className="font-semibold text-slate-900 mt-0.5 truncate">
+                                    {trackingRecord.carrierInfo?.carrierName || 'ĐVVC đối tác'}
                                 </div>
-                                <div>
-                                    <dt className="text-[11px] text-slate-500 uppercase font-medium">Vận chuyển &amp; COD</dt>
-                                    <dd className="font-semibold text-slate-900 mt-0.5">
-                                        {trackingRecord.carrierInfo?.carrierName || 'ĐVVC đối tác'}
-                                    </dd>
-                                    <dd className="font-mono text-slate-600 tabular-nums mt-0.5">
-                                        Vận đơn: {trackingRecord.carrierInfo?.trackingNumber || '—'} · COD:{' '}
-                                        <strong className="text-slate-900">{formatVND(trackingRecord.finalAmount)}</strong>
-                                    </dd>
+                                <div className="font-mono text-slate-600 tabular-nums truncate">
+                                    {trackingRecord.carrierInfo?.trackingNumber || '—'}
                                 </div>
-                            </dl>
-
-                            {/* Flat tracking log list (divide-y) */}
-                            <div className="divide-y divide-slate-200 border border-slate-200 rounded-md bg-white">
-                                <div className="px-4 py-2.5 bg-slate-50 text-xs font-semibold text-slate-900 uppercase tracking-wider">
-                                    Nhật ký hành trình ({trackingRecord.carrierTimeline.length})
+                            </div>
+                            <div>
+                                <div className="text-slate-500">Giá trị / COD</div>
+                                <div className="font-mono font-semibold text-slate-900 text-sm tabular-nums mt-0.5">
+                                    {formatVND(trackingRecord.finalAmount)}
                                 </div>
-                                {trackingRecord.carrierTimeline.map((evt, idx) => (
-                                    <div key={evt.id || idx} className="px-4 py-3 space-y-1">
-                                        <div className="flex items-start justify-between gap-3">
-                                            <div className="flex items-center gap-2">
-                                                <span
-                                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                                        idx === 0 ? 'bg-blue-600' : 'bg-slate-300'
-                                                    }`}
-                                                />
-                                                <span className="font-semibold text-slate-900">{evt.statusTitle}</span>
-                                            </div>
-                                            <span className="text-[11px] text-slate-500 font-mono tabular-nums shrink-0">
-                                                {formatDateTime(evt.timestamp)}
-                                            </span>
-                                        </div>
-                                        <p className="text-slate-600 pl-3.5">{evt.description}</p>
-                                        {evt.location && (
-                                            <div className="text-[11px] text-slate-700 flex items-center gap-1 font-medium pl-3.5">
-                                                <MapPin className="w-3 h-3 text-slate-400" />
-                                                <span>{evt.location}</span>
-                                            </div>
-                                        )}
-                                    </div>
-                                ))}
+                                <div className="mt-0.5">{renderDeliveryStatusIndicator(trackingRecord.fulfillmentStatus)}</div>
+                            </div>
+                            <div>
+                                <div className="text-slate-500">Địa chỉ giao hàng</div>
+                                <div className="text-slate-800 mt-0.5 line-clamp-2" title={trackingRecord.address}>
+                                    {trackingRecord.address}
+                                </div>
                             </div>
                         </div>
 
-                        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end shrink-0">
-                            <AdminButton
-                                type="button"
-                                variant="secondary"
-                                onClick={() => setIsTrackingModalOpen(false)}
-                            >
-                                Đóng
-                            </AdminButton>
+                        {/* Flat tracking log list (divide-y) */}
+                        <div className="divide-y divide-slate-200 border border-slate-200 rounded-md bg-white overflow-hidden">
+                            <div className="px-4 py-2.5 bg-slate-50 text-xs font-semibold text-slate-900 uppercase tracking-wider tabular-nums">
+                                Nhật ký hành trình ({trackingRecord.carrierTimeline.length})
+                            </div>
+                            {trackingRecord.carrierTimeline.map((evt, idx) => (
+                                <div key={evt.id || idx} className="px-4 py-3 space-y-1 text-sm">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="flex items-center gap-2">
+                                            <span
+                                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                                    idx === 0 ? 'bg-blue-600' : 'bg-slate-300'
+                                                }`}
+                                            />
+                                            <span className="font-semibold text-slate-900">{evt.statusTitle}</span>
+                                        </div>
+                                        <span className="text-xs text-slate-500 font-mono tabular-nums shrink-0">
+                                            {formatDateTime(evt.timestamp)}
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-slate-600 pl-3.5">{evt.description}</p>
+                                    {evt.location && (
+                                        <div className="text-xs text-slate-700 flex items-center gap-1 font-medium pl-3.5">
+                                            <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                                            <span>{evt.location}</span>
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
                         </div>
                     </div>
-                </div>
-            )}
+                )}
+            </AdminModal>
 
             {/* ======================================================== */}
             {/* MODAL IN BIÊN BẢN GIAO NHẬN HOÀN TẤT                     */}
             {/* ======================================================== */}
-            {isPrintModalOpen && printRecord && (
-                <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 flex items-center justify-center p-4">
-                    <div className="bg-white max-w-3xl w-full max-h-[90vh] rounded-md border border-slate-200 overflow-hidden flex flex-col">
-                        <AdminModalHeader
-                            title={`Biên bản giao nhận hoàn tất: ${printRecord.orderCode}`}
-                            icon={Printer}
-                            onClose={() => setIsPrintModalOpen(false)}
-                        />
-
-                        {/* Mẫu in biên bản giao nhận */}
-                        <div className="p-6 bg-white space-y-5 text-slate-900 border border-dashed border-slate-300 m-4 rounded-md overflow-y-auto flex-1">
-                            <div className="text-center space-y-1 border-b border-slate-200 pb-4">
-                                <h2 className="text-base font-semibold text-slate-900 uppercase tracking-tight">
-                                    BIÊN BẢN GIAO NHẬN HÀNG HÓA &amp; NGHIỆM THU HOÀN TẤT
-                                </h2>
-                                <p className="text-xs text-slate-500">
-                                    Chứng nhận khách hàng đã nhận đủ sản phẩm và xác nhận ngoại quan nguyên vẹn
-                                </p>
-                                <div className="flex flex-wrap justify-center gap-3 text-xs font-mono text-slate-700 mt-2 tabular-nums">
-                                    <span>Mã đơn: <strong className="text-slate-900">{printRecord.orderCode}</strong></span>
-                                    <span className="text-slate-300">|</span>
-                                    <span>Vận đơn: <strong className="text-slate-900">{printRecord.carrierInfo?.trackingNumber}</strong></span>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs bg-slate-50 p-3.5 rounded-md border border-slate-200">
-                                <div className="space-y-0.5">
-                                    <div className="text-[11px] font-medium text-slate-500 uppercase">Đơn vị vận chuyển</div>
-                                    <div className="font-semibold text-slate-900">{printRecord.carrierInfo?.carrierName}</div>
-                                    <div className="text-slate-600">Tài xế giao: {printRecord.carrierInfo?.driverName}</div>
-                                </div>
-                                <div className="space-y-0.5">
-                                    <div className="text-[11px] font-medium text-slate-500 uppercase">Khách hàng nhận hàng</div>
-                                    <div className="font-semibold text-slate-900">{printRecord.recipientName}</div>
-                                    <div className="text-slate-600 tabular-nums">
-                                        Thời gian nhận: {formatDateTime(printRecord.customerReceivedAt)}
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Danh sách serial */}
-                            <div className="space-y-2">
-                                <div className="text-xs font-semibold text-slate-900">Danh sách cá thể sản phẩm đã bàn giao (Serial)</div>
-                                <div className="border border-slate-200 rounded-md overflow-hidden">
-                                    <table className="w-full text-xs">
-                                        <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                                            <tr>
-                                                <th className="px-3 py-2 text-left font-medium w-10">#</th>
-                                                <th className="px-3 py-2 text-left font-medium">Tên sản phẩm</th>
-                                                <th className="px-3 py-2 text-left font-medium">Mã Serial</th>
-                                                <th className="px-3 py-2 text-right font-medium">Trạng thái</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-200">
-                                            {printRecord.assignedSerials.map((s, idx) => (
-                                                <tr key={s.serialNumber}>
-                                                    <td className="px-3 py-2 text-slate-500 tabular-nums">{idx + 1}</td>
-                                                    <td className="px-3 py-2 font-medium text-slate-900">{s.productName}</td>
-                                                    <td className="px-3 py-2 font-mono font-medium text-slate-700 tabular-nums">{s.serialNumber}</td>
-                                                    <td className="px-3 py-2 text-right font-medium text-emerald-700">ĐÃ BÁN (SOLD)</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-
-                            {/* Nhận xét của khách */}
-                            <div className="text-xs text-slate-700 bg-slate-50 p-3 rounded-md border border-slate-200">
-                                <strong className="text-slate-900">Xác nhận từ khách hàng:</strong> &ldquo;{printRecord.customerNotes || 'Đã nhận đúng hàng, ngoại quan nguyên vẹn.'}&rdquo;
-                            </div>
-
-                            {/* Chữ ký 2 bên */}
-                            <div className="grid grid-cols-2 gap-8 pt-4 border-t border-slate-200 text-xs text-center">
-                                <div className="space-y-10">
-                                    <p className="font-medium text-slate-600">Người giao hàng (ĐVVC)</p>
-                                    <p className="font-semibold text-slate-900">{printRecord.carrierInfo?.driverName}</p>
-                                </div>
-                                <div className="space-y-10">
-                                    <p className="font-medium text-slate-600">Khách hàng nhận hàng</p>
-                                    <p className="font-semibold text-slate-900">{printRecord.recipientName}</p>
-                                </div>
+            <AdminModal
+                isOpen={isPrintModalOpen && !!printRecord}
+                onClose={() => setIsPrintModalOpen(false)}
+                title={printRecord ? `Biên bản giao nhận hoàn tất: ${printRecord.orderCode}` : 'Biên bản giao nhận hoàn tất'}
+                subtitle={printRecord ? `Mã vận đơn: ${printRecord.carrierInfo?.trackingNumber || '—'}` : undefined}
+                size="xl"
+                footer={
+                    <AdminModalFooter
+                        onCancel={() => setIsPrintModalOpen(false)}
+                        cancelText="Đóng"
+                        onSubmit={() => window.print()}
+                        submitText="In biên bản giao nhận"
+                        submitIcon={Printer}
+                    />
+                }
+            >
+                {printRecord && (
+                    <div className="p-5 bg-white space-y-5 text-slate-900 border border-dashed border-slate-300 rounded-md">
+                        <div className="text-center space-y-1 border-b border-slate-200 pb-4">
+                            <h2 className="text-base font-semibold text-slate-900 uppercase tracking-tight">
+                                BIÊN BẢN GIAO NHẬN HÀNG HÓA &amp; NGHIỆM THU HOÀN TẤT
+                            </h2>
+                            <p className="text-xs text-slate-500">
+                                Chứng nhận khách hàng đã nhận đủ sản phẩm và xác nhận ngoại quan nguyên vẹn
+                            </p>
+                            <div className="flex flex-wrap justify-center gap-3 text-xs font-mono text-slate-700 mt-2 tabular-nums">
+                                <span>Mã đơn: <strong className="text-slate-900">{printRecord.orderCode}</strong></span>
+                                <span className="text-slate-300">|</span>
+                                <span>Vận đơn: <strong className="text-slate-900">{printRecord.carrierInfo?.trackingNumber || '—'}</strong></span>
                             </div>
                         </div>
 
-                        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-                            <AdminButton
-                                type="button"
-                                variant="secondary"
-                                onClick={() => setIsPrintModalOpen(false)}
-                            >
-                                Đóng
-                            </AdminButton>
-                            <AdminButton
-                                type="button"
-                                variant="primary"
-                                onClick={() => window.print()}
-                                icon={Printer}
-                            >
-                                In biên bản giao nhận
-                            </AdminButton>
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs bg-slate-50/60 p-3.5 rounded-md border border-slate-200">
+                            <div className="space-y-0.5">
+                                <div className="text-slate-500">Đơn vị vận chuyển</div>
+                                <div className="font-semibold text-slate-900">{printRecord.carrierInfo?.carrierName || '—'}</div>
+                            </div>
+                            <div className="space-y-0.5">
+                                <div className="text-slate-500">Tài xế giao</div>
+                                <div className="font-medium text-slate-900">{printRecord.carrierInfo?.driverName || '—'}</div>
+                            </div>
+                            <div className="space-y-0.5">
+                                <div className="text-slate-500">Khách hàng nhận</div>
+                                <div className="font-semibold text-slate-900">{printRecord.recipientName}</div>
+                            </div>
+                            <div className="space-y-0.5">
+                                <div className="text-slate-500">Thời gian nhận</div>
+                                <div className="text-slate-900 tabular-nums">{formatDateTime(printRecord.customerReceivedAt)}</div>
+                            </div>
+                        </div>
+
+                        {/* Danh sách serial */}
+                        <div className="space-y-2">
+                            <div className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
+                                Danh sách cá thể sản phẩm đã bàn giao (Serial)
+                            </div>
+                            <div className="border border-slate-200 rounded-md overflow-hidden">
+                                <table className="w-full text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs border-b border-slate-200">
+                                        <tr>
+                                            <th className="px-3 py-2 text-left font-medium w-10">#</th>
+                                            <th className="px-3 py-2 text-left font-medium">Tên sản phẩm</th>
+                                            <th className="px-3 py-2 text-left font-medium">Mã Serial</th>
+                                            <th className="px-3 py-2 text-right font-medium">Trạng thái</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-200">
+                                        {printRecord.assignedSerials.map((s, idx) => (
+                                            <tr key={s.serialNumber}>
+                                                <td className="px-3 py-2 text-slate-500 tabular-nums">{idx + 1}</td>
+                                                <td className="px-3 py-2 font-medium text-slate-900">{s.productName}</td>
+                                                <td className="px-3 py-2 font-mono font-medium text-slate-700 tabular-nums">{s.serialNumber}</td>
+                                                <td className="px-3 py-2 text-right text-xs font-medium text-emerald-700">ĐÃ BÁN (SOLD)</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        {/* Nhận xét của khách */}
+                        <div className="text-xs text-slate-700 bg-slate-50 p-3 rounded-md border border-slate-200">
+                            <strong className="text-slate-900">Xác nhận từ khách hàng:</strong> &ldquo;{printRecord.customerNotes || 'Đã nhận đúng hàng, ngoại quan nguyên vẹn.'}&rdquo;
+                        </div>
+
+                        {/* Chữ ký 2 bên */}
+                        <div className="grid grid-cols-2 gap-8 pt-4 border-t border-slate-200 text-xs text-center">
+                            <div className="space-y-10">
+                                <p className="font-medium text-slate-600">Người giao hàng (ĐVVC)</p>
+                                <p className="font-semibold text-slate-900">{printRecord.carrierInfo?.driverName}</p>
+                            </div>
+                            <div className="space-y-10">
+                                <p className="font-medium text-slate-600">Khách hàng nhận hàng</p>
+                                <p className="font-semibold text-slate-900">{printRecord.recipientName}</p>
+                            </div>
                         </div>
                     </div>
-                </div>
-            )}
+                )}
+            </AdminModal>
         </div>
     );
 }

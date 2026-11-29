@@ -28,10 +28,10 @@ import {
 } from '../../../components/admin/common/table';
 import {
     AdminModal,
+    AdminModalFooter,
     AdminInput,
     AdminSelect,
     AdminButton,
-    AdminLabel,
     AdminTextarea,
     type ModalTab,
 } from '../../../components/admin/common/modal';
@@ -1020,41 +1020,50 @@ export const CategoryList: React.FC = () => {
                 emptyText="Không tìm thấy danh mục sản phẩm nào thỏa mãn điều kiện."
             />
 
-            {/* MODAL 1: THÊM DANH MỤC MỚI (AdminModal với Tabs) */}
+            {/* MODAL 1: THÊM DANH MỤC MỚI */}
             <AdminModal
                 isOpen={isAddModalOpen}
                 onClose={() => !isSubmitting && setIsAddModalOpen(false)}
                 title="Thêm danh mục sản phẩm mới"
-                subtitle="Tạo mới danh mục phân cấp trên máy chủ backend API"
-                icon={Plus}
+                subtitle="Tạo mới danh mục phân cấp trên hệ thống"
                 size="lg"
                 tabs={categoryModalTabs}
                 onSubmit={handleAddCategory}
-                submitText={isSubmitting ? 'Đang tạo...' : 'Tạo danh mục'}
-                isSubmitting={isSubmitting}
+                footer={
+                    <AdminModalFooter
+                        onCancel={() => setIsAddModalOpen(false)}
+                        onSubmit={() => {}}
+                        submitType="submit"
+                        isSubmitting={isSubmitting}
+                        submittingText="Đang lưu..."
+                        submitText="Lưu danh mục"
+                    />
+                }
             >
                 {(activeTab) => (
                     <div>
                         {/* Tab 1: Thông tin cơ bản */}
                         {activeTab === 'basic' && (
-                            <div className="space-y-4 animate-in fade-in duration-150">
-                                <AdminInput
-                                    label="Tên danh mục sản phẩm"
-                                    required
-                                    value={formData.name}
-                                    onChange={(e) => {
-                                        const val = e.target.value;
-                                        setFormData({
-                                            ...formData,
-                                            name: val,
-                                            slug: generateSlug(val),
-                                            metaTitle: `${val} Chính Hãng - Giá Rẻ | PCStore`,
-                                        });
-                                    }}
-                                    placeholder="vd: PC Gaming Khủng"
-                                />
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="md:col-span-6">
+                                    <AdminInput
+                                        label="Tên danh mục sản phẩm"
+                                        required
+                                        value={formData.name}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setFormData({
+                                                ...formData,
+                                                name: val,
+                                                slug: generateSlug(val),
+                                                metaTitle: `${val} Chính Hãng - Giá Rẻ | PCStore`,
+                                            });
+                                        }}
+                                        placeholder="vd: PC Gaming Khủng"
+                                    />
+                                </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="md:col-span-6">
                                     <AdminInput
                                         label="Đường dẫn tĩnh (Slug)"
                                         required
@@ -1065,16 +1074,19 @@ export const CategoryList: React.FC = () => {
                                             <AdminButton
                                                 type="button"
                                                 variant="ghost"
+                                                size="sm"
                                                 onClick={() => setFormData({ ...formData, slug: generateSlug(formData.name) })}
                                                 icon={RefreshCw}
                                             >
                                                 Tạo lại slug
                                             </AdminButton>
                                         }
-                                        helperText="Đường dẫn thân thiện hiển thị trên thanh địa chỉ URL"
+                                        helperText="Đường dẫn thân thiện hiển thị trên URL"
                                         className="font-mono"
                                     />
+                                </div>
 
+                                <div className="md:col-span-12">
                                     <AdminSelect
                                         label="Nhóm danh mục cha"
                                         value={formData.parentId || ''}
@@ -1090,13 +1102,15 @@ export const CategoryList: React.FC = () => {
                                     </AdminSelect>
                                 </div>
 
-                                <AdminTextarea
-                                    label="Mô tả chi tiết danh mục"
-                                    rows={3}
-                                    value={formData.description}
-                                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                                    placeholder="Mô tả công năng, đối tượng người dùng hoặc đặc tính nổi bật của nhóm sản phẩm..."
-                                />
+                                <div className="md:col-span-12">
+                                    <AdminTextarea
+                                        label="Mô tả chi tiết danh mục"
+                                        rows={3}
+                                        value={formData.description}
+                                        onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                                        placeholder="Mô tả công năng, đối tượng người dùng hoặc đặc tính nổi bật của nhóm sản phẩm..."
+                                    />
+                                </div>
                             </div>
                         )}
                         {/* Tab 2: Hiển thị & Trạng thái */}
@@ -1106,9 +1120,9 @@ export const CategoryList: React.FC = () => {
                                     <label className="block text-xs font-semibold text-slate-700 mb-2">
                                         Trạng thái hiển thị danh mục
                                     </label>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
                                         <label
-                                            className={`flex items-center gap-2.5 p-3 rounded-md border cursor-pointer transition-colors ${formData.status === 'ACTIVE'
+                                            className={`md:col-span-6 flex items-center gap-2.5 p-3 rounded-md border cursor-pointer transition-colors ${formData.status === 'ACTIVE'
                                                 ? 'border-blue-600 bg-blue-50/50 text-slate-900 font-semibold'
                                                 : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
                                                 }`}
@@ -1128,7 +1142,7 @@ export const CategoryList: React.FC = () => {
                                         </label>
 
                                         <label
-                                            className={`flex items-center gap-2.5 p-3 rounded-md border cursor-pointer transition-colors ${formData.status === 'HIDDEN'
+                                            className={`md:col-span-6 flex items-center gap-2.5 p-3 rounded-md border cursor-pointer transition-colors ${formData.status === 'HIDDEN'
                                                 ? 'border-blue-600 bg-blue-50/50 text-slate-900 font-semibold'
                                                 : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
                                                 }`}
@@ -1149,13 +1163,13 @@ export const CategoryList: React.FC = () => {
                                     </div>
                                 </div>
 
-                                <div className="divide-y divide-slate-200 border-t border-slate-200 pt-2">
+                                <div className="divide-y divide-slate-200 border border-slate-200 rounded-md px-3.5">
                                     <label className="flex items-start gap-3 py-3 cursor-pointer">
                                         <input
                                             type="checkbox"
                                             checked={formData.isFeatured}
                                             onChange={(e) => setFormData({ ...formData, isFeatured: e.target.checked })}
-                                            className="w-4 h-4 rounded text-blue-600 focus:ring-blue-600 border-slate-300 mt-0.5"
+                                            className="w-4 h-4 rounded-md text-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 border-slate-300 mt-0.5"
                                         />
                                         <div>
                                             <span className="text-xs font-semibold text-slate-900 block">
@@ -1172,7 +1186,7 @@ export const CategoryList: React.FC = () => {
                                             type="checkbox"
                                             checked={formData.showOnMenu}
                                             onChange={(e) => setFormData({ ...formData, showOnMenu: e.target.checked })}
-                                            className="w-4 h-4 rounded text-blue-600 focus:ring-blue-600 border-slate-300 mt-0.5"
+                                            className="w-4 h-4 rounded-md text-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 border-slate-300 mt-0.5"
                                         />
                                         <div>
                                             <span className="text-xs font-semibold text-slate-900 block">
@@ -1190,18 +1204,17 @@ export const CategoryList: React.FC = () => {
                 )}
             </AdminModal>
 
-            {/* MODAL 2: XEM CHI TIẾT DANH MỤC (AdminModal với Tabs) */}
+            {/* MODAL 2: XEM CHI TIẾT DANH MỤC */}
             <AdminModal
                 isOpen={isDetailModalOpen}
                 onClose={() => setIsDetailModalOpen(false)}
                 title={detailCategory ? `Chi tiết: ${detailCategory.name}` : 'Chi tiết danh mục'}
-                subtitle={detailCategory ? `/${detailCategory.slug} • Mã: ${detailCategory.id}` : undefined}
-                icon={Eye}
+                subtitle={detailCategory ? `/${detailCategory.slug} · Mã: #${detailCategory.id}` : undefined}
                 size="lg"
                 tabs={detailModalTabs}
                 footer={
                     detailCategory && (
-                        <div className="flex items-center justify-between w-full">
+                        <AdminModalFooter className="justify-between">
                             <div className="text-xs text-slate-500 hidden sm:block tabular-nums">
                                 Khởi tạo ngày: <span className="font-semibold text-slate-700">{detailCategory.createdAt}</span>
                             </div>
@@ -1227,7 +1240,7 @@ export const CategoryList: React.FC = () => {
                                     Chỉnh sửa danh mục
                                 </AdminButton>
                             </div>
-                        </div>
+                        </AdminModalFooter>
                     )
                 }
             >
@@ -1239,7 +1252,7 @@ export const CategoryList: React.FC = () => {
                             {/* Tab 1: Thông tin chung */}
                             {activeTab === 'info' && (
                                 <div className="space-y-4">
-                                    {/* Flat Category Summary */}
+                                    {/* Category Summary Strip */}
                                     <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 pb-4 border-b border-slate-200">
                                         <img
                                             src={detailCategory.image}
@@ -1262,49 +1275,24 @@ export const CategoryList: React.FC = () => {
                                                 <span>·</span>
                                                 <span>ID: #{detailCategory.id}</span>
                                             </p>
-                                            <p className="text-xs text-slate-600 mt-1.5 font-normal line-clamp-2">
+                                            <p className="text-xs text-slate-600 mt-1.5 font-normal">
                                                 {detailCategory.description}
                                             </p>
                                         </div>
                                     </div>
 
-                                    {/* Flat Properties Grid */}
-                                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
-                                        <div className="space-y-1">
-                                            <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-                                                Đường dẫn tĩnh (Slug)
-                                            </dt>
-                                            <dd className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                                                <span className="text-xs font-medium text-slate-900 font-mono truncate">
-                                                    /{detailCategory.slug}
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleCopyText(detailCategory.slug, 'slug', 'Đường dẫn slug')}
-                                                    className="p-1 text-slate-400 hover:text-blue-600 rounded-md transition-colors cursor-pointer"
-                                                    title="Sao chép slug"
-                                                >
-                                                    {copiedField === 'slug' ? (
-                                                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                                    ) : (
-                                                        <Copy className="w-3.5 h-3.5" />
-                                                    )}
-                                                </button>
-                                            </dd>
-                                        </div>
-
-                                        <div className="space-y-1">
-                                            <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-                                                Mã định danh (ID)
-                                            </dt>
-                                            <dd className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                                                <span className="text-xs font-medium text-slate-900 font-mono tabular-nums">
-                                                    {detailCategory.id}
+                                    {/* Metadata Summary Grid */}
+                                    <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md">
+                                        <div className="min-w-0">
+                                            <dt className="text-[11px] font-medium text-slate-500">Mã định danh</dt>
+                                            <dd className="mt-1 flex items-center gap-1.5">
+                                                <span className="text-xs font-semibold text-slate-900 font-mono tabular-nums">
+                                                    #{detailCategory.id}
                                                 </span>
                                                 <button
                                                     type="button"
                                                     onClick={() => handleCopyText(detailCategory.id, 'id', 'Mã danh mục')}
-                                                    className="p-1 text-slate-400 hover:text-blue-600 rounded-md transition-colors cursor-pointer"
+                                                    className="p-0.5 text-slate-400 hover:text-blue-600 rounded-md transition-colors cursor-pointer"
                                                     title="Sao chép ID"
                                                 >
                                                     {copiedField === 'id' ? (
@@ -1316,20 +1304,37 @@ export const CategoryList: React.FC = () => {
                                             </dd>
                                         </div>
 
-                                        <div className="space-y-1">
-                                            <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-                                                Nhóm danh mục cha
-                                            </dt>
-                                            <dd className="pb-2 border-b border-slate-100 text-xs font-medium text-slate-900">
+                                        <div className="min-w-0">
+                                            <dt className="text-[11px] font-medium text-slate-500">Đường dẫn tĩnh</dt>
+                                            <dd className="mt-1 flex items-center gap-1.5 min-w-0">
+                                                <span className="text-xs font-medium text-slate-900 font-mono truncate">
+                                                    /{detailCategory.slug}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleCopyText(detailCategory.slug, 'slug', 'Đường dẫn slug')}
+                                                    className="p-0.5 text-slate-400 hover:text-blue-600 rounded-md transition-colors cursor-pointer shrink-0"
+                                                    title="Sao chép slug"
+                                                >
+                                                    {copiedField === 'slug' ? (
+                                                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                                    ) : (
+                                                        <Copy className="w-3.5 h-3.5" />
+                                                    )}
+                                                </button>
+                                            </dd>
+                                        </div>
+
+                                        <div className="min-w-0">
+                                            <dt className="text-[11px] font-medium text-slate-500">Danh mục cha</dt>
+                                            <dd className="mt-1 text-xs font-medium text-slate-900 truncate">
                                                 {detailCategory.parentName}
                                             </dd>
                                         </div>
 
-                                        <div className="space-y-1">
-                                            <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-                                                Thời gian khởi tạo
-                                            </dt>
-                                            <dd className="pb-2 border-b border-slate-100 text-xs font-medium text-slate-900 tabular-nums">
+                                        <div className="min-w-0">
+                                            <dt className="text-[11px] font-medium text-slate-500">Ngày khởi tạo</dt>
+                                            <dd className="mt-1 text-xs font-medium text-slate-900 tabular-nums">
                                                 {detailCategory.createdAt}
                                             </dd>
                                         </div>
@@ -1339,64 +1344,77 @@ export const CategoryList: React.FC = () => {
 
                             {/* Tab 2: Sản phẩm thuộc nhóm */}
                             {activeTab === 'products' && (
-                                <div className="space-y-4">
-                                    <div className="border border-slate-200 rounded-md overflow-hidden bg-white">
-                                        <div className="px-4 py-2.5 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between">
-                                            <span className="text-xs font-semibold text-slate-800">
-                                                Sản phẩm trong danh mục
-                                            </span>
-                                            <span className="text-xs text-slate-500 tabular-nums">
-                                                {isLoadingProducts ? 'Đang tải...' : `${categoryProducts.length} sản phẩm`}
-                                            </span>
-                                        </div>
-
-                                        {isLoadingProducts ? (
-                                            <div className="p-8 text-center">
-                                                <Loader2 className="w-6 h-6 text-blue-600 animate-spin mx-auto mb-2" />
-                                                <p className="text-xs text-slate-500">Đang truy vấn sản phẩm thuộc danh mục...</p>
-                                            </div>
-                                        ) : categoryProducts.length === 0 ? (
-                                            <div className="p-8 text-center text-slate-400 text-xs">
-                                                <Package className="w-7 h-7 mx-auto mb-2 text-slate-300" />
-                                                Chưa có sản phẩm nào thuộc danh mục này trong hệ thống.
-                                            </div>
-                                        ) : (
-                                            <div className="divide-y divide-slate-200/80 max-h-80 overflow-y-auto">
-                                                {categoryProducts.map((prod) => (
-                                                    <div key={prod.id} className="px-3.5 py-2.5 hover:bg-slate-50 transition-colors flex items-center justify-between gap-3">
-                                                        <div className="flex items-center gap-3 min-w-0">
-                                                            <img
-                                                                src={prod.imageUrl || getCategoryImage(prod.name, prod.slug)}
-                                                                alt={prod.name}
-                                                                className="w-9 h-9 aspect-square rounded-md object-cover border border-slate-200 bg-slate-50 shrink-0"
-                                                                onError={(e) => {
-                                                                    (e.target as HTMLImageElement).src =
-                                                                        'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=100&q=80';
-                                                                }}
-                                                            />
-                                                            <div className="min-w-0">
-                                                                <p className="text-xs font-medium text-slate-900 truncate">{prod.name}</p>
-                                                                <p className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
-                                                                    {prod.code || `PROD-${prod.id}`}
-                                                                </p>
-                                                            </div>
-                                                        </div>
-                                                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 shrink-0">
-                                                            <span className={`w-1.5 h-1.5 rounded-full ${prod.status === 'INACTIVE' ? 'bg-slate-400' : 'bg-emerald-500'}`} />
-                                                            {prod.status || 'ACTIVE'}
-                                                        </span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
+                                <div className="border border-slate-200 rounded-md overflow-hidden bg-white">
+                                    <div className="px-3.5 py-2.5 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between">
+                                        <span className="text-xs font-semibold text-slate-800">
+                                            Sản phẩm trong danh mục
+                                        </span>
+                                        <span className="text-xs text-slate-500 tabular-nums">
+                                            {isLoadingProducts ? 'Đang tải...' : `${categoryProducts.length} sản phẩm`}
+                                        </span>
                                     </div>
+
+                                    {isLoadingProducts ? (
+                                        <div className="p-8 text-center">
+                                            <Loader2 className="w-6 h-6 text-blue-600 animate-spin mx-auto mb-2" />
+                                            <p className="text-xs text-slate-500">Đang truy vấn sản phẩm thuộc danh mục...</p>
+                                        </div>
+                                    ) : categoryProducts.length === 0 ? (
+                                        <div className="p-8 text-center text-slate-400 text-xs">
+                                            <Package className="w-7 h-7 mx-auto mb-2 text-slate-300" />
+                                            Chưa có sản phẩm nào thuộc danh mục này trong hệ thống.
+                                        </div>
+                                    ) : (
+                                        <div className="max-h-80 overflow-y-auto">
+                                            <table className="w-full text-left text-sm border-collapse">
+                                                <thead className="bg-slate-50 text-slate-600 text-xs font-semibold border-b border-slate-200 sticky top-0">
+                                                    <tr>
+                                                        <th className="py-2 px-3">Sản phẩm</th>
+                                                        <th className="py-2 px-3 whitespace-nowrap">Mã SKU</th>
+                                                        <th className="py-2 px-3 text-right whitespace-nowrap">Trạng thái</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-200/80">
+                                                    {categoryProducts.map((prod) => (
+                                                        <tr key={prod.id} className="hover:bg-slate-50 transition-colors">
+                                                            <td className="py-2 px-3">
+                                                                <div className="flex items-center gap-2.5 min-w-0">
+                                                                    <img
+                                                                        src={prod.imageUrl || getCategoryImage(prod.name, prod.slug)}
+                                                                        alt={prod.name}
+                                                                        className="w-8 h-8 aspect-square rounded-md object-cover border border-slate-200 bg-slate-50 shrink-0"
+                                                                        onError={(e) => {
+                                                                            (e.target as HTMLImageElement).src =
+                                                                                'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=100&q=80';
+                                                                        }}
+                                                                    />
+                                                                    <span className="text-slate-900 font-medium truncate max-w-[280px]" title={prod.name}>
+                                                                        {prod.name}
+                                                                    </span>
+                                                                </div>
+                                                            </td>
+                                                            <td className="py-2 px-3 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                                                                {prod.code || `PROD-${prod.id}`}
+                                                            </td>
+                                                            <td className="py-2 px-3 text-right whitespace-nowrap">
+                                                                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                                                                    <span className={`w-1.5 h-1.5 rounded-full ${prod.status === 'INACTIVE' ? 'bg-slate-400' : 'bg-emerald-500'}`} />
+                                                                    {prod.status || 'ACTIVE'}
+                                                                </span>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
                                 </div>
                             )}
 
                             {/* Tab 3: Trạng thái & Vị trí */}
                             {activeTab === 'status' && (
                                 <div className="space-y-4">
-                                    <div className="p-4 rounded-md border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div className="p-3.5 rounded-md border border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                         <div>
                                             <h4 className="text-xs font-semibold text-slate-900">Trạng thái công khai danh mục</h4>
                                             <p className="text-[11px] text-slate-500 mt-0.5">
@@ -1406,7 +1424,7 @@ export const CategoryList: React.FC = () => {
                                         <button
                                             type="button"
                                             onClick={() => handleOpenToggleStatusModal(detailCategory)}
-                                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${detailCategory.status === 'ACTIVE'
+                                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer shrink-0 focus:outline-none focus:ring-1 focus:ring-blue-600 ${detailCategory.status === 'ACTIVE'
                                                 ? 'border-rose-200 text-rose-700 bg-white hover:bg-rose-50'
                                                 : 'border-emerald-200 text-emerald-700 bg-white hover:bg-emerald-50'
                                                 }`}
@@ -1425,18 +1443,18 @@ export const CategoryList: React.FC = () => {
                                         </button>
                                     </div>
 
-                                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 pt-1">
-                                        <div className="space-y-1 pb-2 border-b border-slate-100">
-                                            <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Ghim Menu chính</dt>
-                                            <dd className="flex items-center gap-2 text-xs font-medium text-slate-800">
+                                    <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md">
+                                        <div className="col-span-1 md:col-span-2">
+                                            <dt className="text-[11px] font-medium text-slate-500">Ghim Menu chính</dt>
+                                            <dd className="mt-1 flex items-center gap-2 text-xs font-medium text-slate-800">
                                                 <span className={`w-1.5 h-1.5 rounded-full ${detailCategory.showOnMenu ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                                                 <span>{detailCategory.showOnMenu ? 'Đang hiển thị trên Menu' : 'Không ghim trên Menu'}</span>
                                             </dd>
                                         </div>
 
-                                        <div className="space-y-1 pb-2 border-b border-slate-100">
-                                            <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Trang chủ Store</dt>
-                                            <dd className="flex items-center gap-2 text-xs font-medium text-slate-800">
+                                        <div className="col-span-1 md:col-span-2">
+                                            <dt className="text-[11px] font-medium text-slate-500">Trang chủ Store</dt>
+                                            <dd className="mt-1 flex items-center gap-2 text-xs font-medium text-slate-800">
                                                 <span className={`w-1.5 h-1.5 rounded-full ${detailCategory.isFeatured ? 'bg-amber-500' : 'bg-slate-400'}`} />
                                                 <span>{detailCategory.isFeatured ? 'Nổi bật tại trang chủ' : 'Hiển thị bình thường'}</span>
                                             </dd>
@@ -1449,33 +1467,42 @@ export const CategoryList: React.FC = () => {
                 }}
             </AdminModal>
 
-            {/* MODAL 3: CHỈNH SỬA DANH MỤC (AdminModal với Tabs) */}
+            {/* MODAL 3: CHỈNH SỬA DANH MỤC */}
             <AdminModal
                 isOpen={isEditModalOpen}
                 onClose={() => !isSubmitting && setIsEditModalOpen(false)}
                 title={editingCategory ? `Chỉnh sửa: ${editingCategory.name}` : 'Chỉnh sửa danh mục'}
-                subtitle="Cập nhật cấu trúc phân nhóm và mô tả trên backend API"
-                icon={Edit}
+                subtitle="Cập nhật cấu trúc phân nhóm và mô tả danh mục"
                 size="lg"
                 tabs={categoryModalTabs}
                 onSubmit={handleUpdateCategory}
-                submitText={isSubmitting ? 'Đang lưu...' : 'Lưu thay đổi'}
-                isSubmitting={isSubmitting}
+                footer={
+                    <AdminModalFooter
+                        onCancel={() => setIsEditModalOpen(false)}
+                        onSubmit={() => {}}
+                        submitType="submit"
+                        isSubmitting={isSubmitting}
+                        submittingText="Đang lưu..."
+                        submitText="Lưu danh mục"
+                    />
+                }
             >
                 {(activeTab) => (
                     <div>
                         {/* Tab 1: Thông tin cơ bản */}
                         {activeTab === 'basic' && (
-                            <div className="space-y-4 animate-in fade-in duration-150">
-                                <AdminInput
-                                    label="Tên danh mục sản phẩm"
-                                    required
-                                    value={editFormData.name}
-                                    onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
-                                    placeholder="vd: PC Gaming Khủng"
-                                />
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="md:col-span-6">
+                                    <AdminInput
+                                        label="Tên danh mục sản phẩm"
+                                        required
+                                        value={editFormData.name}
+                                        onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                                        placeholder="vd: PC Gaming Khủng"
+                                    />
+                                </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="md:col-span-6">
                                     <AdminInput
                                         label="Đường dẫn tĩnh (Slug)"
                                         required
@@ -1486,15 +1513,18 @@ export const CategoryList: React.FC = () => {
                                             <AdminButton
                                                 type="button"
                                                 variant="ghost"
+                                                size="sm"
                                                 onClick={() => setEditFormData({ ...editFormData, slug: generateSlug(editFormData.name) })}
                                                 icon={RefreshCw}
                                             >
-                                                Tạo lại từ tên danh mục
+                                                Tạo lại slug
                                             </AdminButton>
                                         }
                                         className="font-mono"
                                     />
+                                </div>
 
+                                <div className="md:col-span-12">
                                     <AdminSelect
                                         label="Nhóm danh mục cha"
                                         value={editFormData.parentId || ''}
@@ -1511,13 +1541,15 @@ export const CategoryList: React.FC = () => {
                                     </AdminSelect>
                                 </div>
 
-                                <AdminTextarea
-                                    label="Mô tả chi tiết danh mục"
-                                    rows={3}
-                                    value={editFormData.description}
-                                    onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
-                                    placeholder="Mô tả công năng hoặc đặc tính nổi bật của danh mục..."
-                                />
+                                <div className="md:col-span-12">
+                                    <AdminTextarea
+                                        label="Mô tả chi tiết danh mục"
+                                        rows={3}
+                                        value={editFormData.description}
+                                        onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
+                                        placeholder="Mô tả công năng hoặc đặc tính nổi bật của danh mục..."
+                                    />
+                                </div>
                             </div>
                         )}
                         {/* Tab 2: Hiển thị & Trạng thái */}
@@ -1527,9 +1559,9 @@ export const CategoryList: React.FC = () => {
                                     <label className="block text-xs font-semibold text-slate-700 mb-2">
                                         Trạng thái hiển thị danh mục
                                     </label>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
                                         <label
-                                            className={`flex items-center gap-2.5 p-3 rounded-md border cursor-pointer transition-colors ${editFormData.status === 'ACTIVE'
+                                            className={`md:col-span-6 flex items-center gap-2.5 p-3 rounded-md border cursor-pointer transition-colors ${editFormData.status === 'ACTIVE'
                                                 ? 'border-blue-600 bg-blue-50/50 text-slate-900 font-semibold'
                                                 : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
                                                 }`}
@@ -1549,7 +1581,7 @@ export const CategoryList: React.FC = () => {
                                         </label>
 
                                         <label
-                                            className={`flex items-center gap-2.5 p-3 rounded-md border cursor-pointer transition-colors ${editFormData.status === 'HIDDEN'
+                                            className={`md:col-span-6 flex items-center gap-2.5 p-3 rounded-md border cursor-pointer transition-colors ${editFormData.status === 'HIDDEN'
                                                 ? 'border-blue-600 bg-blue-50/50 text-slate-900 font-semibold'
                                                 : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
                                                 }`}
@@ -1570,13 +1602,13 @@ export const CategoryList: React.FC = () => {
                                     </div>
                                 </div>
 
-                                <div className="divide-y divide-slate-200 border-t border-slate-200 pt-2">
+                                <div className="divide-y divide-slate-200 border border-slate-200 rounded-md px-3.5">
                                     <label className="flex items-start gap-3 py-3 cursor-pointer">
                                         <input
                                             type="checkbox"
                                             checked={editFormData.isFeatured}
                                             onChange={(e) => setEditFormData({ ...editFormData, isFeatured: e.target.checked })}
-                                            className="w-4 h-4 rounded text-blue-600 focus:ring-blue-600 border-slate-300 mt-0.5"
+                                            className="w-4 h-4 rounded-md text-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 border-slate-300 mt-0.5"
                                         />
                                         <div>
                                             <span className="text-xs font-semibold text-slate-900 block">
@@ -1593,7 +1625,7 @@ export const CategoryList: React.FC = () => {
                                             type="checkbox"
                                             checked={editFormData.showOnMenu}
                                             onChange={(e) => setEditFormData({ ...editFormData, showOnMenu: e.target.checked })}
-                                            className="w-4 h-4 rounded text-blue-600 focus:ring-blue-600 border-slate-300 mt-0.5"
+                                            className="w-4 h-4 rounded-md text-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 border-slate-300 mt-0.5"
                                         />
                                         <div>
                                             <span className="text-xs font-semibold text-slate-900 block">
@@ -1621,7 +1653,7 @@ export const CategoryList: React.FC = () => {
                 message={
                     <span>
                         Bạn có chắc chắn muốn xóa danh mục{' '}
-                        <strong className="text-gray-900 font-bold">
+                        <strong className="text-slate-900 font-semibold">
                             "{deleteTargetCategory?.name}"
                         </strong>{' '}
                         khỏi hệ thống?
@@ -1662,7 +1694,7 @@ export const CategoryList: React.FC = () => {
                             {statusTargetCategory?.status === 'ACTIVE' ? 'tạm ẩn' : 'hiển thị'}
                         </strong>{' '}
                         danh mục{' '}
-                        <strong className="text-gray-900 font-bold">
+                        <strong className="text-slate-900 font-semibold">
                             "{statusTargetCategory?.name}"
                         </strong>?
                     </span>

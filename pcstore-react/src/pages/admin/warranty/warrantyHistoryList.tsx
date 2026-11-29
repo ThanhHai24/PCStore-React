@@ -147,7 +147,7 @@ export default function WarrantyHistoryList() {
     // Export CSV
     const handleExport = () => {
         if (allWarranties.length === 0) {
-            addToast({ type: 'warning', title: 'Thông báo', message: 'Không có dữ liệu để xuất' });
+            addToast({ type: 'warning', title: 'Chưa có dữ liệu', message: 'Không có lịch sử bảo hành nào để xuất CSV.' });
             return;
         }
 
@@ -172,7 +172,7 @@ export default function WarrantyHistoryList() {
         a.download = `lich-su-bao-hanh-${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
         URL.revokeObjectURL(url);
-        addToast({ type: 'success', title: 'Thành công', message: 'Đã xuất file lịch sử bảo hành' });
+        addToast({ type: 'success', title: 'Đã xuất file CSV', message: `Đã xuất ${allWarranties.length} bản ghi lịch sử bảo hành ra file CSV.` });
     };
 
     // Restrained 6px status dot indicator

@@ -972,10 +972,9 @@ export default function PackagingList() {
                         </div>
                     }
                     subtitle={`${targetRecord.recipientName} • ${targetRecord.recipientPhone}`}
-                    icon={Package2}
                     size="xl"
                     footer={
-                        <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+                        <AdminModalFooter className="justify-between">
                             <div className="text-xs text-slate-600 tabular-nums">
                                 Tiến độ gán Serial:{' '}
                                 <strong className="text-slate-900">
@@ -998,19 +997,25 @@ export default function PackagingList() {
                                     disabled={isSubmitting}
                                     icon={<CheckCircle2 className="w-4 h-4" />}
                                 >
-                                    Hoàn tất đóng gói
+                                    Lưu đóng gói
                                 </AdminButton>
                             </div>
-                        </div>
+                        </AdminModalFooter>
                     }
                 >
                     <div className="space-y-4 text-xs">
-                        {/* Flat Order Info Strip */}
-                        <div className="p-3.5 bg-slate-50 rounded-md border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {/* Order Metadata Summary Grid */}
+                        <div className="border border-slate-200 rounded-md grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5">
                             <div>
                                 <div className="text-[11px] text-slate-500">Người nhận</div>
-                                <div className="font-medium text-slate-900 mt-0.5">
-                                    {targetRecord.recipientName} · <span className="font-mono tabular-nums">{targetRecord.recipientPhone}</span>
+                                <div className="font-medium text-slate-900 mt-0.5 truncate">
+                                    {targetRecord.recipientName}
+                                </div>
+                            </div>
+                            <div>
+                                <div className="text-[11px] text-slate-500">Số điện thoại</div>
+                                <div className="font-mono tabular-nums font-medium text-slate-900 mt-0.5">
+                                    {targetRecord.recipientPhone}
                                 </div>
                             </div>
                             <div>
@@ -1019,7 +1024,7 @@ export default function PackagingList() {
                                     {targetRecord.address}
                                 </div>
                             </div>
-                            <div className="sm:text-right tabular-nums">
+                            <div className="md:text-right tabular-nums">
                                 <div className="text-[11px] text-slate-500">Giá trị đơn hàng</div>
                                 <div className="font-semibold text-slate-900 mt-0.5">
                                     {formatVND(targetRecord.finalAmount)}
@@ -1131,7 +1136,7 @@ export default function PackagingList() {
                                                         <button
                                                             type="button"
                                                             onClick={() => handleRemoveAssignedSerial(s.serialNumber)}
-                                                            className="text-emerald-700 hover:text-rose-600 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40 rounded-sm"
+                                                            className="text-emerald-700 hover:text-rose-600 cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 rounded-md"
                                                             title="Gỡ serial này"
                                                         >
                                                             ×
@@ -1156,7 +1161,7 @@ export default function PackagingList() {
                                                         key={f.serialNumber}
                                                         type="button"
                                                         onClick={() => handleScanSingleSerial(f.serialNumber)}
-                                                        className="px-2 py-0.5 rounded-md text-[11px] font-mono tabular-nums font-medium bg-white text-slate-700 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 border border-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                                                        className="px-2 py-0.5 rounded-md text-[11px] font-mono tabular-nums font-medium bg-white text-slate-700 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 border border-slate-200 transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
                                                         title={`Gán Serial: ${f.serialNumber}`}
                                                     >
                                                         + {f.serialNumber}
@@ -1169,10 +1174,10 @@ export default function PackagingList() {
                             })}
                         </div>
 
-                        {/* Packing Specs Form */}
-                        <div className="border-t border-slate-200 pt-4 space-y-3">
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div>
+                        {/* Packing Specs Form (12-column grid) */}
+                        <div className="border-t border-slate-200 pt-4">
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="md:col-span-4">
                                     <AdminLabel>Nhân viên đóng gói</AdminLabel>
                                     <AdminInput
                                         type="text"
@@ -1182,7 +1187,7 @@ export default function PackagingList() {
                                         className="bg-slate-50 text-slate-700 cursor-not-allowed"
                                     />
                                 </div>
-                                <div>
+                                <div className="md:col-span-4">
                                     <AdminLabel>Kích thước thùng (D × R × C)</AdminLabel>
                                     <AdminInput
                                         type="text"
@@ -1191,7 +1196,7 @@ export default function PackagingList() {
                                         className="tabular-nums"
                                     />
                                 </div>
-                                <div>
+                                <div className="md:col-span-4">
                                     <AdminLabel>Khối lượng kiện (kg)</AdminLabel>
                                     <AdminInput
                                         type="number"
@@ -1201,15 +1206,14 @@ export default function PackagingList() {
                                         className="font-medium tabular-nums"
                                     />
                                 </div>
-                            </div>
-
-                            <div>
-                                <AdminLabel>Ghi chú quy cách đóng gói</AdminLabel>
-                                <AdminTextarea
-                                    rows={2}
-                                    value={packingNotes}
-                                    onChange={(e) => setPackingNotes(e.target.value)}
-                                />
+                                <div className="md:col-span-12">
+                                    <AdminLabel>Ghi chú quy cách đóng gói</AdminLabel>
+                                    <AdminTextarea
+                                        rows={2}
+                                        value={packingNotes}
+                                        onChange={(e) => setPackingNotes(e.target.value)}
+                                    />
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1219,134 +1223,17 @@ export default function PackagingList() {
             {/* ======================================================== */}
             {/* MODAL IN PHIẾU ĐÓNG GÓI & TEM NIÊM PHONG (PACKING SLIP)   */}
             {/* ======================================================== */}
-            {isPrintModalOpen && printRecord && (
-                <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 flex items-center justify-center p-4">
-                    <div className="bg-white max-w-3xl w-full max-h-[90vh] rounded-md border border-slate-200 overflow-hidden flex flex-col">
-                        <AdminModalHeader
-                            title={`Phiếu đóng gói: ${printRecord.orderCode}`}
-                            icon={Printer}
-                            onClose={() => setIsPrintModalOpen(false)}
-                        />
-
-                        {/* Nội dung mẫu in ấn */}
-                        <div className="p-6 bg-white space-y-4 text-slate-900 border border-dashed border-slate-300 m-4 rounded-md print:m-0 print:border-none overflow-y-auto flex-1">
-                            {/* Tiêu đề phiếu */}
-                            <div className="flex items-start justify-between border-b border-slate-200 pb-4">
-                                <div>
-                                    <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-                                        PCSTORE VIỆT NAM
-                                    </h2>
-                                    <p className="text-xs text-slate-500">
-                                        Hệ thống bán lẻ & Phân phối máy tính
-                                    </p>
-                                    <p className="text-xs text-slate-500 tabular-nums">
-                                        Hotline: 1900 8888
-                                    </p>
-                                </div>
-                                <div className="text-right tabular-nums">
-                                    <div className="inline-block bg-slate-900 text-white font-mono font-semibold px-2.5 py-1 rounded-md text-xs">
-                                        {printRecord.orderCode}
-                                    </div>
-                                    <p className="text-[11px] text-slate-500 mt-1">
-                                        Ngày đóng gói: {formatDateTime(printRecord.packedAt || new Date().toISOString())}
-                                    </p>
-                                </div>
-                            </div>
-
-                            {/* Thông tin giao hàng */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs bg-slate-50 p-3.5 rounded-md border border-slate-200">
-                                <div>
-                                    <div className="text-[10px] uppercase font-semibold text-slate-400 mb-1">
-                                        Người gửi (Kho hàng)
-                                    </div>
-                                    <div className="font-semibold text-slate-900">Tổng kho PCStore Center</div>
-                                    <div className="text-slate-600">Thủ kho: {printRecord.warehouseStaffName}</div>
-                                    <div className="text-slate-600 tabular-nums">Hotline điều phối: 1900 8888 (Nhánh 2)</div>
-                                </div>
-                                <div>
-                                    <div className="text-[10px] uppercase font-semibold text-slate-400 mb-1">
-                                        Người nhận (Khách hàng)
-                                    </div>
-                                    <div className="font-semibold text-slate-900">{printRecord.recipientName}</div>
-                                    <div className="font-mono font-medium tabular-nums text-slate-800">{printRecord.recipientPhone}</div>
-                                    <div className="text-slate-600 line-clamp-2">{printRecord.address}</div>
-                                </div>
-                            </div>
-
-                            {/* Danh sách cá thể Serial đã gán */}
-                            <div className="space-y-2">
-                                <div className="text-xs font-semibold text-slate-800 flex items-center justify-between tabular-nums">
-                                    <span>Danh sách sản phẩm & Mã Serial xuất kho</span>
-                                    <span className="text-slate-500 font-normal">
-                                        {printRecord.assignedSerials.length} serial
-                                    </span>
-                                </div>
-                                <div className="border border-slate-200 rounded-md overflow-x-auto">
-                                    <table className="w-full text-xs">
-                                        <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
-                                            <tr>
-                                                <th className="px-3 py-2 text-center w-10">#</th>
-                                                <th className="px-3 py-2 text-left">Tên sản phẩm</th>
-                                                <th className="px-3 py-2 text-left">Mã Serial</th>
-                                                <th className="px-3 py-2 text-right">Ngày nhập</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-200/80 text-xs">
-                                            {printRecord.assignedSerials.map((s, idx) => (
-                                                <tr key={s.serialNumber} className="hover:bg-slate-50">
-                                                    <td className="px-3 py-2 text-center text-slate-400 font-mono tabular-nums">{idx + 1}</td>
-                                                    <td className="px-3 py-2 font-medium text-slate-900">{s.productName}</td>
-                                                    <td className="px-3 py-2 font-mono font-semibold tabular-nums text-slate-900">{s.serialNumber}</td>
-                                                    <td className="px-3 py-2 text-right text-slate-600 tabular-nums whitespace-nowrap">{s.receiptDate || 'FIFO'}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-
-                            {/* Thông số kiện hàng */}
-                            <div className="border border-slate-200 rounded-md bg-slate-50 grid grid-cols-3 divide-x divide-slate-200 text-center text-xs tabular-nums">
-                                <div className="p-2.5">
-                                    <div className="text-[10px] text-slate-500">Kích thước</div>
-                                    <div className="font-semibold text-slate-900 mt-0.5">{printRecord.boxDimensionsCm || '45x35x25 cm'}</div>
-                                </div>
-                                <div className="p-2.5">
-                                    <div className="text-[10px] text-slate-500">Trọng lượng</div>
-                                    <div className="font-semibold text-slate-900 mt-0.5">{printRecord.boxWeightKg || 3.2} kg</div>
-                                </div>
-                                <div className="p-2.5 bg-rose-50/70 text-rose-700">
-                                    <div className="text-[10px] uppercase font-semibold">Cảnh báo</div>
-                                    <div className="font-semibold mt-0.5">HÀNG DỄ VỠ</div>
-                                </div>
-                            </div>
-
-                            {/* Chữ ký hai bên */}
-                            <div className="grid grid-cols-2 gap-8 pt-4 border-t border-slate-200 text-xs text-center">
-                                <div className="space-y-10">
-                                    <p className="font-semibold text-slate-700">Thủ kho đóng gói</p>
-                                    <p className="font-semibold text-slate-900">{printRecord.warehouseStaffName}</p>
-                                </div>
-                                <div className="space-y-10">
-                                    <p className="font-semibold text-slate-700">Đơn vị vận chuyển (Ký nhận)</p>
-                                    <p className="text-slate-400 italic">(Ký và ghi rõ họ tên)</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Chân modal in */}
-                        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            {printRecord && (
+                <AdminModal
+                    isOpen={isPrintModalOpen}
+                    onClose={() => setIsPrintModalOpen(false)}
+                    title={`Phiếu đóng gói: ${printRecord.orderCode}`}
+                    subtitle={`Ngày đóng gói: ${formatDateTime(printRecord.packedAt || new Date().toISOString())}`}
+                    size="xl"
+                    footer={
+                        <AdminModalFooter className="justify-between">
                             <span className="text-xs text-slate-500">Phiếu đóng gói xuất kho</span>
-                            <div className="flex gap-2">
-                                <AdminButton
-                                    type="button"
-                                    onClick={() => window.print()}
-                                    variant="primary"
-                                    size="sm"
-                                    icon={Printer}
-                                >
-                                    In phiếu ngay
-                                </AdminButton>
+                            <div className="flex items-center gap-2">
                                 <AdminButton
                                     type="button"
                                     onClick={() => {
@@ -1359,10 +1246,124 @@ export default function PackagingList() {
                                 >
                                     Chuyển sang Bàn giao ĐVVC
                                 </AdminButton>
+                                <AdminButton
+                                    type="button"
+                                    onClick={() => window.print()}
+                                    variant="primary"
+                                    size="sm"
+                                    icon={Printer}
+                                >
+                                    In phiếu đóng gói
+                                </AdminButton>
+                            </div>
+                        </AdminModalFooter>
+                    }
+                >
+                    <div className="p-5 bg-white space-y-4 text-slate-900 border border-dashed border-slate-300 rounded-md print:border-none">
+                        {/* Tiêu đề phiếu */}
+                        <div className="flex items-start justify-between border-b border-slate-200 pb-4">
+                            <div>
+                                <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+                                    PCSTORE VIỆT NAM
+                                </h2>
+                                <p className="text-xs text-slate-500">
+                                    Hệ thống bán lẻ & Phân phối máy tính
+                                </p>
+                                <p className="text-xs text-slate-500 tabular-nums">
+                                    Hotline: 1900 8888
+                                </p>
+                            </div>
+                            <div className="text-right tabular-nums">
+                                <div className="inline-block bg-slate-900 text-white font-mono font-semibold px-2.5 py-1 rounded-md text-xs">
+                                    {printRecord.orderCode}
+                                </div>
+                                <p className="text-[11px] text-slate-500 mt-1">
+                                    Ngày đóng gói: {formatDateTime(printRecord.packedAt || new Date().toISOString())}
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Thông tin giao hàng */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs bg-slate-50/60 p-3.5 rounded-md border border-slate-200">
+                            <div>
+                                <div className="text-[10px] uppercase font-semibold text-slate-400 mb-1">
+                                    Người gửi (Kho hàng)
+                                </div>
+                                <div className="font-semibold text-slate-900">Tổng kho PCStore Center</div>
+                                <div className="text-slate-600">Thủ kho: {printRecord.warehouseStaffName}</div>
+                                <div className="text-slate-600 tabular-nums">Hotline điều phối: 1900 8888 (Nhánh 2)</div>
+                            </div>
+                            <div>
+                                <div className="text-[10px] uppercase font-semibold text-slate-400 mb-1">
+                                    Người nhận (Khách hàng)
+                                </div>
+                                <div className="font-semibold text-slate-900">{printRecord.recipientName}</div>
+                                <div className="font-mono font-medium tabular-nums text-slate-800">{printRecord.recipientPhone}</div>
+                                <div className="text-slate-600 line-clamp-2">{printRecord.address}</div>
+                            </div>
+                        </div>
+
+                        {/* Danh sách cá thể Serial đã gán */}
+                        <div className="space-y-2">
+                            <div className="text-xs font-semibold text-slate-800 flex items-center justify-between tabular-nums">
+                                <span>Danh sách sản phẩm & Mã Serial xuất kho</span>
+                                <span className="text-slate-500 font-normal">
+                                    {printRecord.assignedSerials.length} serial
+                                </span>
+                            </div>
+                            <div className="border border-slate-200 rounded-md overflow-x-auto">
+                                <table className="w-full text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs font-semibold border-b border-slate-200">
+                                        <tr>
+                                            <th className="py-2 px-3 text-center w-10">#</th>
+                                            <th className="py-2 px-3 text-left">Tên sản phẩm</th>
+                                            <th className="py-2 px-3 text-left">Mã Serial</th>
+                                            <th className="py-2 px-3 text-right">Ngày nhập</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-200/80">
+                                        {printRecord.assignedSerials.map((s, idx) => (
+                                            <tr key={s.serialNumber} className="hover:bg-slate-50">
+                                                <td className="py-2 px-3 text-center text-slate-400 font-mono tabular-nums text-xs">{idx + 1}</td>
+                                                <td className="py-2 px-3 font-medium text-slate-900">{s.productName}</td>
+                                                <td className="py-2 px-3 font-mono font-semibold tabular-nums text-slate-900">{s.serialNumber}</td>
+                                                <td className="py-2 px-3 text-right text-slate-600 text-xs tabular-nums whitespace-nowrap">{s.receiptDate || 'FIFO'}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        {/* Thông số kiện hàng */}
+                        <div className="border border-slate-200 rounded-md bg-slate-50/60 grid grid-cols-3 divide-x divide-slate-200 text-center text-xs tabular-nums">
+                            <div className="p-2.5">
+                                <div className="text-[10px] text-slate-500">Kích thước</div>
+                                <div className="font-semibold text-slate-900 mt-0.5">{printRecord.boxDimensionsCm || '45x35x25 cm'}</div>
+                            </div>
+                            <div className="p-2.5">
+                                <div className="text-[10px] text-slate-500">Trọng lượng</div>
+                                <div className="font-semibold text-slate-900 mt-0.5">{printRecord.boxWeightKg || 3.2} kg</div>
+                            </div>
+                            <div className="p-2.5 bg-rose-50/70 text-rose-700">
+                                <div className="text-[10px] uppercase font-semibold">Cảnh báo</div>
+                                <div className="font-semibold mt-0.5">HÀNG DỄ VỠ</div>
+                            </div>
+                        </div>
+
+                        {/* Chữ ký hai bên */}
+                        <div className="grid grid-cols-2 gap-8 pt-4 border-t border-slate-200 text-xs text-center">
+                            <div className="space-y-10">
+                                <p className="font-semibold text-slate-700">Thủ kho đóng gói</p>
+                                <p className="font-semibold text-slate-900">{printRecord.warehouseStaffName}</p>
+                            </div>
+                            <div className="space-y-10">
+                                <p className="font-semibold text-slate-700">Đơn vị vận chuyển (Ký nhận)</p>
+                                <p className="text-slate-400 italic">(Ký và ghi rõ họ tên)</p>
                             </div>
                         </div>
                     </div>
-                </div>
+                </AdminModal>
             )}
         </div>
     );

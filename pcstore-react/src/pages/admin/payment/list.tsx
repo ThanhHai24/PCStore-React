@@ -39,6 +39,7 @@ import {
 } from '../../../components/admin/common/table';
 import {
     AdminModal,
+    AdminModalFooter,
     AdminButton,
     AdminSelect,
 } from '../../../components/admin/common/modal';
@@ -1189,11 +1190,10 @@ export default function PaymentManagementList() {
                 onClose={() => setIsDetailOpen(false)}
                 title={`Chi tiết giao dịch ${detailTxn?.transactionCode || ''}`}
                 subtitle={`Cập nhật lúc ${formatDateTime(detailTxn?.displayTime)}`}
-                icon={CreditCard}
                 size="lg"
                 footer={
                     detailTxn ? (
-                        <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                        <AdminModalFooter className="flex-wrap justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
                                 <AdminButton
                                     type="button"
@@ -1214,7 +1214,7 @@ export default function PaymentManagementList() {
                                             setConfirmAction({ type: 'CONFIRM_COD', txn: detailTxn })
                                         }
                                     >
-                                        Xác nhận thu tiền COD
+                                        Xác nhận thanh toán COD
                                     </AdminButton>
                                 )}
                                 {detailTxn.status === 'PENDING' && detailTxn.method === 'ZALOPAY' && (
@@ -1240,36 +1240,39 @@ export default function PaymentManagementList() {
                             >
                                 Đóng
                             </AdminButton>
-                        </div>
+                        </AdminModalFooter>
                     ) : undefined
                 }
             >
                 {() => {
                     if (!detailTxn) return null;
                     return (
-                        <div className="space-y-5">
-                            <div className="pb-4 border-b border-slate-200 flex flex-wrap items-end justify-between gap-3">
-                                <div className="space-y-1.5">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                        {renderStatusIndicator(detailTxn.status)}
-                                        <span className="text-slate-300">·</span>
-                                        {renderMethodBadge(detailTxn.method)}
-                                    </div>
-                                    <div className="text-2xl font-semibold text-slate-900 tabular-nums tracking-tight">
+                        <div className="space-y-4">
+                            {/* Metadata Summary Grid */}
+                            <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md">
+                                <div className="min-w-0">
+                                    <dt className="text-[11px] font-medium text-slate-500">Số tiền giao dịch</dt>
+                                    <dd className="text-base font-semibold text-slate-900 tabular-nums mt-0.5">
                                         {formatVND(detailTxn.amount)}
-                                    </div>
+                                    </dd>
                                 </div>
-                                <div className="text-right text-xs text-slate-500 space-y-0.5 tabular-nums">
-                                    <div>
-                                        ID bản ghi: <strong className="font-mono text-slate-800">#{detailTxn.id}</strong>
-                                    </div>
-                                    <div>
-                                        ID đơn hàng: <strong className="font-mono text-slate-800">#{detailTxn.orderId}</strong>
-                                    </div>
+                                <div className="min-w-0">
+                                    <dt className="text-[11px] font-medium text-slate-500">Trạng thái</dt>
+                                    <dd className="mt-1">{renderStatusIndicator(detailTxn.status)}</dd>
                                 </div>
-                            </div>
+                                <div className="min-w-0">
+                                    <dt className="text-[11px] font-medium text-slate-500">Phương thức</dt>
+                                    <dd className="mt-1">{renderMethodBadge(detailTxn.method)}</dd>
+                                </div>
+                                <div className="min-w-0">
+                                    <dt className="text-[11px] font-medium text-slate-500">ID bản ghi / Đơn</dt>
+                                    <dd className="text-xs font-mono font-semibold text-slate-900 tabular-nums mt-1">
+                                        #{detailTxn.id} / #{detailTxn.orderId}
+                                    </dd>
+                                </div>
+                            </dl>
 
-                            <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 text-xs">
+                            <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 text-xs border border-slate-200 rounded-md p-3.5">
                                 <div className="flex flex-col gap-0.5 pb-2.5 border-b border-slate-100 min-w-0">
                                     <dt className="text-[11px] font-medium text-slate-500">Mã giao dịch</dt>
                                     <dd className="font-mono font-semibold text-slate-900 tabular-nums break-all">
@@ -1317,14 +1320,14 @@ export default function PaymentManagementList() {
                                     </dd>
                                 </div>
 
-                                <div className="flex flex-col gap-0.5 pb-2.5 border-b border-slate-100 min-w-0">
+                                <div className="flex flex-col gap-0.5 min-w-0">
                                     <dt className="text-[11px] font-medium text-slate-500">Ngày tạo bản ghi</dt>
                                     <dd className="font-medium text-slate-900 tabular-nums">
                                         {formatDateTime(detailTxn.createdDate)}
                                     </dd>
                                 </div>
 
-                                <div className="flex flex-col gap-0.5 pb-2.5 border-b border-slate-100 min-w-0">
+                                <div className="flex flex-col gap-0.5 min-w-0">
                                     <dt className="text-[11px] font-medium text-slate-500">Cập nhật lần cuối</dt>
                                     <dd className="font-medium text-slate-900 tabular-nums">
                                         {formatDateTime(detailTxn.lastModifiedDate)}
@@ -1341,20 +1344,12 @@ export default function PaymentManagementList() {
                 isOpen={isCreateOpen}
                 onClose={() => setIsCreateOpen(false)}
                 title="Khởi tạo giao dịch thanh toán"
-                subtitle="Đăng ký thanh toán COD hoặc sinh link thanh toán ZaloPay Sandbox cho đơn hàng thực tế"
-                icon={Plus}
+                subtitle="Đăng ký thanh toán COD hoặc tạo liên kết thanh toán ZaloPay Sandbox"
                 size="md"
                 onSubmit={zaloPayCreated ? undefined : handleSubmitCreate}
-                submitText={
-                    creating
-                        ? 'Đang xử lý...'
-                        : selectedMethod === 'ZALOPAY'
-                        ? 'Tạo link ZaloPay'
-                        : 'Đăng ký COD'
-                }
                 footer={
                     zaloPayCreated ? (
-                        <div className="flex items-center justify-end gap-2 w-full">
+                        <AdminModalFooter>
                             <AdminButton
                                 type="button"
                                 variant="secondary"
@@ -1363,8 +1358,21 @@ export default function PaymentManagementList() {
                             >
                                 Đóng
                             </AdminButton>
-                        </div>
-                    ) : undefined
+                        </AdminModalFooter>
+                    ) : (
+                        <AdminModalFooter
+                            onCancel={() => setIsCreateOpen(false)}
+                            onSubmit={() => {}}
+                            submitType="submit"
+                            isSubmitting={creating}
+                            submittingText="Đang xử lý..."
+                            submitText={
+                                selectedMethod === 'ZALOPAY'
+                                    ? 'Tạo link ZaloPay'
+                                    : 'Xác nhận thanh toán COD'
+                            }
+                        />
+                    )
                 }
             >
                 {() => (
@@ -1375,16 +1383,16 @@ export default function PaymentManagementList() {
                                     Đã tạo giao dịch ZaloPay Sandbox thành công cho đơn hàng{' '}
                                     <strong className="font-mono">{zaloPayCreated.orderCode || `#${zaloPayCreated.orderId}`}</strong>.
                                 </div>
-                                <dl className="space-y-2 border border-slate-200 rounded-md p-3">
-                                    <div className="flex justify-between gap-2">
-                                        <dt className="text-slate-500">Mã giao dịch (appTransId):</dt>
-                                        <dd className="font-mono font-semibold text-slate-900">
+                                <dl className="grid grid-cols-2 gap-3 bg-slate-50/60 border border-slate-200 rounded-md p-3.5">
+                                    <div className="min-w-0">
+                                        <dt className="text-[11px] text-slate-500">Mã giao dịch (appTransId)</dt>
+                                        <dd className="font-mono font-semibold text-slate-900 mt-0.5 truncate">
                                             {zaloPayCreated.appTransId}
                                         </dd>
                                     </div>
-                                    <div className="flex justify-between gap-2">
-                                        <dt className="text-slate-500">Số tiền:</dt>
-                                        <dd className="font-semibold text-slate-900 tabular-nums">
+                                    <div className="min-w-0">
+                                        <dt className="text-[11px] text-slate-500">Số tiền</dt>
+                                        <dd className="font-semibold text-slate-900 tabular-nums mt-0.5">
                                             {formatVND(zaloPayCreated.amount)}
                                         </dd>
                                     </div>
@@ -1395,70 +1403,85 @@ export default function PaymentManagementList() {
                                             href={zaloPayCreated.orderUrl}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-md transition-colors"
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-md transition-colors"
                                         >
                                             <ExternalLink className="w-3.5 h-3.5" />
                                             <span>Mở cổng ZaloPay Sandbox</span>
                                         </a>
-                                        <button
+                                        <AdminButton
                                             type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            icon={Copy}
                                             onClick={() =>
                                                 handleCopy(zaloPayCreated.orderUrl, 'link thanh toán ZaloPay')
                                             }
-                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 font-medium rounded-md border border-slate-200 cursor-pointer"
                                         >
-                                            <Copy className="w-3.5 h-3.5" />
-                                            <span>Sao chép link</span>
-                                        </button>
+                                            Sao chép link
+                                        </AdminButton>
                                     </div>
                                 )}
                             </div>
                         ) : (
-                            <>
-                                <AdminSelect
-                                    label="Chọn đơn hàng"
-                                    required
-                                    value={selectedOrderId}
-                                    onChange={(e) => setSelectedOrderId(e.target.value)}
-                                    options={[
-                                        { label: '-- Chọn đơn hàng --', value: '' },
-                                        ...eligibleOrders.map((o) => ({
-                                            label: `${o.code} • ${o.recipientName || o.customerName || 'Khách hàng'} (${formatVND(o.finalAmount ?? o.totalAmount ?? 0)})`,
-                                            value: String(o.id),
-                                        })),
-                                    ]}
-                                />
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="md:col-span-7">
+                                    <AdminSelect
+                                        label="Chọn đơn hàng"
+                                        required
+                                        value={selectedOrderId}
+                                        onChange={(e) => setSelectedOrderId(e.target.value)}
+                                        options={[
+                                            { label: '-- Chọn đơn hàng --', value: '' },
+                                            ...eligibleOrders.map((o) => ({
+                                                label: `${o.code} • ${o.recipientName || o.customerName || 'Khách hàng'} (${formatVND(o.finalAmount ?? o.totalAmount ?? 0)})`,
+                                                value: String(o.id),
+                                            })),
+                                        ]}
+                                    />
+                                </div>
+
+                                <div className="md:col-span-5">
+                                    <AdminSelect
+                                        label="Phương thức thanh toán"
+                                        required
+                                        value={selectedMethod}
+                                        onChange={(e) =>
+                                            setSelectedMethod(e.target.value as PaymentMethodCode)
+                                        }
+                                        options={[
+                                            { label: 'Thanh toán khi nhận hàng (COD)', value: 'COD' },
+                                            { label: 'Thanh toán ZaloPay Sandbox', value: 'ZALOPAY' },
+                                        ]}
+                                    />
+                                </div>
 
                                 {selectedOrderObj && (
-                                    <dl className="grid grid-cols-2 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-md text-xs">
-                                        <div>
+                                    <dl className="md:col-span-12 grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 bg-slate-50/60 border border-slate-200 rounded-md text-xs">
+                                        <div className="min-w-0">
+                                            <dt className="text-[11px] text-slate-500">Mã đơn hàng</dt>
+                                            <dd className="font-mono font-semibold text-slate-900 mt-0.5 truncate">
+                                                {selectedOrderObj.code}
+                                            </dd>
+                                        </div>
+                                        <div className="min-w-0">
                                             <dt className="text-[11px] text-slate-500">Khách hàng</dt>
-                                            <dd className="font-medium text-slate-900 mt-0.5">
+                                            <dd className="font-medium text-slate-900 mt-0.5 truncate">
                                                 {selectedOrderObj.recipientName || selectedOrderObj.customerName || '—'}
                                             </dd>
                                         </div>
-                                        <div>
-                                            <dt className="text-[11px] text-slate-500">Số tiền cần thanh toán</dt>
+                                        <div className="min-w-0">
+                                            <dt className="text-[11px] text-slate-500">Số tiền cần thu</dt>
                                             <dd className="font-semibold text-slate-900 tabular-nums mt-0.5">
                                                 {formatVND(selectedOrderObj.finalAmount ?? selectedOrderObj.totalAmount ?? 0)}
                                             </dd>
                                         </div>
+                                        <div className="min-w-0">
+                                            <dt className="text-[11px] text-slate-500">Hình thức</dt>
+                                            <dd className="mt-0.5">{renderMethodBadge(selectedMethod)}</dd>
+                                        </div>
                                     </dl>
                                 )}
-
-                                <AdminSelect
-                                    label="Phương thức thanh toán"
-                                    required
-                                    value={selectedMethod}
-                                    onChange={(e) =>
-                                        setSelectedMethod(e.target.value as PaymentMethodCode)
-                                    }
-                                    options={[
-                                        { label: 'Thanh toán khi nhận hàng (COD)', value: 'COD' },
-                                        { label: 'Thanh toán trực tuyến ZaloPay Sandbox', value: 'ZALOPAY' },
-                                    ]}
-                                />
-                            </>
+                            </div>
                         )}
                     </div>
                 )}

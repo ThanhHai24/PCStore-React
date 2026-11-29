@@ -166,9 +166,9 @@ export const ORDER_STATUS_CONFIG: Record<
     },
     DELIVERING: {
         label: 'Đang giao hàng',
-        color: 'text-indigo-800',
-        bgColor: 'bg-indigo-100',
-        borderColor: 'border-indigo-300',
+        color: 'text-sky-800',
+        bgColor: 'bg-sky-100',
+        borderColor: 'border-sky-300',
         icon: Truck,
         description: 'Đơn hàng đã đóng gói / bàn giao và đang giao tới khách hàng',
     },
@@ -190,9 +190,9 @@ export const ORDER_STATUS_CONFIG: Record<
     },
     RETURNED: {
         label: 'Trả hàng / Hoàn tiền',
-        color: 'text-purple-800',
-        bgColor: 'bg-purple-100',
-        borderColor: 'border-purple-300',
+        color: 'text-slate-800',
+        bgColor: 'bg-slate-100',
+        borderColor: 'border-slate-300',
         icon: RotateCcw,
         description: 'Đơn hàng đã được hoàn trả lại hoặc hoàn tiền cho khách hàng',
     },
@@ -1653,7 +1653,7 @@ export default function OrderList() {
                     activeTab={activeDetailTab}
                     onTabChange={(id) => setActiveDetailTab(id as any)}
                     footer={
-                        <div className="flex items-center justify-end gap-2 w-full">
+                        <AdminModalFooter>
                             <AdminButton
                                 type="button"
                                 variant="secondary"
@@ -1668,7 +1668,7 @@ export default function OrderList() {
                                 onClick={() => handlePromptStatusChange(selectedOrder)}
                                 icon={<RefreshCw className="w-4 h-4" />}
                             >
-                                Đổi trạng thái
+                                Cập nhật trạng thái
                             </AdminButton>
                             <AdminButton
                                 type="button"
@@ -1677,35 +1677,47 @@ export default function OrderList() {
                             >
                                 Đóng
                             </AdminButton>
-                        </div>
+                        </AdminModalFooter>
                     }
                 >
                     {activeDetailTab === 'overview' && (
                         <div className="space-y-5">
-                            {/* Flat status & total strip */}
+                            {/* Crisp 4-column metadata summary grid */}
                             {(() => {
                                 const cfg = ORDER_STATUS_CONFIG[selectedOrder.status] || ORDER_STATUS_CONFIG.PENDING;
                                 const typeCfg = ORDER_TYPE_CONFIG[selectedOrder.type] || ORDER_TYPE_CONFIG.ONLINE;
 
                                 return (
-                                    <div className="px-4 py-3 rounded-md border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                        <div className="space-y-1">
-                                            <div className="flex flex-wrap items-center gap-2.5">
-                                                {renderOrderStatusIndicator(selectedOrder.status)}
-                                                <span className="text-slate-300">·</span>
-                                                <span className="text-xs font-medium text-slate-600 px-2 py-0.5 rounded-md border border-slate-200 bg-white">
-                                                    {typeCfg.label}
-                                                </span>
+                                    <div className="border border-slate-200 rounded-md bg-slate-50/60 p-3.5 space-y-2.5">
+                                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                                            <div>
+                                                <div className="text-slate-500">Trạng thái đơn</div>
+                                                <div className="mt-1">{renderOrderStatusIndicator(selectedOrder.status)}</div>
                                             </div>
-                                            <p className="text-xs text-slate-500">{cfg.description}</p>
-                                        </div>
-
-                                        <div className="sm:text-right tabular-nums">
-                                            <div className="text-[11px] text-slate-500">Tổng thanh toán</div>
-                                            <div className="text-lg font-mono font-semibold text-slate-900">
-                                                {formatVND(selectedOrder.finalAmount)}
+                                            <div>
+                                                <div className="text-slate-500">Hình thức mua</div>
+                                                <div className="mt-1">
+                                                    <span className="inline-flex items-center text-xs font-medium text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 bg-white">
+                                                        {typeCfg.label}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <div className="text-slate-500">Số lượng mặt hàng</div>
+                                                <div className="mt-1 font-semibold text-slate-900 tabular-nums">
+                                                    {selectedOrder.totalItems} loại ({selectedOrder.totalQuantity} SP)
+                                                </div>
+                                            </div>
+                                            <div className="md:text-right">
+                                                <div className="text-slate-500">Tổng thanh toán</div>
+                                                <div className="mt-0.5 text-base font-mono font-semibold text-slate-900 tabular-nums">
+                                                    {formatVND(selectedOrder.finalAmount)}
+                                                </div>
                                             </div>
                                         </div>
+                                        <p className="text-xs text-slate-500 border-t border-slate-200/80 pt-2">
+                                            {cfg.description}
+                                        </p>
                                     </div>
                                 );
                             })()}
@@ -1790,8 +1802,8 @@ export default function OrderList() {
                             </div>
 
                             <div className="border border-slate-200 rounded-md overflow-hidden">
-                                <table className="w-full text-left text-xs">
-                                    <thead className="bg-slate-50 text-slate-600 font-medium border-b border-slate-200">
+                                <table className="w-full text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs font-medium border-b border-slate-200">
                                         <tr>
                                             <th className="py-2 px-3 text-center w-10">#</th>
                                             <th className="py-2 px-3">Sản phẩm</th>
@@ -1809,10 +1821,10 @@ export default function OrderList() {
                                             );
                                             return (
                                                 <tr key={item.id || index} className="hover:bg-slate-50/70">
-                                                    <td className="py-2.5 px-3 text-center font-mono text-slate-500 tabular-nums">
+                                                    <td className="py-2 px-3 text-center font-mono text-xs text-slate-500 tabular-nums">
                                                         {index + 1}
                                                     </td>
-                                                    <td className="py-2.5 px-3">
+                                                    <td className="py-2 px-3">
                                                         <div className="flex items-start gap-2.5">
                                                             {item.productImageUrl ? (
                                                                 <img
@@ -1826,8 +1838,8 @@ export default function OrderList() {
                                                                 </div>
                                                             )}
                                                             <div className="space-y-1 min-w-0">
-                                                                <p className="font-medium text-slate-900 text-xs">{item.productName}</p>
-                                                                <p className="font-mono text-[11px] text-slate-500 tabular-nums">
+                                                                <p className="font-medium text-slate-900 text-sm">{item.productName}</p>
+                                                                <p className="font-mono text-xs text-slate-500 tabular-nums">
                                                                     Mã: {item.productCode}
                                                                 </p>
                                                                 {itemSerials.length > 0 && (
@@ -1845,15 +1857,15 @@ export default function OrderList() {
                                                             </div>
                                                         </div>
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right font-mono text-slate-700 tabular-nums whitespace-nowrap">
+                                                    <td className="py-2 px-3 text-right font-mono text-slate-700 tabular-nums whitespace-nowrap">
                                                         {formatVND(item.unitPrice)}
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right font-semibold text-slate-900 font-mono tabular-nums">
+                                                    <td className="py-2 px-3 text-right font-semibold text-slate-900 font-mono tabular-nums">
                                                         {item.quantity}
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                                                    <td className="py-2 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                                                         {isLoadingDetailStock ? (
-                                                            <span className="text-slate-400 text-[11px]">Đang tải...</span>
+                                                            <span className="text-slate-400 text-xs">Đang tải...</span>
                                                         ) : detailStockMap[item.productId] !== undefined ? (
                                                             <span
                                                                 className={`font-semibold ${
@@ -1873,10 +1885,10 @@ export default function OrderList() {
                                                             <span className="text-slate-400">---</span>
                                                         )}
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right font-mono text-rose-600 tabular-nums whitespace-nowrap">
+                                                    <td className="py-2 px-3 text-right font-mono text-rose-600 tabular-nums whitespace-nowrap">
                                                         {item.discountAmount > 0 ? `-${formatVND(item.discountAmount)}` : '0 ₫'}
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                                                    <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                                                         {formatVND(item.subtotal)}
                                                     </td>
                                                 </tr>
@@ -1947,7 +1959,7 @@ export default function OrderList() {
                 activeTab={activeCreateTab}
                 onTabChange={(id) => setActiveCreateTab(id as any)}
                 footer={
-                    <div className="flex items-center justify-between w-full">
+                    <AdminModalFooter className="justify-between">
                         <div className="text-xs text-slate-600 tabular-nums">
                             {createForm.items.length > 0 ? (
                                 <span>
@@ -1991,11 +2003,11 @@ export default function OrderList() {
                                     loading={isSubmitting}
                                     icon={!isSubmitting ? <Check className="w-4 h-4" /> : undefined}
                                 >
-                                    Xác nhận tạo đơn
+                                    Xác nhận tạo đơn hàng
                                 </AdminButton>
                             )}
                         </div>
-                    </div>
+                    </AdminModalFooter>
                 }
             >
                 {/* TAB 1: CUSTOMER & DELIVERY */}
@@ -2115,9 +2127,9 @@ export default function OrderList() {
                             )}
                         </div>
 
-                        {/* Recipient Details */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
+                        {/* Recipient Details - 12-column form layout */}
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="md:col-span-6">
                                 <AdminLabel required>Họ tên người nhận</AdminLabel>
                                 <AdminInput
                                     type="text"
@@ -2127,7 +2139,7 @@ export default function OrderList() {
                                 />
                             </div>
 
-                            <div>
+                            <div className="md:col-span-6">
                                 <AdminLabel required>Số điện thoại người nhận</AdminLabel>
                                 <AdminInput
                                     type="text"
@@ -2138,7 +2150,7 @@ export default function OrderList() {
                                 />
                             </div>
 
-                            <div className="md:col-span-2">
+                            <div className="md:col-span-12">
                                 <AdminLabel required={createForm.type === 'ONLINE'}>Địa chỉ nhận hàng</AdminLabel>
                                 <AdminInput
                                     type="text"
@@ -2148,7 +2160,7 @@ export default function OrderList() {
                                 />
                             </div>
 
-                            <div className="md:col-span-2">
+                            <div className="md:col-span-12">
                                 <AdminLabel>Ghi chú đơn hàng</AdminLabel>
                                 <AdminTextarea
                                     rows={2}
@@ -2199,8 +2211,8 @@ export default function OrderList() {
                             </div>
                         ) : (
                             <div className="border border-slate-200 rounded-md overflow-hidden">
-                                <table className="w-full text-left text-xs">
-                                    <thead className="bg-slate-50 text-slate-600 font-medium border-b border-slate-200">
+                                <table className="w-full text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs font-medium border-b border-slate-200">
                                         <tr>
                                             <th className="py-2 px-3">Sản phẩm</th>
                                             <th className="py-2 px-3 w-32">Đơn giá (₫)</th>
@@ -2213,7 +2225,7 @@ export default function OrderList() {
                                     <tbody className="divide-y divide-slate-200">
                                         {createForm.items.map((row, index) => (
                                             <tr key={row.productId} className="hover:bg-slate-50/70">
-                                                <td className="py-2.5 px-3">
+                                                <td className="py-2 px-3">
                                                     <div className="flex items-center gap-2.5">
                                                         {row.imageUrl ? (
                                                             <img
@@ -2228,21 +2240,21 @@ export default function OrderList() {
                                                         )}
                                                         <div>
                                                             <p className="font-medium text-slate-900 line-clamp-1">{row.productName}</p>
-                                                            <p className="font-mono text-[11px] text-slate-500 tabular-nums">Mã: {row.productCode}</p>
+                                                            <p className="font-mono text-xs text-slate-500 tabular-nums">Mã: {row.productCode}</p>
                                                         </div>
                                                     </div>
                                                 </td>
-                                                <td className="py-2.5 px-3">
+                                                <td className="py-2 px-3">
                                                     <input
                                                         type="number"
                                                         value={row.unitPrice}
                                                         onChange={(e) =>
                                                             handleChangeFormItem(index, 'unitPrice', Number(e.target.value))
                                                         }
-                                                        className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                        className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
                                                     />
                                                 </td>
-                                                <td className="py-2.5 px-3 text-center">
+                                                <td className="py-2 px-3 text-center">
                                                     <input
                                                         type="number"
                                                         min={1}
@@ -2250,10 +2262,10 @@ export default function OrderList() {
                                                         onChange={(e) =>
                                                             handleChangeFormItem(index, 'quantity', Number(e.target.value))
                                                         }
-                                                        className="w-16 px-2 py-1 text-xs font-mono tabular-nums text-center border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 mx-auto"
+                                                        className="w-16 px-2 py-1 text-xs font-mono tabular-nums text-center border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 mx-auto"
                                                     />
                                                 </td>
-                                                <td className="py-2.5 px-3">
+                                                <td className="py-2 px-3">
                                                     <input
                                                         type="number"
                                                         value={row.discountAmount}
@@ -2261,13 +2273,13 @@ export default function OrderList() {
                                                             handleChangeFormItem(index, 'discountAmount', Number(e.target.value))
                                                         }
                                                         placeholder="0"
-                                                        className="w-full px-2 py-1 text-xs font-mono tabular-nums text-rose-600 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                        className="w-full px-2 py-1 text-xs font-mono tabular-nums text-rose-600 border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
                                                     />
                                                 </td>
-                                                <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                                                <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                                                     {formatVND(row.subtotal)}
                                                 </td>
-                                                <td className="py-2.5 px-2 text-center">
+                                                <td className="py-2 px-2 text-center">
                                                     <button
                                                         type="button"
                                                         onClick={() => handleRemoveProductFromForm(index)}
@@ -2403,13 +2415,10 @@ export default function OrderList() {
                 subtitle="Tìm kiếm theo mã linh kiện, tên sản phẩm để thêm vào đơn"
                 size="lg"
                 footer={
-                    <AdminButton
-                        type="button"
-                        variant="primary"
-                        onClick={() => setIsProductPickerOpen(false)}
-                    >
-                        Xong
-                    </AdminButton>
+                    <AdminModalFooter
+                        onSubmit={() => setIsProductPickerOpen(false)}
+                        submitText="Hoàn tất chọn sản phẩm"
+                    />
                 }
             >
                 <div className="space-y-4">
@@ -2501,8 +2510,8 @@ export default function OrderList() {
                             onCancel={() => setIsStatusModalOpen(false)}
                             onSubmit={handleConfirmStatusUpdate}
                             isSubmitting={isUpdatingStatus}
-                            cancelText="Hủy"
-                            submitText="Lưu thay đổi"
+                            cancelText="Hủy bỏ"
+                            submitText="Cập nhật đơn hàng"
                         />
                     }
                 >
@@ -2594,11 +2603,9 @@ export default function OrderList() {
                             </span>
                         </div>
                     }
-                    subtitle=""
-                    icon={ShoppingCart}
                     size="xl"
                     footer={
-                        <div className="flex items-center justify-end gap-2 w-full">
+                        <AdminModalFooter>
                             <AdminButton
                                 type="button"
                                 variant="secondary"
@@ -2630,31 +2637,28 @@ export default function OrderList() {
                                     Khách đồng ý hủy đơn & Hoàn tất
                                 </AdminButton>
                             )}
-                        </div>
+                        </AdminModalFooter>
                     }
                 >
-                    <div className="space-y-5 text-xs">
+                    <div className="space-y-5">
                         {/* 1. THÔNG TIN GIAO NHẬN ĐƠN HÀNG */}
-                        <div className="bg-slate-50 px-4 py-3 rounded-md border border-slate-200">
-                            <div className="font-semibold text-slate-900 text-xs uppercase tracking-wider mb-2">
-                                Thông tin giao nhận đơn hàng
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 rounded-md border border-slate-200 text-xs">
+                            <div>
+                                <div className="text-slate-500">Khách hàng</div>
+                                <div className="font-semibold text-slate-900 mt-0.5 truncate">{appraisalOrder.recipientName}</div>
+                                <div className="font-mono tabular-nums text-slate-600">{appraisalOrder.recipientPhone}</div>
                             </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-slate-700">
-                                <div>
-                                    Khách hàng: <strong className="text-slate-900">{appraisalOrder.recipientName}</strong>{' '}
-                                    <span className="font-mono tabular-nums text-slate-500">({appraisalOrder.recipientPhone})</span>
+                            <div>
+                                <div className="text-slate-500">Hình thức mua</div>
+                                <div className="font-semibold text-slate-900 mt-0.5">
+                                    {ORDER_TYPE_CONFIG[appraisalOrder.type]?.label || appraisalOrder.type}
                                 </div>
-                                <div>
-                                    Hình thức mua:{' '}
-                                    <strong className="text-slate-900">{ORDER_TYPE_CONFIG[appraisalOrder.type]?.label || appraisalOrder.type}</strong>
-                                </div>
-                                <div className="sm:col-span-2">
-                                    Địa chỉ giao: <strong className="text-slate-900">{appraisalOrder.address}</strong>
-                                </div>
+                            </div>
+                            <div className="col-span-2">
+                                <div className="text-slate-500">Địa chỉ giao hàng</div>
+                                <div className="font-medium text-slate-900 mt-0.5">{appraisalOrder.address}</div>
                                 {appraisalOrder.note && (
-                                    <div className="sm:col-span-2 text-slate-500">
-                                        Ghi chú từ khách: &ldquo;{appraisalOrder.note}&rdquo;
-                                    </div>
+                                    <div className="text-slate-500 mt-0.5">Ghi chú: &ldquo;{appraisalOrder.note}&rdquo;</div>
                                 )}
                             </div>
                         </div>
@@ -2666,7 +2670,7 @@ export default function OrderList() {
                                     Tồn kho khả dụng
                                 </h3>
                                 {isCheckingStock ? (
-                                    <span className="text-blue-600 flex items-center gap-1.5">
+                                    <span className="text-xs text-blue-600 flex items-center gap-1.5">
                                         <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Đang kiểm tra tồn kho...
                                     </span>
                                 ) : (
@@ -2688,8 +2692,8 @@ export default function OrderList() {
                             </div>
 
                             <div className="border border-slate-200 rounded-md overflow-hidden">
-                                <table className="w-full text-xs">
-                                    <thead className="bg-slate-50 text-slate-600 font-medium border-b border-slate-200">
+                                <table className="w-full text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs font-medium border-b border-slate-200">
                                         <tr>
                                             <th className="px-3 py-2 text-left">Tên sản phẩm</th>
                                             <th className="px-3 py-2 text-left">Mã SKU</th>
@@ -2703,10 +2707,10 @@ export default function OrderList() {
                                             appraisalResult.itemsCheck.map((it) => (
                                                 <tr key={it.productId} className="hover:bg-slate-50/70">
                                                     <td className="px-3 py-2 font-medium text-slate-900">{it.productName}</td>
-                                                    <td className="px-3 py-2 font-mono text-slate-600 tabular-nums">{it.productCode}</td>
-                                                    <td className="px-3 py-2 text-right font-semibold text-slate-900 tabular-nums">{it.requestedQty}</td>
-                                                    <td className="px-3 py-2 text-right font-semibold text-slate-900 tabular-nums">{it.inStockQty}</td>
-                                                    <td className="px-3 py-2 text-right">
+                                                    <td className="px-3 py-2 font-mono text-xs text-slate-600 tabular-nums">{it.productCode}</td>
+                                                    <td className="px-3 py-2 text-right font-mono font-semibold text-slate-900 tabular-nums">{it.requestedQty}</td>
+                                                    <td className="px-3 py-2 text-right font-mono font-semibold text-slate-900 tabular-nums">{it.inStockQty}</td>
+                                                    <td className="px-3 py-2 text-right text-xs">
                                                         {it.isSufficient ? (
                                                             <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
                                                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
@@ -2725,10 +2729,10 @@ export default function OrderList() {
                                             (appraisalOrder.items || []).map((it) => (
                                                 <tr key={it.id}>
                                                     <td className="px-3 py-2 font-medium text-slate-900">{it.productName}</td>
-                                                    <td className="px-3 py-2 font-mono text-slate-600 tabular-nums">{it.productCode}</td>
-                                                    <td className="px-3 py-2 text-right font-semibold text-slate-900 tabular-nums">{it.quantity}</td>
-                                                    <td className="px-3 py-2 text-right text-slate-400">Đang kiểm tra...</td>
-                                                    <td className="px-3 py-2 text-right text-slate-400">---</td>
+                                                    <td className="px-3 py-2 font-mono text-xs text-slate-600 tabular-nums">{it.productCode}</td>
+                                                    <td className="px-3 py-2 text-right font-mono font-semibold text-slate-900 tabular-nums">{it.quantity}</td>
+                                                    <td className="px-3 py-2 text-right text-xs text-slate-400">Đang kiểm tra...</td>
+                                                    <td className="px-3 py-2 text-right text-xs text-slate-400">---</td>
                                                 </tr>
                                             ))
                                         )}
@@ -2739,12 +2743,12 @@ export default function OrderList() {
                             {/* Banner thông báo tồn kho thực tế */}
                             {!isCheckingStock && (
                                 appraisalResult?.isAvailable ? (
-                                    <div className="bg-emerald-50 border border-emerald-200 px-3 py-2.5 rounded-md flex items-center gap-2 text-emerald-800">
+                                    <div className="bg-emerald-50 border border-emerald-200 px-3 py-2.5 rounded-md flex items-center gap-2 text-xs text-emerald-800">
                                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                                         <span>Tất cả sản phẩm đều đủ số lượng tồn kho khả dụng để thực hiện đơn hàng.</span>
                                     </div>
                                 ) : (
-                                    <div className="bg-rose-50 border border-rose-200 px-3 py-2.5 rounded-md space-y-1 text-rose-800">
+                                    <div className="bg-rose-50 border border-rose-200 px-3 py-2.5 rounded-md space-y-1 text-xs text-rose-800">
                                         <div className="flex items-center gap-2 font-semibold">
                                             <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                                             <span>Một hoặc nhiều sản phẩm không đủ tồn kho khả dụng.</span>
@@ -2763,8 +2767,8 @@ export default function OrderList() {
                                 Ghi chú xử lý
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="md:col-span-4">
                                     <AdminLabel>Nhân viên xử lý</AdminLabel>
                                     <AdminInput
                                         type="text"
@@ -2776,7 +2780,7 @@ export default function OrderList() {
                                 </div>
 
                                 {appraisalResult?.isAvailable ? (
-                                    <div className="sm:col-span-2">
+                                    <div className="md:col-span-8">
                                         <AdminLabel>Ghi chú chuyển tiếp xuống kho đóng gói</AdminLabel>
                                         <AdminTextarea
                                             rows={2}
@@ -2787,7 +2791,7 @@ export default function OrderList() {
                                     </div>
                                 ) : (
                                     <>
-                                        <div className="sm:col-span-2">
+                                        <div className="md:col-span-8">
                                             <AdminLabel required>Lý do hủy đơn & Nội dung thỏa thuận với khách hàng</AdminLabel>
                                             <AdminTextarea
                                                 rows={2}
@@ -2796,9 +2800,9 @@ export default function OrderList() {
                                                 placeholder="Ghi rõ lý do không thể đáp ứng đơn hàng và kết quả trao đổi với khách hàng..."
                                             />
                                         </div>
-                                        <div className="sm:col-span-2">
-                                            <label className="flex items-center gap-2 text-rose-900 font-medium cursor-pointer select-none">
-                                                <input type="checkbox" checked={true} readOnly className="rounded text-rose-600" />
+                                        <div className="md:col-span-12">
+                                            <label className="flex items-center gap-2 text-xs text-rose-900 font-medium cursor-pointer select-none">
+                                                <input type="checkbox" checked={true} readOnly className="rounded-md text-rose-600" />
                                                 <span>Đã liên hệ và nhận được xác nhận đồng ý hủy đơn từ khách hàng</span>
                                             </label>
                                         </div>

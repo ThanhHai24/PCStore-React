@@ -34,6 +34,7 @@ import {
 } from '../../../components/admin/common/table';
 import {
     AdminModal,
+    AdminModalFooter,
     AdminInput,
     AdminSelect,
     AdminButton,
@@ -219,7 +220,7 @@ export default function ProductWarrantyList() {
     const handleConfirmIntake = async () => {
         if (!selectedWarranty) return;
         if (!intakeIssue.trim()) {
-            addToast({ type: 'warning', title: 'Cảnh báo', message: 'Vui lòng nhập mô tả hiện tượng lỗi của máy' });
+            addToast({ type: 'warning', title: 'Thiếu mô tả lỗi', message: 'Vui lòng nhập mô tả hiện tượng lỗi của thiết bị.' });
             return;
         }
 
@@ -297,7 +298,7 @@ export default function ProductWarrantyList() {
     // Export CSV
     const handleExport = () => {
         if (warranties.length === 0) {
-            addToast({ type: 'warning', title: 'Thông báo', message: 'Không có dữ liệu để xuất' });
+            addToast({ type: 'warning', title: 'Chưa có dữ liệu', message: 'Không có bản ghi bảo hành nào để xuất CSV.' });
             return;
         }
 
@@ -323,7 +324,7 @@ export default function ProductWarrantyList() {
         a.download = `danh-sach-bao-hanh-san-pham-${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
         URL.revokeObjectURL(url);
-        addToast({ type: 'success', title: 'Thành công', message: 'Đã xuất file danh sách bảo hành' });
+        addToast({ type: 'success', title: 'Đã xuất file CSV', message: `Đã xuất ${warranties.length} sản phẩm bảo hành ra file CSV.` });
     };
 
     // Restrained 6px status dot indicator (no colorful rounded-full pills)
@@ -631,52 +632,57 @@ export default function ProductWarrantyList() {
                 activeTab={detailTab}
                 onTabChange={setDetailTab}
                 footer={
-                    <div className="flex items-center gap-2">
-                        <AdminButton variant="secondary" onClick={() => setIsDetailOpen(false)}>
-                            Đóng
-                        </AdminButton>
-                        <AdminButton
-                            variant="primary"
-                            icon={<Wrench className="w-4 h-4" />}
-                            onClick={() => {
-                                setIsDetailOpen(false);
-                                if (selectedWarranty) handleOpenIntake(selectedWarranty);
-                            }}
-                        >
-                            Tiếp nhận máy này
-                        </AdminButton>
-                    </div>
+                    <AdminModalFooter
+                        onCancel={() => setIsDetailOpen(false)}
+                        cancelText="Đóng"
+                        onSubmit={() => {
+                            setIsDetailOpen(false);
+                            if (selectedWarranty) handleOpenIntake(selectedWarranty);
+                        }}
+                        submitText="Tiếp nhận bảo hành máy này"
+                        submitIcon={Wrench}
+                    />
                 }
             >
                 {selectedWarranty && (
                     <div className="space-y-4">
                         {detailTab === 'general' && (
                             <div className="space-y-4">
-                                {/* Flat Serial summary strip */}
-                                <div className="px-4 py-3 bg-slate-50 rounded-md border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                                {/* Crisp 4-column metadata summary grid */}
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 rounded-md border border-slate-200 text-xs">
                                     <div>
-                                        <div className="text-[11px] text-slate-500">Mã số Serial</div>
-                                        <div className="text-sm font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
+                                        <div className="text-slate-500">Mã số Serial</div>
+                                        <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5 truncate">
                                             {selectedWarranty.serialNumber}
                                         </div>
                                     </div>
-                                    {renderWarrantyStatusIndicator(selectedWarranty.status)}
+                                    <div>
+                                        <div className="text-slate-500">Trạng thái</div>
+                                        <div className="mt-1">{renderWarrantyStatusIndicator(selectedWarranty.status)}</div>
+                                    </div>
+                                    <div>
+                                        <div className="text-slate-500">Hiệu lực bảo hành</div>
+                                        <div className="mt-0.5 font-medium text-slate-900 tabular-nums">
+                                            {formatDate(selectedWarranty.startDate)} → {formatDate(selectedWarranty.endDate)}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div className="text-slate-500">Thời hạn còn lại</div>
+                                        <div
+                                            className={`mt-0.5 font-semibold tabular-nums ${
+                                                selectedWarranty.status === 'EXPIRED'
+                                                    ? 'text-rose-600'
+                                                    : 'text-emerald-700'
+                                            }`}
+                                        >
+                                            {selectedWarranty.status === 'EXPIRED'
+                                                ? 'Đã hết hạn'
+                                                : `Còn ${selectedWarranty.remainingDays} ngày`}
+                                        </div>
+                                    </div>
                                 </div>
 
-                                {/* Flat 2-column grid (no card-in-card) */}
                                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs pt-1">
-                                    <div className="border-b border-slate-100 pb-2">
-                                        <dt className="text-slate-500">Ngày bắt đầu hiệu lực</dt>
-                                        <dd className="mt-0.5 font-medium text-slate-900 tabular-nums">
-                                            {formatDate(selectedWarranty.startDate)}
-                                        </dd>
-                                    </div>
-                                    <div className="border-b border-slate-100 pb-2">
-                                        <dt className="text-slate-500">Ngày hết hạn bảo hành</dt>
-                                        <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
-                                            {formatDate(selectedWarranty.endDate)}
-                                        </dd>
-                                    </div>
                                     <div className="border-b border-slate-100 pb-2">
                                         <dt className="text-slate-500">Gói chính sách áp dụng</dt>
                                         <dd className="mt-0.5 font-medium text-slate-900">
@@ -684,18 +690,9 @@ export default function ProductWarrantyList() {
                                         </dd>
                                     </div>
                                     <div className="border-b border-slate-100 pb-2">
-                                        <dt className="text-slate-500">Thời hạn cam kết &amp; còn lại</dt>
+                                        <dt className="text-slate-500">Tổng thời hạn cam kết</dt>
                                         <dd className="mt-0.5 font-medium text-slate-900 tabular-nums">
-                                            {Math.round(selectedWarranty.durationDays / 30)} tháng ({selectedWarranty.durationDays} ngày) ·{' '}
-                                            <span
-                                                className={
-                                                    selectedWarranty.status === 'EXPIRED'
-                                                        ? 'text-rose-600 font-semibold'
-                                                        : 'text-emerald-700 font-semibold'
-                                                }
-                                            >
-                                                Còn {selectedWarranty.remainingDays} ngày
-                                            </span>
+                                            {Math.round(selectedWarranty.durationDays / 30)} tháng ({selectedWarranty.durationDays} ngày)
                                         </dd>
                                     </div>
                                 </dl>
@@ -715,7 +712,7 @@ export default function ProductWarrantyList() {
                                     <dd className="mt-0.5 font-semibold text-slate-900">
                                         {selectedWarranty.productName}
                                     </dd>
-                                    <dd className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                                    <dd className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
                                         Thương hiệu: {selectedWarranty.brandName || 'Chính hãng'} · Mã SP: {selectedWarranty.productCode || 'N/A'}
                                     </dd>
                                 </div>
@@ -756,51 +753,54 @@ export default function ProductWarrantyList() {
                 title="Gia hạn thời gian bảo hành"
                 size="md"
                 footer={
-                    <div className="flex items-center gap-2">
-                        <AdminButton variant="secondary" onClick={() => setIsExtendOpen(false)} disabled={isExtending}>
-                            Hủy
-                        </AdminButton>
-                        <AdminButton variant="primary" onClick={handleConfirmExtend} isLoading={isExtending}>
-                            Xác nhận gia hạn
-                        </AdminButton>
-                    </div>
+                    <AdminModalFooter
+                        onCancel={() => setIsExtendOpen(false)}
+                        cancelText="Hủy bỏ"
+                        onSubmit={handleConfirmExtend}
+                        isSubmitting={isExtending}
+                        submitText="Xác nhận gia hạn bảo hành"
+                    />
                 }
             >
                 <div className="space-y-4">
-                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-700 space-y-1">
+                    <div className="grid grid-cols-2 gap-3 p-3.5 bg-slate-50/60 border border-slate-200 rounded-md text-xs text-slate-700">
                         <div>
-                            <span className="text-slate-500">Thiết bị:</span>{' '}
-                            <strong className="text-slate-900">{selectedWarranty?.productName}</strong>
+                            <div className="text-slate-500">Thiết bị</div>
+                            <div className="font-semibold text-slate-900 mt-0.5">{selectedWarranty?.productName}</div>
                         </div>
                         <div>
-                            <span className="text-slate-500">Serial:</span>{' '}
-                            <strong className="font-mono text-slate-900 tabular-nums">{selectedWarranty?.serialNumber}</strong>
+                            <div className="text-slate-500">Số Serial</div>
+                            <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
+                                {selectedWarranty?.serialNumber}
+                            </div>
                         </div>
                     </div>
 
-                    <div>
-                        <AdminLabel required>Số ngày gia hạn thêm</AdminLabel>
-                        <AdminSelect
-                            value={String(extendDays)}
-                            onChange={(e) => setExtendDays(Number(e.target.value))}
-                            options={[
-                                { label: 'Gia hạn thêm 30 ngày (1 tháng)', value: '30' },
-                                { label: 'Gia hạn thêm 60 ngày (2 tháng)', value: '60' },
-                                { label: 'Gia hạn thêm 90 ngày (3 tháng)', value: '90' },
-                                { label: 'Gia hạn thêm 180 ngày (6 tháng)', value: '180' },
-                                { label: 'Gia hạn thêm 365 ngày (1 năm)', value: '365' },
-                            ]}
-                        />
-                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="md:col-span-12">
+                            <AdminLabel required>Số ngày gia hạn thêm</AdminLabel>
+                            <AdminSelect
+                                value={String(extendDays)}
+                                onChange={(e) => setExtendDays(Number(e.target.value))}
+                                options={[
+                                    { label: 'Gia hạn thêm 30 ngày (1 tháng)', value: '30' },
+                                    { label: 'Gia hạn thêm 60 ngày (2 tháng)', value: '60' },
+                                    { label: 'Gia hạn thêm 90 ngày (3 tháng)', value: '90' },
+                                    { label: 'Gia hạn thêm 180 ngày (6 tháng)', value: '180' },
+                                    { label: 'Gia hạn thêm 365 ngày (1 năm)', value: '365' },
+                                ]}
+                            />
+                        </div>
 
-                    <div>
-                        <AdminLabel>Lý do gia hạn</AdminLabel>
-                        <AdminTextarea
-                            rows={3}
-                            placeholder="Ghi rõ lý do ví dụ: Bù thời gian bảo hành chậm, khuyến mãi tri ân..."
-                            value={extendReason}
-                            onChange={(e) => setExtendReason(e.target.value)}
-                        />
+                        <div className="md:col-span-12">
+                            <AdminLabel>Lý do gia hạn</AdminLabel>
+                            <AdminTextarea
+                                rows={3}
+                                placeholder="Ghi rõ lý do ví dụ: Bù thời gian bảo hành chậm, khuyến mãi tri ân..."
+                                value={extendReason}
+                                onChange={(e) => setExtendReason(e.target.value)}
+                            />
+                        </div>
                     </div>
                 </div>
             </AdminModal>
@@ -812,48 +812,51 @@ export default function ProductWarrantyList() {
                 title="Lập phiếu tiếp nhận máy bảo hành"
                 size="lg"
                 footer={
-                    <div className="flex items-center gap-2">
-                        <AdminButton variant="secondary" onClick={() => setIsIntakeOpen(false)} disabled={isSubmittingIntake}>
-                            Hủy
-                        </AdminButton>
-                        <AdminButton variant="primary" onClick={handleConfirmIntake} isLoading={isSubmittingIntake}>
-                            Tạo phiếu tiếp nhận
-                        </AdminButton>
-                    </div>
+                    <AdminModalFooter
+                        onCancel={() => setIsIntakeOpen(false)}
+                        cancelText="Hủy bỏ"
+                        onSubmit={handleConfirmIntake}
+                        isSubmitting={isSubmittingIntake}
+                        submitText="Tạo phiếu tiếp nhận bảo hành"
+                    />
                 }
             >
                 <div className="space-y-4">
-                    <dl className="p-3.5 bg-slate-50 border border-slate-200 rounded-md grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 bg-slate-50/60 border border-slate-200 rounded-md text-xs">
                         <div>
-                            <dt className="text-slate-500">Khách hàng</dt>
-                            <dd className="font-medium text-slate-900 mt-0.5">
+                            <div className="text-slate-500">Khách hàng</div>
+                            <div className="font-semibold text-slate-900 mt-0.5 truncate">
                                 {selectedWarranty?.customerName}
-                            </dd>
-                            <dd className="font-mono text-slate-500 tabular-nums">
+                            </div>
+                            <div className="font-mono text-slate-500 tabular-nums">
                                 {selectedWarranty?.customerPhone}
-                            </dd>
+                            </div>
                         </div>
                         <div>
-                            <dt className="text-slate-500">Serial &amp; Gói bảo hành</dt>
-                            <dd className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
+                            <div className="text-slate-500">Số Serial</div>
+                            <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5 truncate">
                                 {selectedWarranty?.serialNumber}
-                            </dd>
-                            <dd className="text-slate-600">{selectedWarranty?.policyName}</dd>
+                            </div>
                         </div>
-                    </dl>
-
-                    <div>
-                        <AdminLabel required>Mô tả hiện tượng lỗi khách hàng báo</AdminLabel>
-                        <AdminTextarea
-                            rows={3}
-                            placeholder="Ví dụ: Máy không lên nguồn, màn hình sọc xanh, quạt kêu to khi chơi game..."
-                            value={intakeIssue}
-                            onChange={(e) => setIntakeIssue(e.target.value)}
-                        />
+                        <div className="col-span-2">
+                            <div className="text-slate-500">Sản phẩm &amp; Gói bảo hành</div>
+                            <div className="font-medium text-slate-900 mt-0.5 truncate">{selectedWarranty?.productName}</div>
+                            <div className="text-slate-600 truncate">{selectedWarranty?.policyName}</div>
+                        </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="md:col-span-12">
+                            <AdminLabel required>Mô tả hiện tượng lỗi khách hàng báo</AdminLabel>
+                            <AdminTextarea
+                                rows={3}
+                                placeholder="Ví dụ: Máy không lên nguồn, màn hình sọc xanh, quạt kêu to khi chơi game..."
+                                value={intakeIssue}
+                                onChange={(e) => setIntakeIssue(e.target.value)}
+                            />
+                        </div>
+
+                        <div className="md:col-span-6">
                             <AdminLabel>Phụ kiện tiếp nhận kèm theo</AdminLabel>
                             <AdminInput
                                 placeholder="Sạc, dây cáp, vỏ hộp, adapter..."
@@ -862,7 +865,7 @@ export default function ProductWarrantyList() {
                             />
                         </div>
 
-                        <div>
+                        <div className="md:col-span-6">
                             <AdminLabel>Tình trạng ngoại quan khi nhận máy</AdminLabel>
                             <AdminInput
                                 placeholder="Trầy nhẹ mặt lưng, tem bảo hành nguyên vẹn..."

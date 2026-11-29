@@ -462,25 +462,30 @@ export const BuildPc: React.FC = () => {
 
             {/* Toast Notification Popup */}
             {toast.show && (
-                <div className={`fixed top-24 right-6 z-50 px-5 py-3.5 rounded-2xl shadow-2xl border flex items-center space-x-3.5 text-xs font-bold animate-in fade-in slide-in-from-top-4 duration-300 max-w-md ${toast.type === 'success'
-                    ? 'bg-gray-900/95 text-white border-emerald-500/50 shadow-emerald-950/20'
-                    : toast.type === 'warning'
-                        ? 'bg-amber-900/95 text-white border-amber-500/50 shadow-amber-950/20'
-                        : 'bg-red-900/95 text-white border-red-500/50 shadow-red-950/20'
-                    }`}>
+                <div
+                    role={toast.type === 'error' ? 'alert' : 'status'}
+                    className={`fixed top-4 right-4 z-[9999] w-[calc(100vw-2rem)] max-w-sm rounded-md bg-white border border-slate-200 border-l-[3px] shadow-md px-3.5 py-3 flex items-start gap-2.5 font-sans animate-in fade-in slide-in-from-right-3 duration-200 ${
+                        toast.type === 'success'
+                            ? 'border-l-emerald-600'
+                            : toast.type === 'warning'
+                                ? 'border-l-amber-600'
+                                : 'border-l-red-600'
+                    }`}
+                >
                     {toast.type === 'success' && (
-                        <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center shrink-0 border border-emerald-500/40">
-                            <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                        </div>
+                        <CheckCircle2 className="w-[18px] h-[18px] text-emerald-600 shrink-0 mt-0.5" />
                     )}
                     {toast.type === 'warning' && (
-                        <div className="w-8 h-8 rounded-full bg-amber-500/20 flex items-center justify-center shrink-0 border border-amber-500/40">
-                            <AlertTriangle className="w-5 h-5 text-amber-400" />
-                        </div>
+                        <AlertTriangle className="w-[18px] h-[18px] text-amber-600 shrink-0 mt-0.5" />
                     )}
-                    <div className="flex-1 leading-snug">{toast.message}</div>
+                    {toast.type === 'error' && (
+                        <AlertTriangle className="w-[18px] h-[18px] text-red-600 shrink-0 mt-0.5" />
+                    )}
+                    <div className="flex-1 min-w-0 text-sm font-medium text-slate-900 leading-snug line-clamp-3">
+                        {toast.message}
+                    </div>
                     {toast.type === 'success' && (
-                        <Loader2 className="w-4 h-4 text-emerald-400 animate-spin shrink-0" />
+                        <Loader2 className="w-4 h-4 text-blue-600 animate-spin shrink-0 mt-0.5" />
                     )}
                 </div>
             )}

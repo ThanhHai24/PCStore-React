@@ -1491,7 +1491,6 @@ export default function PurchaseOrderList() {
                         </div>
                     }
                     subtitle={`Ngày tạo: ${selectedOrder.createdDate}`}
-                    icon={Package}
                     size="xl"
                     tabs={[
                         { id: 'overview', label: 'Thông tin chung & Nhà cung cấp', icon: Building2 },
@@ -1504,7 +1503,7 @@ export default function PurchaseOrderList() {
                     activeTab={activeDetailTab}
                     onTabChange={(t) => setActiveDetailTab(t as any)}
                     footer={
-                        <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+                        <AdminModalFooter className="justify-between">
                             <div className="text-xs text-slate-500 tabular-nums">
                                 Tổng giá trị:{' '}
                                 <strong className="text-sm font-semibold text-slate-900">
@@ -1577,9 +1576,8 @@ export default function PurchaseOrderList() {
                                                 handlePromptStatusChange(selectedOrder, 'APPROVED')
                                             }
                                             icon={Check}
-                                            className="!bg-emerald-600 hover:!bg-emerald-700"
                                         >
-                                            Phê duyệt
+                                            Phê duyệt đơn
                                         </AdminButton>
                                     </>
                                 )}
@@ -1606,11 +1604,39 @@ export default function PurchaseOrderList() {
                                     Đóng
                                 </AdminButton>
                             </div>
-                        </div>
+                        </AdminModalFooter>
                     }
                 >
                     {activeDetailTab === 'overview' ? (
                         <div className="space-y-4">
+                            {/* Metadata Summary Grid */}
+                            <div className="border border-slate-200 rounded-md grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 tabular-nums">
+                                <div>
+                                    <div className="text-xs text-slate-500">Mã đơn (PO)</div>
+                                    <div className="text-sm font-mono font-semibold text-slate-900 mt-0.5">
+                                        {selectedOrder.code}
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="text-xs text-slate-500">Số mặt hàng</div>
+                                    <div className="text-sm font-semibold text-slate-900 mt-0.5">
+                                        {selectedOrder.totalItems} mã
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="text-xs text-slate-500">Đã nhận / Tổng đặt</div>
+                                    <div className="text-sm font-semibold text-slate-900 mt-0.5">
+                                        {selectedOrder.totalQuantityReceived} / {selectedOrder.totalQuantityOrder} SP
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="text-xs text-slate-500">Tổng giá trị đơn</div>
+                                    <div className="text-sm font-semibold text-slate-900 mt-0.5">
+                                        {formatVND(selectedOrder.totalAmount)}
+                                    </div>
+                                </div>
+                            </div>
+
                             {/* Flat Order & Supplier Specification Grid */}
                             <div className="border border-slate-200 rounded-md bg-white divide-y divide-slate-200 text-xs">
                                 <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200">
@@ -1620,12 +1646,6 @@ export default function PurchaseOrderList() {
                                             Thông tin đơn đặt hàng
                                         </h4>
                                         <dl className="space-y-2">
-                                            <div className="flex justify-between gap-3">
-                                                <dt className="text-slate-500">Mã đơn (PO)</dt>
-                                                <dd className="font-mono font-semibold text-slate-900 tabular-nums">
-                                                    {selectedOrder.code}
-                                                </dd>
-                                            </div>
                                             <div className="flex justify-between gap-3">
                                                 <dt className="text-slate-500">Tên đơn</dt>
                                                 <dd className="font-medium text-slate-900 text-right">
@@ -1697,42 +1717,20 @@ export default function PurchaseOrderList() {
                                     </p>
                                 </div>
                             </div>
-
-                            {/* Flat Summary Strip */}
-                            <div className="border border-slate-200 rounded-md bg-slate-50 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 tabular-nums">
-                                <div className="px-4 py-3 flex sm:flex-col justify-between sm:justify-center">
-                                    <span className="text-xs text-slate-500">Số mặt hàng</span>
-                                    <span className="text-base font-semibold text-slate-900 sm:mt-0.5">
-                                        {selectedOrder.totalItems}
-                                    </span>
-                                </div>
-                                <div className="px-4 py-3 flex sm:flex-col justify-between sm:justify-center">
-                                    <span className="text-xs text-slate-500">Đã nhận / Tổng đặt</span>
-                                    <span className="text-base font-semibold text-slate-900 sm:mt-0.5">
-                                        {selectedOrder.totalQuantityReceived} / {selectedOrder.totalQuantityOrder}
-                                    </span>
-                                </div>
-                                <div className="px-4 py-3 flex sm:flex-col justify-between sm:justify-center">
-                                    <span className="text-xs text-slate-500">Tổng giá trị đơn</span>
-                                    <span className="text-base font-semibold text-slate-900 sm:mt-0.5">
-                                        {formatVND(selectedOrder.totalAmount)}
-                                    </span>
-                                </div>
-                            </div>
                         </div>
                     ) : (
                         <div className="space-y-3">
                             {/* Compact Items Table */}
                             <div className="border border-slate-200 rounded-md overflow-x-auto">
-                                <table className="w-full text-left border-collapse text-xs">
+                                <table className="w-full text-left border-collapse text-sm">
                                     <thead>
-                                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                                            <th className="py-2.5 px-3 w-10 text-center">STT</th>
-                                            <th className="py-2.5 px-3">Sản phẩm / Linh kiện</th>
-                                            <th className="py-2.5 px-3 text-right">Đơn giá nhập</th>
-                                            <th className="py-2.5 px-3 text-right">SL Đặt</th>
-                                            <th className="py-2.5 px-3 text-right">Thực nhận</th>
-                                            <th className="py-2.5 px-3 text-right">Thành tiền</th>
+                                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs font-semibold">
+                                            <th className="py-2 px-3 w-10 text-center">STT</th>
+                                            <th className="py-2 px-3">Sản phẩm / Linh kiện</th>
+                                            <th className="py-2 px-3 text-right">Đơn giá nhập</th>
+                                            <th className="py-2 px-3 text-right">SL Đặt</th>
+                                            <th className="py-2 px-3 text-right">Thực nhận</th>
+                                            <th className="py-2 px-3 text-right">Thành tiền</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-200/80 bg-white">
@@ -1742,10 +1740,10 @@ export default function PurchaseOrderList() {
 
                                             return (
                                                 <tr key={it.id || idx} className="hover:bg-slate-50/80">
-                                                    <td className="py-2.5 px-3 text-center text-slate-400 tabular-nums">
+                                                    <td className="py-2 px-3 text-center text-slate-400 text-xs tabular-nums">
                                                         {idx + 1}
                                                     </td>
-                                                    <td className="py-2.5 px-3">
+                                                    <td className="py-2 px-3">
                                                         <div className="flex items-center gap-2.5">
                                                             {prod?.imageUrl ? (
                                                                 <img
@@ -1768,13 +1766,13 @@ export default function PurchaseOrderList() {
                                                             </div>
                                                         </div>
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right text-slate-700 tabular-nums whitespace-nowrap">
+                                                    <td className="py-2 px-3 text-right text-slate-700 tabular-nums whitespace-nowrap">
                                                         {formatVND(it.unitCost)}
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right font-medium text-slate-900 tabular-nums">
+                                                    <td className="py-2 px-3 text-right font-medium text-slate-900 tabular-nums">
                                                         {it.quantityOrder}
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
+                                                    <td className="py-2 px-3 text-right tabular-nums whitespace-nowrap">
                                                         <span
                                                             className={`font-medium ${it.quantityReceived >= it.quantityOrder
                                                                 ? 'text-emerald-700'
@@ -1786,7 +1784,7 @@ export default function PurchaseOrderList() {
                                                             {it.quantityReceived} / {it.quantityOrder}
                                                         </span>
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                                                    <td className="py-2 px-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                                                         {formatVND(subtotal)}
                                                     </td>
                                                 </tr>
@@ -1795,16 +1793,16 @@ export default function PurchaseOrderList() {
                                     </tbody>
                                     <tfoot>
                                         <tr className="bg-slate-50 border-t border-slate-200 font-semibold text-slate-900 tabular-nums">
-                                            <td colSpan={3} className="py-2.5 px-3 text-right text-slate-600">
+                                            <td colSpan={3} className="py-2 px-3 text-right text-xs text-slate-600">
                                                 Tổng cộng toàn đơn
                                             </td>
-                                            <td className="py-2.5 px-3 text-right">
+                                            <td className="py-2 px-3 text-right">
                                                 {selectedOrder.totalQuantityOrder}
                                             </td>
-                                            <td className="py-2.5 px-3 text-right text-emerald-700">
+                                            <td className="py-2 px-3 text-right text-emerald-700">
                                                 {selectedOrder.totalQuantityReceived}
                                             </td>
-                                            <td className="py-2.5 px-3 text-right text-sm text-slate-900 whitespace-nowrap">
+                                            <td className="py-2 px-3 text-right text-sm text-slate-900 whitespace-nowrap">
                                                 {formatVND(selectedOrder.totalAmount)}
                                             </td>
                                         </tr>
@@ -1830,10 +1828,9 @@ export default function PurchaseOrderList() {
                     title={
                         isEditModalOpen
                             ? `Chỉnh sửa đơn nháp: ${editForm?.code}`
-                            : 'Tạo đơn nhập hàng mới'
+                            : 'Tạo đơn đặt hàng mới'
                     }
                     subtitle="Thiết lập nhà cung cấp, ngày giao dự kiến và danh sách linh kiện cần nhập"
-                    icon={Package}
                     size="xl"
                     tabs={[
                         { id: 'general', label: 'Thông tin chung & Nhà cung cấp', icon: Building2 },
@@ -1846,10 +1843,10 @@ export default function PurchaseOrderList() {
                     activeTab={activeFormTab}
                     onTabChange={(t) => setActiveFormTab(t as any)}
                     isSubmitting={isSubmitting}
-                    submitText={isEditModalOpen ? 'Lưu thay đổi' : 'Lưu đơn nháp'}
+                    submitText={isEditModalOpen ? 'Cập nhật đơn đặt hàng' : 'Tạo đơn đặt hàng'}
                     onSubmit={() => (isEditModalOpen ? handleSaveEdit() : handleSaveAdd(false))}
                     footer={
-                        <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+                        <AdminModalFooter className="justify-between">
                             <div className="text-xs text-slate-600 tabular-nums">
                                 Tổng: <strong className="text-slate-900">{formItemsSummary.totalQty} SP</strong>
                                 <span className="mx-1.5 text-slate-300">·</span>
@@ -1872,166 +1869,163 @@ export default function PurchaseOrderList() {
                                 {isAddModalOpen && (
                                     <AdminButton
                                         type="button"
-                                        variant="primary"
-                                        onClick={() => handleSaveAdd(true)}
+                                        variant="secondary"
+                                        onClick={() => handleSaveAdd(false)}
                                         disabled={isSubmitting}
                                         isLoading={isSubmitting}
-                                        icon={Send}
-                                        className="!bg-emerald-600 hover:!bg-emerald-700"
                                     >
-                                        Tạo & Gửi duyệt
+                                        Lưu đơn nháp
                                     </AdminButton>
                                 )}
                                 <AdminButton
                                     type="button"
                                     variant="primary"
                                     onClick={() =>
-                                        isEditModalOpen ? handleSaveEdit() : handleSaveAdd(false)
+                                        isEditModalOpen ? handleSaveEdit() : handleSaveAdd(true)
                                     }
                                     disabled={isSubmitting}
                                     isLoading={isSubmitting}
+                                    icon={isEditModalOpen ? undefined : Send}
                                 >
-                                    {isEditModalOpen ? 'Cập nhật đơn' : 'Lưu đơn nháp'}
+                                    {isEditModalOpen ? 'Cập nhật đơn đặt hàng' : 'Tạo đơn & Gửi duyệt'}
                                 </AdminButton>
                             </div>
-                        </div>
+                        </AdminModalFooter>
                     }
                 >
                     {activeFormTab === 'general' ? (
-                        <div className="space-y-4">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {/* Order Name */}
-                                <div>
-                                    <AdminLabel>Tên đơn nhập hàng</AdminLabel>
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            {/* Order Name */}
+                            <div className="md:col-span-7">
+                                <AdminLabel>Tên đơn nhập hàng</AdminLabel>
+                                <AdminInput
+                                    type="text"
+                                    value={isEditModalOpen && editForm ? editForm.name : addForm.name}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        if (isEditModalOpen && editForm) {
+                                            setEditForm({ ...editForm, name: val });
+                                        } else {
+                                            setAddForm({ ...addForm, name: val });
+                                        }
+                                    }}
+                                    placeholder="VD: Nhập linh kiện tháng 10 đợt 1"
+                                />
+                            </div>
+
+                            {/* Order Code */}
+                            <div className="md:col-span-5">
+                                <AdminLabel required>Mã đơn nhập (PO Code)</AdminLabel>
+                                <div className="flex items-center gap-2">
                                     <AdminInput
                                         type="text"
-                                        value={isEditModalOpen && editForm ? editForm.name : addForm.name}
+                                        value={isEditModalOpen && editForm ? editForm.code : addForm.code}
                                         onChange={(e) => {
-                                            const val = e.target.value;
+                                            const val = e.target.value.toUpperCase();
                                             if (isEditModalOpen && editForm) {
-                                                setEditForm({ ...editForm, name: val });
+                                                setEditForm({ ...editForm, code: val });
                                             } else {
-                                                setAddForm({ ...addForm, name: val });
+                                                setAddForm({ ...addForm, code: val });
                                             }
                                         }}
-                                        placeholder="VD: Nhập linh kiện tháng 10 đợt 1"
-                                    />
-                                </div>
-
-                                {/* Order Code */}
-                                <div>
-                                    <AdminLabel required>Mã đơn nhập (PO Code)</AdminLabel>
-                                    <div className="flex items-center gap-2">
-                                        <AdminInput
-                                            type="text"
-                                            value={isEditModalOpen && editForm ? editForm.code : addForm.code}
-                                            onChange={(e) => {
-                                                const val = e.target.value.toUpperCase();
-                                                if (isEditModalOpen && editForm) {
-                                                    setEditForm({ ...editForm, code: val });
-                                                } else {
-                                                    setAddForm({ ...addForm, code: val });
-                                                }
-                                            }}
-                                            placeholder="PO-YYYYMMDD-XXX"
-                                            className="font-mono font-semibold tabular-nums"
-                                            required
-                                        />
-                                        <AdminButton
-                                            type="button"
-                                            variant="secondary"
-                                            size="sm"
-                                            onClick={() => {
-                                                const newCode = generateNewOrderCode();
-                                                if (isEditModalOpen && editForm) {
-                                                    setEditForm({ ...editForm, code: newCode });
-                                                } else {
-                                                    setAddForm({ ...addForm, code: newCode });
-                                                }
-                                            }}
-                                            className="shrink-0"
-                                            title="Sinh mã tự động"
-                                        >
-                                            Sinh mã
-                                        </AdminButton>
-                                    </div>
-                                </div>
-
-                                {/* Supplier Select */}
-                                <div>
-                                    <AdminLabel required>Nhà cung cấp</AdminLabel>
-                                    <AdminSelect
-                                        value={
-                                            isEditModalOpen && editForm
-                                                ? editForm.supplierId
-                                                : addForm.supplierId
-                                        }
-                                        onChange={(e) => {
-                                            const sid = Number(e.target.value);
-                                            if (isEditModalOpen && editForm) {
-                                                setEditForm({ ...editForm, supplierId: sid });
-                                            } else {
-                                                setAddForm({ ...addForm, supplierId: sid });
-                                            }
-                                        }}
+                                        placeholder="PO-YYYYMMDD-XXX"
+                                        className="font-mono font-semibold tabular-nums"
                                         required
+                                    />
+                                    <AdminButton
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => {
+                                            const newCode = generateNewOrderCode();
+                                            if (isEditModalOpen && editForm) {
+                                                setEditForm({ ...editForm, code: newCode });
+                                            } else {
+                                                setAddForm({ ...addForm, code: newCode });
+                                            }
+                                        }}
+                                        className="shrink-0"
+                                        title="Sinh mã tự động"
                                     >
-                                        <option value={0}>-- Chọn nhà cung cấp --</option>
-                                        {suppliers.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                                {s.name} ({s.code})
-                                            </option>
-                                        ))}
-                                    </AdminSelect>
-                                </div>
-
-                                {/* Order Date */}
-                                <div>
-                                    <AdminLabel>Ngày đặt hàng</AdminLabel>
-                                    <AdminInput
-                                        type="date"
-                                        value={
-                                            isEditModalOpen && editForm
-                                                ? editForm.orderDate
-                                                : addForm.orderDate
-                                        }
-                                        onChange={(e) => {
-                                            const d = e.target.value;
-                                            if (isEditModalOpen && editForm) {
-                                                setEditForm({ ...editForm, orderDate: d });
-                                            } else {
-                                                setAddForm({ ...addForm, orderDate: d });
-                                            }
-                                        }}
-                                        className="tabular-nums"
-                                    />
-                                </div>
-
-                                {/* Expected Delivery Date */}
-                                <div>
-                                    <AdminLabel>Ngày dự kiến nhận hàng</AdminLabel>
-                                    <AdminInput
-                                        type="date"
-                                        value={
-                                            isEditModalOpen && editForm
-                                                ? editForm.expectedDate
-                                                : addForm.expectedDate
-                                        }
-                                        onChange={(e) => {
-                                            const d = e.target.value;
-                                            if (isEditModalOpen && editForm) {
-                                                setEditForm({ ...editForm, expectedDate: d });
-                                            } else {
-                                                setAddForm({ ...addForm, expectedDate: d });
-                                            }
-                                        }}
-                                        className="tabular-nums"
-                                    />
+                                        Sinh mã
+                                    </AdminButton>
                                 </div>
                             </div>
 
+                            {/* Supplier Select */}
+                            <div className="md:col-span-6">
+                                <AdminLabel required>Nhà cung cấp</AdminLabel>
+                                <AdminSelect
+                                    value={
+                                        isEditModalOpen && editForm
+                                            ? editForm.supplierId
+                                            : addForm.supplierId
+                                    }
+                                    onChange={(e) => {
+                                        const sid = Number(e.target.value);
+                                        if (isEditModalOpen && editForm) {
+                                            setEditForm({ ...editForm, supplierId: sid });
+                                        } else {
+                                            setAddForm({ ...addForm, supplierId: sid });
+                                        }
+                                    }}
+                                    required
+                                >
+                                    <option value={0}>-- Chọn nhà cung cấp --</option>
+                                    {suppliers.map((s) => (
+                                        <option key={s.id} value={s.id}>
+                                            {s.name} ({s.code})
+                                        </option>
+                                    ))}
+                                </AdminSelect>
+                            </div>
+
+                            {/* Order Date */}
+                            <div className="md:col-span-3">
+                                <AdminLabel>Ngày đặt hàng</AdminLabel>
+                                <AdminInput
+                                    type="date"
+                                    value={
+                                        isEditModalOpen && editForm
+                                            ? editForm.orderDate
+                                            : addForm.orderDate
+                                    }
+                                    onChange={(e) => {
+                                        const d = e.target.value;
+                                        if (isEditModalOpen && editForm) {
+                                            setEditForm({ ...editForm, orderDate: d });
+                                        } else {
+                                            setAddForm({ ...addForm, orderDate: d });
+                                        }
+                                    }}
+                                    className="tabular-nums"
+                                />
+                            </div>
+
+                            {/* Expected Delivery Date */}
+                            <div className="md:col-span-3">
+                                <AdminLabel>Ngày dự kiến nhận</AdminLabel>
+                                <AdminInput
+                                    type="date"
+                                    value={
+                                        isEditModalOpen && editForm
+                                            ? editForm.expectedDate
+                                            : addForm.expectedDate
+                                    }
+                                    onChange={(e) => {
+                                        const d = e.target.value;
+                                        if (isEditModalOpen && editForm) {
+                                            setEditForm({ ...editForm, expectedDate: d });
+                                        } else {
+                                            setAddForm({ ...addForm, expectedDate: d });
+                                        }
+                                    }}
+                                    className="tabular-nums"
+                                />
+                            </div>
+
                             {/* Description */}
-                            <div>
+                            <div className="md:col-span-12">
                                 <AdminLabel>Ghi chú hoặc Thỏa thuận với nhà cung cấp</AdminLabel>
                                 <AdminTextarea
                                     rows={3}
@@ -2064,18 +2058,17 @@ export default function PurchaseOrderList() {
                                         Chọn sản phẩm từ danh mục, điều chỉnh số lượng và đơn giá nhập
                                     </p>
                                 </div>
-                                <AdminButton
+                                <button
                                     type="button"
-                                    variant="secondary"
-                                    size="sm"
                                     onClick={() => {
                                         setProductSearchTerm('');
                                         setIsProductPickerOpen(true);
                                     }}
-                                    icon={Plus}
+                                    className="inline-flex items-center gap-1.5 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
                                 >
-                                    Thêm sản phẩm
-                                </AdminButton>
+                                    <Plus className="w-3.5 h-3.5" />
+                                    <span>Thêm sản phẩm</span>
+                                </button>
                             </div>
 
                             {/* Items Table */}
@@ -2092,25 +2085,25 @@ export default function PurchaseOrderList() {
                                             setProductSearchTerm('');
                                             setIsProductPickerOpen(true);
                                         }}
-                                        className="text-xs text-blue-600 font-medium hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded-sm"
+                                        className="border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
                                     >
                                         + Chọn sản phẩm từ danh mục
                                     </button>
                                 </div>
                             ) : (
                                 <div className="border border-slate-200 rounded-md overflow-x-auto">
-                                    <table className="w-full text-left border-collapse text-xs">
+                                    <table className="w-full text-left border-collapse text-sm">
                                         <thead>
-                                            <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                                                <th className="py-2.5 px-3">Sản phẩm</th>
-                                                <th className="py-2.5 px-3 w-28 text-right">
+                                            <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs font-semibold">
+                                                <th className="py-2 px-3">Sản phẩm</th>
+                                                <th className="py-2 px-3 w-28 text-right">
                                                     SL đặt
                                                 </th>
-                                                <th className="py-2.5 px-3 w-40 text-right">
+                                                <th className="py-2 px-3 w-40 text-right">
                                                     Đơn giá nhập (VND)
                                                 </th>
-                                                <th className="py-2.5 px-3 w-36 text-right">Thành tiền</th>
-                                                <th className="py-2.5 px-3 w-12 text-center">Xóa</th>
+                                                <th className="py-2 px-3 w-36 text-right">Thành tiền</th>
+                                                <th className="py-2 px-3 w-12 text-center">Xóa</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-200/80 bg-white">
@@ -2119,7 +2112,7 @@ export default function PurchaseOrderList() {
                                                 : addForm.items
                                             ).map((item) => (
                                                 <tr key={item.productId} className="hover:bg-slate-50/70">
-                                                    <td className="py-2.5 px-3">
+                                                    <td className="py-2 px-3">
                                                         <div className="flex items-center gap-2.5">
                                                             {item.imageUrl ? (
                                                                 <img
@@ -2142,7 +2135,7 @@ export default function PurchaseOrderList() {
                                                             </div>
                                                         </div>
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right">
+                                                    <td className="py-2 px-3 text-right">
                                                         <input
                                                             type="number"
                                                             min={1}
@@ -2154,10 +2147,10 @@ export default function PurchaseOrderList() {
                                                                     parseInt(e.target.value) || 0
                                                                 )
                                                             }
-                                                            className="w-20 px-2 py-1 text-right font-medium tabular-nums rounded-md border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
+                                                            className="w-20 px-2 py-1 text-right font-medium tabular-nums rounded-md border border-slate-300 text-xs focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
                                                         />
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right">
+                                                    <td className="py-2 px-3 text-right">
                                                         <input
                                                             type="number"
                                                             min={0}
@@ -2170,19 +2163,19 @@ export default function PurchaseOrderList() {
                                                                     parseInt(e.target.value) || 0
                                                                 )
                                                             }
-                                                            className="w-32 px-2 py-1 text-right font-mono tabular-nums font-medium rounded-md border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
+                                                            className="w-32 px-2 py-1 text-right font-mono tabular-nums font-medium rounded-md border border-slate-300 text-xs focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
                                                         />
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                                                    <td className="py-2 px-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                                                         {formatVND(item.quantityOrder * item.unitCost)}
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-center">
+                                                    <td className="py-2 px-3 text-center">
                                                         <button
                                                             type="button"
                                                             onClick={() =>
                                                                 handleRemoveFormItem(item.productId)
                                                             }
-                                                            className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40"
+                                                            className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
                                                             title="Xóa mặt hàng này"
                                                         >
                                                             <Trash2 className="w-3.5 h-3.5" />
@@ -2209,13 +2202,15 @@ export default function PurchaseOrderList() {
                 subtitle="Tìm kiếm sản phẩm theo tên hoặc mã SKU để thêm vào đơn đặt hàng"
                 size="xl"
                 footer={
-                    <AdminButton
-                        type="button"
-                        variant="primary"
-                        onClick={() => setIsProductPickerOpen(false)}
-                    >
-                        Xong
-                    </AdminButton>
+                    <AdminModalFooter>
+                        <AdminButton
+                            type="button"
+                            variant="primary"
+                            onClick={() => setIsProductPickerOpen(false)}
+                        >
+                            Hoàn tất chọn sản phẩm
+                        </AdminButton>
+                    </AdminModalFooter>
                 }
             >
                 <div className="space-y-3">

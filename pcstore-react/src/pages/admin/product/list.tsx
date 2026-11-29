@@ -46,7 +46,7 @@ import {
 } from '../../../components/admin/common/modal';
 import { SunEditorField } from '../../../components/admin/common/SunEditorField';
 import { useToast } from '../../../components/admin/common/toast';
-import { DragAndDropUpload } from '../../../components/admin/common/dragAndDropUpload';
+import { ConfirmModal, useConfirmModal } from '../../../components/admin/common/confirmModal';
 import { uploadImage, validateImageFile } from '../../../services/imgbbService';
 import { adminProductService } from '../../../services/adminProductService';
 import { adminCategoryService } from '../../../services/adminCategoryService';
@@ -137,6 +137,8 @@ function ProductMediaTab({
     onRemoveGalleryItem,
 }: ProductMediaTabProps) {
     const [galleryUrlInput, setGalleryUrlInput] = useState('');
+    const [isAvatarDragOver, setIsAvatarDragOver] = useState(false);
+    const [isGalleryDragOver, setIsGalleryDragOver] = useState(false);
     const avatarFileInputRef = useRef<HTMLInputElement>(null);
     const galleryFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -166,153 +168,239 @@ function ProductMediaTab({
     const isGalleryFull = gallery.length >= 10;
 
     return (
-        <div className="space-y-5">
-            {/*ẢNH ĐẠI DIỆN*/}
-            <div className="rounded-md border border-slate-200 bg-white p-4 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                    <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-md bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center font-semibold text-xs tabular-nums">
-                            1
-                        </div>
-                        <div>
-                            <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-                                Ảnh đại diện sản phẩm
-                                <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 tabular-nums">
-                                    1 ảnh
-                                </span>
-                            </h3>
-                        </div>
-                    </div>
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+            {/* LEFT (4 cols): ẢNH ĐẠI DIỆN SẢN PHẨM */}
+            <div className="md:col-span-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                        Ảnh đại diện sản phẩm
+                    </h3>
+                    {avatarUrl !== DEFAULT_PRODUCT_IMAGE && (
+                        <button
+                            type="button"
+                            onClick={onAvatarReset}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-blue-600 transition-colors cursor-pointer"
+                            title="Đặt lại ảnh mẫu mặc định"
+                        >
+                            <RefreshCw className="w-3 h-3" />
+                            Đặt lại
+                        </button>
+                    )}
                 </div>
 
-                <div className="flex flex-col md:flex-row items-center md:items-start gap-5">
-                    {/* Preview Box */}
-                    <div className="relative w-36 h-36 aspect-square rounded-md bg-slate-50 border border-dashed border-slate-300 p-2 flex items-center justify-center shrink-0 overflow-hidden group">
-                        <img
-                            src={avatarUrl || DEFAULT_PRODUCT_IMAGE}
-                            alt="Ảnh đại diện"
-                            className="w-full h-full object-contain"
-                            onError={(e) => {
-                                (e.target as HTMLImageElement).src = DEFAULT_PRODUCT_IMAGE;
-                            }}
-                        />
-                        {avatarUrl !== DEFAULT_PRODUCT_IMAGE && (
-                            <button
-                                type="button"
-                                onClick={onAvatarReset}
-                                className="absolute top-1.5 right-1.5 p-1 rounded-md bg-white text-slate-500 hover:text-rose-600 border border-slate-200 text-xs transition-colors cursor-pointer"
-                                title="Đặt lại ảnh mẫu mặc định"
-                            >
-                                <RefreshCw className="w-3.5 h-3.5" />
-                            </button>
-                        )}
-                    </div>
+                {/* 1:1 Preview Box */}
+                <div className="relative aspect-square w-full rounded-md border border-slate-200 bg-slate-50 p-3 flex items-center justify-center overflow-hidden">
+                    <img
+                        src={avatarUrl || DEFAULT_PRODUCT_IMAGE}
+                        alt="Ảnh đại diện"
+                        className="w-full h-full object-contain"
+                        onError={(e) => {
+                            (e.target as HTMLImageElement).src = DEFAULT_PRODUCT_IMAGE;
+                        }}
+                    />
+                    {avatarFile && (
+                        <span className="absolute bottom-2 left-2 right-2 truncate rounded-md bg-slate-900/75 px-2 py-0.5 text-[11px] font-medium text-white">
+                            {avatarFile.name}
+                        </span>
+                    )}
+                </div>
 
-                    {/* Controls with DragAndDropUpload */}
-                    <div className="flex-1 w-full max-w-lg">
-                        <DragAndDropUpload
-                            multiple={false}
-                            accept="image/*"
-                            maxSizeMB={32}
-                            title="Kéo thả ảnh đại diện vào đây hoặc"
-                            browseText="chọn từ máy tính"
-                            subtitle="PNG, JPG, WEBP, GIF · Tối đa 32 MB"
-                            onFileSelect={onAvatarFileSelect}
-                        />
-                    </div>
+                {/* Compact Avatar Dropzone */}
+                <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => avatarFileInputRef.current?.click()}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            avatarFileInputRef.current?.click();
+                        }
+                    }}
+                    onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsAvatarDragOver(true);
+                    }}
+                    onDragLeave={() => setIsAvatarDragOver(false)}
+                    onDrop={(e) => {
+                        e.preventDefault();
+                        setIsAvatarDragOver(false);
+                        const file = e.dataTransfer.files?.[0];
+                        if (file) onAvatarFileSelect(file);
+                    }}
+                    className={`rounded-md border border-dashed px-3 py-3 text-center transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 ${
+                        isAvatarDragOver
+                            ? 'border-blue-600 bg-blue-50/50'
+                            : 'border-slate-300 bg-white hover:border-blue-500 hover:bg-slate-50/60'
+                    }`}
+                >
+                    <Upload className="w-4 h-4 text-slate-500 mx-auto mb-1" />
+                    <p className="text-xs text-slate-700">
+                        Kéo thả ảnh hoặc{' '}
+                        <span className="font-medium text-blue-600">chọn tệp</span>
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                        PNG, JPG, WebP · Tối đa 32 MB
+                    </p>
+                </div>
+                <input
+                    ref={avatarFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAvatarFileInput}
+                    className="hidden"
+                />
+
+                {/* Subtle Avatar URL Control */}
+                <div>
+                    <input
+                        type="url"
+                        value={avatarUrl === DEFAULT_PRODUCT_IMAGE ? '' : avatarUrl}
+                        onChange={(e) => onAvatarUrlChange(e.target.value)}
+                        placeholder="Hoặc dán URL ảnh đại diện..."
+                        className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 transition-colors"
+                    />
                 </div>
             </div>
 
-            {/*ẢNH SẢN PHẨM */}
-            <div className="rounded-md border border-slate-200 bg-white p-4 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                    <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-md bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center font-semibold text-xs tabular-nums">
-                            2
-                        </div>
-                        <div>
-                            <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-                                Bộ sưu tập ảnh sản phẩm
-                                <span
-                                    className={`text-[11px] font-medium px-2 py-0.5 rounded-md border tabular-nums ${isGalleryFull
-                                        ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                        : 'bg-slate-100 text-slate-600 border-slate-200'
-                                        }`}
-                                >
-                                    {gallery.length} / 10 ảnh
-                                </span>
-                            </h3>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                                Hỗ trợ định dạng JPG, PNG, WebP. Tối đa 10 ảnh, mỗi ảnh dung lượng dưới 32MB
-                            </p>
-                        </div>
-                    </div>
+            {/* RIGHT (8 cols): BỘ SƯU TẬP ẢNH SẢN PHẨM */}
+            <div className="md:col-span-8 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                        Bộ sưu tập ảnh sản phẩm
+                        <span
+                            className={`text-xs font-medium tabular-nums ${
+                                isGalleryFull ? 'text-amber-700' : 'text-slate-500'
+                            }`}
+                        >
+                            ({gallery.length}/10)
+                        </span>
+                    </h3>
+                    <span className="text-[11px] text-slate-400 hidden sm:inline">
+                        Tối đa 10 ảnh · 32 MB/ảnh
+                    </span>
                 </div>
 
-                {/* Add Gallery Controls with DragAndDropUpload */}
+                {/* Compact Multi-Upload Dropzone */}
                 {!isGalleryFull ? (
-                    <div className="w-full max-w-lg">
-                        <DragAndDropUpload
-                            multiple={true}
-                            accept="image/*"
-                            maxFiles={10 - gallery.length}
-                            maxSizeMB={32}
-                            title="Kéo thả nhiều ảnh sản phẩm vào đây hoặc"
-                            browseText="duyệt từ máy tính"
-                            subtitle={`PNG, JPG, WEBP, GIF · Tối đa ${10 - gallery.length} ảnh tiếp theo (32 MB / tệp)`}
-                            showFileList={false}
-                            onFilesSelect={onAddGalleryFiles}
-                        />
+                    <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => galleryFileInputRef.current?.click()}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                galleryFileInputRef.current?.click();
+                            }
+                        }}
+                        onDragOver={(e) => {
+                            e.preventDefault();
+                            setIsGalleryDragOver(true);
+                        }}
+                        onDragLeave={() => setIsGalleryDragOver(false)}
+                        onDrop={(e) => {
+                            e.preventDefault();
+                            setIsGalleryDragOver(false);
+                            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                                onAddGalleryFiles(e.dataTransfer.files);
+                            }
+                        }}
+                        className={`rounded-md border border-dashed px-4 py-4 text-center transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 ${
+                            isGalleryDragOver
+                                ? 'border-blue-600 bg-blue-50/50'
+                                : 'border-slate-300 bg-white hover:border-blue-500 hover:bg-slate-50/60'
+                        }`}
+                    >
+                        <Upload className="w-5 h-5 text-slate-500 mx-auto mb-1.5" />
+                        <p className="text-xs text-slate-700">
+                            Kéo thả nhiều ảnh vào đây hoặc{' '}
+                            <span className="font-medium text-blue-600">duyệt từ máy tính</span>
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                            PNG, JPG, WebP, GIF · Còn có thể thêm {10 - gallery.length} ảnh
+                        </p>
                     </div>
                 ) : (
-                    <div className="p-3 rounded-md bg-amber-50 border border-amber-200 flex items-center justify-between text-xs text-amber-800">
+                    <div className="px-3 py-2.5 rounded-md bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs text-amber-800">
                         <span className="font-medium flex items-center gap-2">
                             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                            Đã đạt số lượng tối đa 10 ảnh sản phẩm.
+                            Đã đạt giới hạn 10 ảnh sản phẩm.
                         </span>
-                        <span className="text-[11px] text-amber-700 font-medium">
-                            Xóa bớt ảnh nếu muốn thêm ảnh mới
+                        <span className="text-[11px] text-amber-700">
+                            Xóa bớt ảnh để thêm mới
                         </span>
                     </div>
                 )}
+                <input
+                    ref={galleryFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleGalleryFileInput}
+                    className="hidden"
+                />
 
-                {/* Gallery Grid */}
+                {/* Subtle Add Gallery URL Bar */}
+                {!isGalleryFull && (
+                    <div className="flex items-center gap-2">
+                        <input
+                            type="url"
+                            value={galleryUrlInput}
+                            onChange={(e) => setGalleryUrlInput(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleGalleryUrlSubmit();
+                                }
+                            }}
+                            placeholder="Hoặc dán URL ảnh bổ sung..."
+                            className="flex-1 px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 transition-colors"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => handleGalleryUrlSubmit()}
+                            disabled={!galleryUrlInput.trim()}
+                            className="px-3 py-1.5 rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                        >
+                            Thêm URL
+                        </button>
+                    </div>
+                )}
+
+                {/* Tight Thumbnail Grid */}
                 {gallery.length === 0 ? (
-                    <div className="border border-dashed border-slate-200 rounded-md p-6 text-center bg-slate-50/50 space-y-2">
-                        <div className="w-10 h-10 rounded-md bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
-                            <ImageIcon className="w-5 h-5" />
-                        </div>
-                        <h4 className="text-xs font-medium text-slate-600">
-                            Chưa có ảnh sản phẩm nào
-                        </h4>
+                    <div className="border border-dashed border-slate-200 rounded-md py-6 text-center bg-slate-50/50">
+                        <ImageIcon className="w-5 h-5 text-slate-400 mx-auto mb-1.5" />
+                        <p className="text-xs font-medium text-slate-500">
+                            Chưa có ảnh nào trong bộ sưu tập
+                        </p>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                    <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
                         {gallery.map((item, idx) => (
                             <div
                                 key={item.id}
-                                className="group relative aspect-square rounded-md bg-white border border-slate-200 p-1.5 overflow-hidden hover:border-slate-300 transition-colors flex items-center justify-center"
+                                className="group relative aspect-square rounded-md bg-white border border-slate-200 p-1 overflow-hidden hover:border-slate-300 transition-colors flex items-center justify-center"
                             >
                                 {/* Index Pill */}
-                                <span className="absolute top-1.5 left-1.5 z-10 bg-slate-900/75 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded tabular-nums">
+                                <span className="absolute top-1 left-1 z-10 bg-slate-900/75 text-white text-[10px] font-medium px-1.5 py-0.5 rounded-md tabular-nums">
                                     #{idx + 1}
                                 </span>
 
                                 {/* Preview Badge if pending upload */}
                                 {item.file && (
                                     <span
-                                        className="absolute bottom-1.5 left-1.5 z-10 bg-amber-600 text-white text-[10px] font-medium px-1.5 py-0.5 rounded"
+                                        className="absolute bottom-1 left-1 z-10 bg-slate-800/80 text-white text-[10px] font-medium px-1.5 py-0.5 rounded-md"
                                         title="Ảnh xem trước"
                                     >
-                                        Xem trước
+                                        Mới
                                     </span>
                                 )}
 
-                                {/* Delete Button */}
+                                {/* Hover Delete Button */}
                                 <button
                                     type="button"
                                     onClick={() => onRemoveGalleryItem(item.id)}
-                                    className="absolute top-1.5 right-1.5 z-10 w-6 h-6 rounded-md bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center transition-colors cursor-pointer"
+                                    className="absolute top-1 right-1 z-10 w-6 h-6 rounded-md bg-slate-900/75 hover:bg-red-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
                                     title="Xóa ảnh này"
                                 >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -322,7 +410,7 @@ function ProductMediaTab({
                                 <img
                                     src={item.url}
                                     alt={`Ảnh sản phẩm #${idx + 1}`}
-                                    className="w-full h-full object-contain rounded"
+                                    className="w-full h-full object-contain"
                                     onError={(e) => {
                                         (e.target as HTMLImageElement).src = DEFAULT_PRODUCT_IMAGE;
                                     }}
@@ -535,16 +623,16 @@ function CategoryMultiSelect({
                         setIsOpen((prev) => !prev);
                     }
                 }}
-                className={`min-h-[40px] w-full px-3 py-1.5 rounded-md border bg-white flex items-center justify-between gap-2 transition-all cursor-pointer select-none ${disabled
-                    ? 'bg-gray-50 text-gray-400 border-gray-200 cursor-not-allowed'
+                className={`min-h-[38px] w-full px-3 py-1 rounded-md border bg-white flex items-center justify-between gap-2 transition-colors cursor-pointer select-none ${disabled
+                    ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
                     : isOpen
-                        ? 'border-blue-600 ring-2 ring-blue-500/15'
-                        : 'border-gray-200 hover:border-gray-300'
+                        ? 'border-blue-600 ring-1 ring-blue-600'
+                        : 'border-slate-300 hover:border-slate-400'
                     }`}
             >
                 <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0 py-0.5">
                     {normalizedSelectedIds.length === 0 ? (
-                        <span className="text-sm text-gray-400">{placeholder}</span>
+                        <span className="text-sm text-slate-400">{placeholder}</span>
                     ) : (
                         normalizedSelectedIds.map((catId) => {
                             const cat = categories.find((c) => c.id === catId);
@@ -554,21 +642,18 @@ function CategoryMultiSelect({
                             return (
                                 <span
                                     key={catId}
-                                    className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md text-xs font-medium border transition-colors ${isPrimary
-                                        ? 'bg-blue-50 text-blue-700 border-blue-200'
-                                        : 'bg-slate-100 text-slate-700 border-slate-200'
-                                        }`}
+                                    className="inline-flex items-center gap-1 pl-1.5 pr-1 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-800 border border-slate-200 transition-colors"
                                 >
                                     <button
                                         type="button"
                                         onClick={(e) => handleSetPrimary(catId, e)}
                                         title={isPrimary ? 'Danh mục chính' : 'Đặt làm danh mục chính'}
-                                        className={`p-0.5 rounded transition-colors cursor-pointer ${isPrimary
+                                        className={`p-0.5 rounded-md transition-colors cursor-pointer ${isPrimary
                                             ? 'text-amber-500'
                                             : 'text-slate-400 hover:text-amber-500'
                                             }`}
                                     >
-                                        <Star className={`w-3 h-3 ${isPrimary ? 'fill-amber-400' : ''}`} />
+                                        <Star className={`w-3 h-3 ${isPrimary ? 'fill-amber-500' : ''}`} />
                                     </button>
                                     <span className="max-w-[180px] truncate">{catName}</span>
                                     {!disabled && (
@@ -576,7 +661,7 @@ function CategoryMultiSelect({
                                             type="button"
                                             onClick={(e) => handleRemoveChip(catId, e)}
                                             title="Bỏ chọn danh mục này"
-                                            className="p-0.5 rounded hover:bg-black/10 text-current transition-colors cursor-pointer"
+                                            className="p-0.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
                                         >
                                             <X className="w-3 h-3" />
                                         </button>
@@ -605,7 +690,7 @@ function CategoryMultiSelect({
                 </div>
             </div>
 
-            {helperText && <p className="text-xs text-gray-400 mt-1">{helperText}</p>}
+            {helperText && <p className="text-xs text-slate-500 mt-1">{helperText}</p>}
 
             {isOpen &&
                 position &&
@@ -623,7 +708,7 @@ function CategoryMultiSelect({
                             width: position.width,
                             zIndex: 9999,
                         }}
-                        className="bg-white border border-slate-200 rounded-md shadow-md overflow-hidden flex flex-col"
+                        className="bg-white border border-slate-200 rounded-md shadow-sm overflow-hidden flex flex-col font-sans"
                     >
                         {/* Search bar */}
                         <div className="p-2 border-b border-slate-100 bg-slate-50/60 shrink-0">
@@ -635,7 +720,7 @@ function CategoryMultiSelect({
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                     placeholder="Tìm kiếm danh mục..."
-                                    className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-200 rounded-md text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+                                    className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
                                 />
                                 {searchQuery && (
                                     <button
@@ -742,6 +827,7 @@ function CategoryMultiSelect({
 
 export default function ProductList() {
     const { showToast } = useToast();
+    const { confirm, confirmModalProps } = useConfirmModal();
 
     // Data State from Backend API
     const [products, setProducts] = useState<AdminProductItem[]>([]);
@@ -1059,22 +1145,37 @@ export default function ProductList() {
     };
 
     // Delete Product via API
-    const handleDeleteProduct = async (p: AdminProductItem, e?: React.MouseEvent) => {
+    const handleDeleteProduct = (p: AdminProductItem, e?: React.MouseEvent) => {
         e?.stopPropagation();
-        if (!window.confirm(`Bạn có chắc chắn muốn xóa sản phẩm "${p.name}" (SKU: ${p.sku}) khỏi hệ thống?`)) {
-            return;
-        }
-
-        try {
-            await adminProductService.deleteProduct(p.numericId);
-            showToast(`Đã xóa sản phẩm "${p.name}" khỏi hệ thống thành công`, 'success');
-            if (selectedProduct?.id === p.id) {
-                setIsDetailModalOpen(false);
+        confirm(
+            {
+                title: 'Xóa sản phẩm',
+                message: (
+                    <>
+                        Bạn có chắc chắn muốn xóa sản phẩm{' '}
+                        <span className="font-medium text-slate-900">{p.name}</span> (SKU:{' '}
+                        <span className="font-mono font-medium text-slate-900">{p.sku}</span>) khỏi hệ
+                        thống?
+                    </>
+                ),
+                description:
+                    'Hành động này không thể hoàn tác. Sản phẩm sẽ bị xóa khỏi danh mục kinh doanh.',
+                confirmText: 'Xóa sản phẩm',
+                variant: 'danger',
+            },
+            async () => {
+                try {
+                    await adminProductService.deleteProduct(p.numericId);
+                    showToast(`Đã xóa sản phẩm "${p.name}" khỏi hệ thống thành công`, 'success');
+                    if (selectedProduct?.id === p.id) {
+                        setIsDetailModalOpen(false);
+                    }
+                    loadProducts(true);
+                } catch (err: any) {
+                    showToast(`Xóa sản phẩm thất bại: ${err.message}`, 'error');
+                }
             }
-            loadProducts(true);
-        } catch (err: any) {
-            showToast(`Xóa sản phẩm thất bại: ${err.message}`, 'error');
-        }
+        );
     };
 
     // Open Modals
@@ -1807,7 +1908,6 @@ export default function ProductList() {
                 isOpen={isAddModalOpen}
                 onClose={() => !isSubmitting && setIsAddModalOpen(false)}
                 title="Thêm mới sản phẩm"
-                description=""
                 size="2xl"
                 tabs={addModalTabs}
                 activeTab={activeAddTab}
@@ -1818,16 +1918,17 @@ export default function ProductList() {
                         onSubmit={handleAddSubmit}
                         isSubmitting={isSubmitting || isUploadingProductImage}
                         submittingText={isUploadingProductImage ? "Đang tải ảnh lên..." : "Đang lưu sản phẩm..."}
-                        submitText="Lưu"
-
+                        submitText="Lưu sản phẩm"
                     />
                 }
             >
-                <div className="space-y-6">
+                <div className="space-y-5">
                     {/* TAB 1: THÔNG TIN CƠ BẢN */}
                     {activeAddTab === 'basic' && (
-                        <div className="space-y-5">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            {/* Row 1: Tên sản phẩm */}
                             <AdminInput
+                                containerClassName="md:col-span-12"
                                 label="Tên sản phẩm"
                                 required
                                 placeholder="Nhập tên sản phẩm..."
@@ -1842,14 +1943,16 @@ export default function ProductList() {
                                 }}
                             />
 
-                            {/* Slug */}
+                            {/* Row 2: Đường dẫn tĩnh + Mã SKU */}
                             <AdminInput
+                                containerClassName="md:col-span-7"
                                 label="Đường dẫn tĩnh"
                                 required
                                 action={
                                     <AdminButton
                                         type="button"
                                         variant="ghost"
+                                        size="sm"
                                         onClick={() => setAddForm((prev) => ({ ...prev, slug: generateSlug(prev.name) }))}
                                         icon={RefreshCw}
                                     >
@@ -1863,6 +1966,7 @@ export default function ProductList() {
                             />
 
                             <AdminInput
+                                containerClassName="md:col-span-5"
                                 label="Mã SKU sản phẩm"
                                 required
                                 placeholder="Mã sản phẩm"
@@ -1871,7 +1975,8 @@ export default function ProductList() {
                                 className="font-mono uppercase"
                             />
 
-                            <div className="space-y-4">
+                            {/* Row 3: Danh mục sản phẩm + Thương hiệu */}
+                            <div className="md:col-span-7">
                                 <CategoryMultiSelect
                                     label="Danh mục sản phẩm"
                                     categories={categories}
@@ -1898,20 +2003,21 @@ export default function ProductList() {
                                         });
                                     }}
                                 />
-
-                                <AdminSelect
-                                    label="Thương hiệu"
-                                    value={addForm.brandId}
-                                    onChange={(e) => setAddForm({ ...addForm, brandId: e.target.value })}
-                                >
-                                    <option value="">-- Chọn thương hiệu --</option>
-                                    {brands.map((b) => (
-                                        <option key={b.id} value={b.id}>
-                                            {b.name}
-                                        </option>
-                                    ))}
-                                </AdminSelect>
                             </div>
+
+                            <AdminSelect
+                                containerClassName="md:col-span-5"
+                                label="Thương hiệu"
+                                value={addForm.brandId}
+                                onChange={(e) => setAddForm({ ...addForm, brandId: e.target.value })}
+                            >
+                                <option value="">-- Chọn thương hiệu --</option>
+                                {brands.map((b) => (
+                                    <option key={b.id} value={b.id}>
+                                        {b.name}
+                                    </option>
+                                ))}
+                            </AdminSelect>
                         </div>
                     )}
 
@@ -2006,49 +2112,56 @@ export default function ProductList() {
                             onSubmit={handleSaveEdit}
                             isSubmitting={isSubmitting || isUploadingProductImage}
                             submittingText={isUploadingProductImage ? "Đang tải ảnh lên..." : "Đang lưu thay đổi..."}
-                            submitText="Lưu thay đổi"
+                            submitText="Lưu sản phẩm"
                             submitIcon={Check}
                         />
                     }
                 >
-                    <div className="space-y-6">
+                    <div className="space-y-5">
                         {/* TAB 1: THÔNG TIN CƠ BẢN */}
                         {activeEditTab === 'basic' && (
-                            <div className="space-y-5">
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                {/* Row 1: Tên sản phẩm */}
                                 <AdminInput
+                                    containerClassName="md:col-span-12"
                                     label="Tên sản phẩm"
                                     required
                                     value={editForm.name}
                                     onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
                                 />
 
+                                {/* Row 2: Đường dẫn tĩnh + Mã SKU */}
                                 <AdminInput
-                                    label="Mã SKU"
+                                    containerClassName="md:col-span-7"
+                                    label="Đường dẫn tĩnh"
+                                    action={
+                                        <AdminButton
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => setEditForm((prev) => (prev ? { ...prev, slug: generateSlug(prev.name) } : null))}
+                                            icon={RefreshCw}
+                                        >
+                                            Tạo lại slug
+                                        </AdminButton>
+                                    }
+                                    prefixText="/product/"
+                                    value={editForm.slug}
+                                    onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })}
+                                    className="font-mono"
+                                />
+
+                                <AdminInput
+                                    containerClassName="md:col-span-5"
+                                    label="Mã SKU sản phẩm"
                                     required
                                     value={editForm.sku}
                                     onChange={(e) => setEditForm({ ...editForm, sku: e.target.value.toUpperCase() })}
                                     className="font-mono uppercase"
                                 />
 
-                                <AdminInput
-                                    label="Đường dẫn tĩnh (Slug URL)"
-                                    action={
-                                        <AdminButton
-                                            type="button"
-                                            variant="ghost"
-                                            onClick={() => setEditForm((prev) => (prev ? { ...prev, slug: generateSlug(prev.name) } : null))}
-                                            icon={RefreshCw}
-                                        >
-                                            Tạo lại từ tên
-                                        </AdminButton>
-                                    }
-                                    prefixText="pcstore.vn/san-pham/"
-                                    value={editForm.slug}
-                                    onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })}
-                                    className="font-mono"
-                                />
-
-                                <div className="space-y-4">
+                                {/* Row 3: Danh mục sản phẩm + Thương hiệu */}
+                                <div className="md:col-span-7">
                                     <CategoryMultiSelect
                                         label="Danh mục sản phẩm"
                                         categories={categories}
@@ -2082,20 +2195,21 @@ export default function ProductList() {
                                             });
                                         }}
                                     />
-
-                                    <AdminSelect
-                                        label="Thương hiệu"
-                                        value={editForm.brandId ?? ''}
-                                        onChange={(e) => setEditForm({ ...editForm, brandId: e.target.value ? Number(e.target.value) : null })}
-                                    >
-                                        <option value="">-- Chọn thương hiệu --</option>
-                                        {brands.map((b) => (
-                                            <option key={b.id} value={b.id}>
-                                                {b.name}
-                                            </option>
-                                        ))}
-                                    </AdminSelect>
                                 </div>
+
+                                <AdminSelect
+                                    containerClassName="md:col-span-5"
+                                    label="Thương hiệu"
+                                    value={editForm.brandId ?? ''}
+                                    onChange={(e) => setEditForm({ ...editForm, brandId: e.target.value ? Number(e.target.value) : null })}
+                                >
+                                    <option value="">-- Chọn thương hiệu --</option>
+                                    {brands.map((b) => (
+                                        <option key={b.id} value={b.id}>
+                                            {b.name}
+                                        </option>
+                                    ))}
+                                </AdminSelect>
                             </div>
                         )}
 
@@ -2439,6 +2553,8 @@ export default function ProductList() {
                     </div>
                 </AdminModal>
             )}
+
+            <ConfirmModal {...confirmModalProps} />
         </div>
     );
 }

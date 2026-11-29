@@ -1392,256 +1392,234 @@ export default function SupplierReturnList() {
             {/* ======================================================== */}
             {/* MODAL GIAI ĐOẠN 1: QUẢN LÝ LẬP ĐƠN HOÀN HÀNG MỚI          */}
             {/* ======================================================== */}
-            {isCreateModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                    <div className="bg-white rounded-md max-w-4xl w-full max-h-[92vh] flex flex-col border border-slate-200 overflow-hidden">
-                        {/* Header */}
-                        <div className="flex justify-between items-center px-5 py-4 border-b border-slate-200 bg-white">
-                            <div>
-                                <h3 className="font-semibold text-slate-900 text-base">
-                                    Tạo phiếu hoàn hàng nhà cung cấp
-                                </h3>
-                                <p className="text-xs text-slate-500 mt-0.5">
-                                    Chọn nhà cung cấp, chỉ định mã Serial lỗi và thiết lập phương án xử lý
-                                </p>
-                            </div>
-                            <button
+            <AdminModal
+                isOpen={isCreateModalOpen}
+                onClose={() => setIsCreateModalOpen(false)}
+                title="Tạo phiếu hoàn hàng nhà cung cấp"
+                subtitle="Chọn nhà cung cấp, chỉ định mã Serial lỗi và thiết lập phương án xử lý"
+                size="xl"
+                footer={
+                    <AdminModalFooter className="justify-between">
+                        <div className="text-xs text-slate-600 tabular-nums">
+                            Đã chọn: <strong className="text-slate-900">{selectedCandidateSerials.length} serial</strong>
+                            <span className="mx-2 text-slate-300">·</span>
+                            Tổng giá trị hoàn:{' '}
+                            <strong className="text-sm font-semibold text-slate-900">
+                                {formatVND(selectedCreateEstimatedTotal)}
+                            </strong>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <AdminButton
                                 type="button"
+                                variant="secondary"
                                 onClick={() => setIsCreateModalOpen(false)}
-                                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
                             >
-                                <XCircle className="w-5 h-5" />
-                            </button>
+                                Hủy bỏ
+                            </AdminButton>
+                            <AdminButton
+                                type="button"
+                                variant="primary"
+                                onClick={handleConfirmCreateOrder}
+                                disabled={isSubmittingCreate || selectedCandidateSerials.length === 0}
+                                isLoading={isSubmittingCreate}
+                                icon={Send}
+                            >
+                                Tạo phiếu trả hàng
+                            </AdminButton>
+                        </div>
+                    </AdminModalFooter>
+                }
+            >
+                <div className="space-y-5 text-xs">
+                    {/* Section 1: Nhà cung cấp & Hình thức xử lý (12-column grid) */}
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="md:col-span-12">
+                            <AdminLabel required>Nhà cung cấp cần hoàn hàng</AdminLabel>
+                            <AdminSelect
+                                value={createSupplierId}
+                                onChange={(e) => {
+                                    setCreateSupplierId(Number(e.target.value));
+                                    setSelectedCandidateSerials([]);
+                                }}
+                            >
+                                {suppliers.map((s) => (
+                                    <option key={s.id} value={s.id}>
+                                        {s.name} ({s.code}) - {s.phoneNumber || 'Không có SĐT'}
+                                    </option>
+                                ))}
+                            </AdminSelect>
                         </div>
 
-                        {/* Body - Scrollable Flat Layout */}
-                        <div className="p-5 overflow-y-auto space-y-5 text-xs">
-                            {/* Section 1: Nhà cung cấp & Hình thức xử lý */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div className="sm:col-span-2">
-                                    <AdminLabel required>Nhà cung cấp cần hoàn hàng</AdminLabel>
-                                    <AdminSelect
-                                        value={createSupplierId}
-                                        onChange={(e) => {
-                                            setCreateSupplierId(Number(e.target.value));
-                                            setSelectedCandidateSerials([]);
-                                        }}
-                                    >
-                                        {suppliers.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                                {s.name} ({s.code}) - {s.phoneNumber || 'Không có SĐT'}
-                                            </option>
-                                        ))}
-                                    </AdminSelect>
-                                </div>
+                        <div className="md:col-span-6">
+                            <AdminLabel>Hình thức xử lý</AdminLabel>
+                            <AdminSelect
+                                value={createResolution}
+                                onChange={(e) => setCreateResolution(e.target.value as ReturnResolutionType)}
+                            >
+                                <option value="REPLACE">Đổi mới sản phẩm 1:1 theo hợp đồng</option>
+                                <option value="REFUND">Bồi hoàn tiền mặt / Cấn trừ công nợ</option>
+                                <option value="REPAIR">Gửi sang trung tâm bảo hành chính hãng</option>
+                            </AdminSelect>
+                        </div>
 
-                                <div>
-                                    <AdminLabel>Hình thức xử lý</AdminLabel>
-                                    <AdminSelect
-                                        value={createResolution}
-                                        onChange={(e) => setCreateResolution(e.target.value as ReturnResolutionType)}
-                                    >
-                                        <option value="REPLACE">Đổi mới sản phẩm 1:1 theo hợp đồng</option>
-                                        <option value="REFUND">Bồi hoàn tiền mặt / Cấn trừ công nợ</option>
-                                        <option value="REPAIR">Gửi sang trung tâm bảo hành chính hãng</option>
-                                    </AdminSelect>
-                                </div>
+                        <div className="md:col-span-6">
+                            <AdminLabel>Quản lý phụ trách lập phiếu</AdminLabel>
+                            <AdminInput
+                                type="text"
+                                value={createManagerName}
+                                onChange={(e) => setCreateManagerName(e.target.value)}
+                            />
+                        </div>
+                    </div>
 
-                                <div>
-                                    <AdminLabel>Quản lý phụ trách lập phiếu</AdminLabel>
-                                    <AdminInput
-                                        type="text"
-                                        value={createManagerName}
-                                        onChange={(e) => setCreateManagerName(e.target.value)}
-                                    />
-                                </div>
+                    {/* Section 2: Chọn mã Serial cần hoàn trả */}
+                    <div className="border-t border-slate-200 pt-4 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <AdminLabel required className="!mb-0">
+                                Danh sách mã Serial lỗi khả dụng ({availableSerialsForSelectedSupplier.length})
+                            </AdminLabel>
+
+                            <div className="flex items-center gap-2.5 tabular-nums">
+                                <span className="text-xs text-slate-600">
+                                    Đã chọn: <strong className="text-slate-900">{selectedCandidateSerials.length}</strong>
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={handleSelectAllCandidates}
+                                    className="border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors focus:outline-none focus:ring-1 focus:ring-blue-600"
+                                >
+                                    {selectedCandidateSerials.length === availableSerialsForSelectedSupplier.length && availableSerialsForSelectedSupplier.length > 0
+                                        ? 'Bỏ chọn tất cả'
+                                        : 'Chọn tất cả'}
+                                </button>
                             </div>
+                        </div>
 
-                            {/* Section 2: Chọn mã Serial cần hoàn trả */}
-                            <div className="border-t border-slate-200 pt-4 space-y-2.5">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <AdminLabel required className="!mb-0">
-                                        Danh sách mã Serial lỗi khả dụng ({availableSerialsForSelectedSupplier.length})
-                                    </AdminLabel>
-
-                                    <div className="flex items-center gap-2.5 tabular-nums">
-                                        <span className="text-xs text-slate-600">
-                                            Đã chọn: <strong className="text-slate-900">{selectedCandidateSerials.length}</strong>
-                                        </span>
+                        {availableSerialsForSelectedSupplier.length === 0 ? (
+                            <div className="p-6 text-center text-slate-500 border border-dashed border-slate-300 rounded-md bg-slate-50/70 space-y-1">
+                                <p className="font-medium text-slate-700">Không có mã Serial lỗi nào đang tồn đọng của nhà cung cấp này.</p>
+                                <p className="text-[11px] text-slate-400">Chọn nhà cung cấp khác hoặc kiểm tra lại kho kiểm đếm.</p>
+                            </div>
+                        ) : (
+                            <div className="max-h-56 overflow-y-auto border border-slate-200 rounded-md divide-y divide-slate-200/80 bg-white">
+                                {availableSerialsForSelectedSupplier.map((item) => {
+                                    const isSelected = selectedCandidateSerials.includes(item.serialNumber);
+                                    return (
                                         <button
+                                            key={item.serialNumber}
                                             type="button"
-                                            onClick={handleSelectAllCandidates}
-                                            className="px-2.5 py-1 text-xs text-blue-600 font-medium hover:bg-blue-50 rounded-md cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                                            onClick={() => handleToggleSerialCandidate(item.serialNumber)}
+                                            className={`w-full text-left p-3 flex items-center justify-between gap-3 cursor-pointer transition-colors focus:outline-none focus:ring-1 focus:ring-inset focus:ring-blue-600 ${isSelected ? 'bg-blue-50/60' : 'hover:bg-slate-50'
+                                                }`}
                                         >
-                                            {selectedCandidateSerials.length === availableSerialsForSelectedSupplier.length && availableSerialsForSelectedSupplier.length > 0
-                                                ? 'Bỏ chọn tất cả'
-                                                : 'Chọn tất cả'}
+                                            <div className="flex items-start gap-2.5 min-w-0">
+                                                <div className="mt-0.5 shrink-0">
+                                                    {isSelected ? (
+                                                        <CheckSquare className="w-4 h-4 text-blue-600" />
+                                                    ) : (
+                                                        <Square className="w-4 h-4 text-slate-300" />
+                                                    )}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className="font-mono font-semibold tabular-nums text-slate-900">
+                                                            {item.serialNumber}
+                                                        </span>
+                                                        <span className="text-[11px] font-mono tabular-nums bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.5 rounded-md">
+                                                            {item.productCode}
+                                                        </span>
+                                                    </div>
+                                                    <div className="text-xs text-slate-700 font-medium line-clamp-1 mt-0.5">{item.productName}</div>
+                                                    <div className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">Lỗi: {item.defectReason}</div>
+                                                </div>
+                                            </div>
+
+                                            <div className="text-right shrink-0 tabular-nums">
+                                                <div className="font-semibold text-slate-900">{formatVND(item.productPrice)}</div>
+                                                <div className="text-[11px] text-slate-400 font-mono">Phiếu: {item.goodsReceiptCode || '---'}</div>
+                                            </div>
                                         </button>
-                                    </div>
-                                </div>
-
-                                {availableSerialsForSelectedSupplier.length === 0 ? (
-                                    <div className="p-6 text-center text-slate-500 border border-dashed border-slate-300 rounded-md bg-slate-50/70 space-y-1">
-                                        <p className="font-medium text-slate-700">Không có mã Serial lỗi nào đang tồn đọng của nhà cung cấp này.</p>
-                                        <p className="text-[11px] text-slate-400">Chọn nhà cung cấp khác hoặc kiểm tra lại kho kiểm đếm.</p>
-                                    </div>
-                                ) : (
-                                    <div className="max-h-56 overflow-y-auto border border-slate-200 rounded-md divide-y divide-slate-200/80 bg-white">
-                                        {availableSerialsForSelectedSupplier.map((item) => {
-                                            const isSelected = selectedCandidateSerials.includes(item.serialNumber);
-                                            return (
-                                                <button
-                                                    key={item.serialNumber}
-                                                    type="button"
-                                                    onClick={() => handleToggleSerialCandidate(item.serialNumber)}
-                                                    className={`w-full text-left p-3 flex items-center justify-between gap-3 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500/40 ${isSelected ? 'bg-blue-50/60' : 'hover:bg-slate-50'
-                                                        }`}
-                                                >
-                                                    <div className="flex items-start gap-2.5 min-w-0">
-                                                        <div className="mt-0.5 shrink-0">
-                                                            {isSelected ? (
-                                                                <CheckSquare className="w-4 h-4 text-blue-600" />
-                                                            ) : (
-                                                                <Square className="w-4 h-4 text-slate-300" />
-                                                            )}
-                                                        </div>
-                                                        <div className="min-w-0">
-                                                            <div className="flex items-center gap-2 flex-wrap">
-                                                                <span className="font-mono font-semibold tabular-nums text-slate-900">
-                                                                    {item.serialNumber}
-                                                                </span>
-                                                                <span className="text-[11px] font-mono tabular-nums bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.5 rounded-md">
-                                                                    {item.productCode}
-                                                                </span>
-                                                            </div>
-                                                            <div className="text-xs text-slate-700 font-medium line-clamp-1 mt-0.5">{item.productName}</div>
-                                                            <div className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">Lỗi: {item.defectReason}</div>
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="text-right shrink-0 tabular-nums">
-                                                        <div className="font-semibold text-slate-900">{formatVND(item.productPrice)}</div>
-                                                        <div className="text-[11px] text-slate-400 font-mono">Phiếu: {item.goodsReceiptCode || '---'}</div>
-                                                    </div>
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                )}
+                                    );
+                                })}
                             </div>
+                        )}
+                    </div>
 
-                            {/* Section 3: Lý do & Ghi chú kho */}
-                            <div className="border-t border-slate-200 pt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div>
-                                    <AdminLabel>Lý do hoàn trả chung</AdminLabel>
-                                    <AdminTextarea
-                                        rows={2}
-                                        value={createReason}
-                                        onChange={(e) => setCreateReason(e.target.value)}
-                                        placeholder="Nhập lý do xuất trả hàng..."
-                                    />
-                                </div>
-
-                                <div>
-                                    <AdminLabel>Ghi chú hướng dẫn đóng gói cho kho</AdminLabel>
-                                    <AdminTextarea
-                                        rows={2}
-                                        value={createManagerNotes}
-                                        onChange={(e) => setCreateManagerNotes(e.target.value)}
-                                        placeholder="Ví dụ: Bọc xốp chống sốc 2 lớp, niêm phong tem..."
-                                    />
-                                </div>
-                            </div>
+                    {/* Section 3: Lý do & Ghi chú kho (12-column grid) */}
+                    <div className="border-t border-slate-200 pt-4 grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="md:col-span-6">
+                            <AdminLabel>Lý do hoàn trả chung</AdminLabel>
+                            <AdminTextarea
+                                rows={2}
+                                value={createReason}
+                                onChange={(e) => setCreateReason(e.target.value)}
+                                placeholder="Nhập lý do xuất trả hàng..."
+                            />
                         </div>
 
-                        {/* Footer */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-slate-50 border-t border-slate-200">
-                            <div className="text-xs text-slate-600 tabular-nums">
-                                Đã chọn: <strong className="text-slate-900">{selectedCandidateSerials.length} serial</strong>
-                                <span className="mx-2 text-slate-300">·</span>
-                                Tổng giá trị hoàn:{' '}
-                                <strong className="text-sm font-semibold text-slate-900">
-                                    {formatVND(selectedCreateEstimatedTotal)}
-                                </strong>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                                <AdminButton
-                                    type="button"
-                                    variant="secondary"
-                                    onClick={() => setIsCreateModalOpen(false)}
-                                >
-                                    Hủy bỏ
-                                </AdminButton>
-                                <AdminButton
-                                    type="button"
-                                    variant="primary"
-                                    onClick={handleConfirmCreateOrder}
-                                    disabled={isSubmittingCreate || selectedCandidateSerials.length === 0}
-                                    isLoading={isSubmittingCreate}
-                                    icon={Send}
-                                >
-                                    Tạo phiếu & Gửi kho đóng gói
-                                </AdminButton>
-                            </div>
+                        <div className="md:col-span-6">
+                            <AdminLabel>Ghi chú hướng dẫn đóng gói cho kho</AdminLabel>
+                            <AdminTextarea
+                                rows={2}
+                                value={createManagerNotes}
+                                onChange={(e) => setCreateManagerNotes(e.target.value)}
+                                placeholder="Ví dụ: Bọc xốp chống sốc 2 lớp, niêm phong tem..."
+                            />
                         </div>
                     </div>
                 </div>
-            )}
+            </AdminModal>
 
             {/* ======================================================== */}
             {/* MODAL GIAI ĐOẠN 2: NHÂN VIÊN KHO ĐÓNG GÓI                 */}
             {/* ======================================================== */}
-            {isPackModalOpen && packTargetOrder && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                    <div className="bg-white rounded-md max-w-2xl w-full max-h-[88vh] border border-slate-200 overflow-hidden flex flex-col">
-                        <div className="flex justify-between items-center px-5 py-4 border-b border-slate-200">
-                            <div>
-                                <h3 className="font-semibold text-slate-900 text-base">
-                                    Xác nhận kho đóng gói
-                                </h3>
-                                <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                                    Phiếu: <strong className="font-mono text-slate-800">{packTargetOrder.code}</strong> · NCC: {packTargetOrder.supplierName}
-                                </p>
+            {packTargetOrder && (
+                <AdminModal
+                    isOpen={isPackModalOpen}
+                    onClose={() => setIsPackModalOpen(false)}
+                    title="Xác nhận kho đóng gói"
+                    subtitle={`Phiếu: ${packTargetOrder.code} · NCC: ${packTargetOrder.supplierName}`}
+                    size="lg"
+                    footer={
+                        <AdminModalFooter
+                            onCancel={() => setIsPackModalOpen(false)}
+                            onSubmit={handleConfirmPackOrder}
+                            cancelText="Đóng"
+                            submitText="Xác nhận đóng gói"
+                            submitIcon={CheckCircle2}
+                        />
+                    }
+                >
+                    <div className="space-y-4 text-xs">
+                        {packTargetOrder.managerNotes && (
+                            <div className="p-3.5 bg-slate-50/60 border border-slate-200 rounded-md text-slate-700 space-y-1">
+                                <div className="font-semibold text-slate-800">Yêu cầu từ Quản lý cửa hàng</div>
+                                <p className="leading-relaxed">{packTargetOrder.managerNotes}</p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setIsPackModalOpen(false)}
-                                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                            >
-                                <XCircle className="w-5 h-5" />
-                            </button>
+                        )}
+
+                        <div className="space-y-1.5">
+                            <AdminLabel className="tabular-nums">
+                                Danh sách Serial cần đóng gói ({packTargetOrder.items.length})
+                            </AdminLabel>
+                            <div className="border border-slate-200 rounded-md bg-white divide-y divide-slate-200/80 max-h-44 overflow-y-auto">
+                                {packTargetOrder.items.map((it) => (
+                                    <div key={it.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                                        <div className="min-w-0">
+                                            <span className="font-mono font-semibold tabular-nums text-slate-900">{it.serialNumber}</span>
+                                            <span className="text-slate-500 ml-2 truncate">{it.productName}</span>
+                                        </div>
+                                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 shrink-0">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                            Đã kiểm
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
                         </div>
 
-                        <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
-                            {packTargetOrder.managerNotes && (
-                                <div className="p-3 bg-slate-50 border border-slate-200 rounded-md text-slate-700 space-y-1">
-                                    <div className="font-semibold text-slate-800">Yêu cầu từ Quản lý cửa hàng</div>
-                                    <p className="leading-relaxed">{packTargetOrder.managerNotes}</p>
-                                </div>
-                            )}
-
-                            <div className="space-y-1.5">
-                                <AdminLabel className="tabular-nums">
-                                    Danh sách Serial cần đóng gói ({packTargetOrder.items.length})
-                                </AdminLabel>
-                                <div className="border border-slate-200 rounded-md bg-white divide-y divide-slate-200/80 max-h-44 overflow-y-auto">
-                                    {packTargetOrder.items.map((it) => (
-                                        <div key={it.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                                            <div className="min-w-0">
-                                                <span className="font-mono font-semibold tabular-nums text-slate-900">{it.serialNumber}</span>
-                                                <span className="text-slate-500 ml-2 truncate">{it.productName}</span>
-                                            </div>
-                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 shrink-0">
-                                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                                Đã kiểm
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-
-                            <div>
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="md:col-span-5">
                                 <AdminLabel>Nhân viên kho phụ trách đóng gói</AdminLabel>
                                 <AdminInput
                                     type="text"
@@ -1649,8 +1627,7 @@ export default function SupplierReturnList() {
                                     onChange={(e) => setPackStaffName(e.target.value)}
                                 />
                             </div>
-
-                            <div>
+                            <div className="md:col-span-7">
                                 <AdminLabel>Quy cách & Ghi chú đóng gói</AdminLabel>
                                 <AdminTextarea
                                     rows={2}
@@ -1660,165 +1637,119 @@ export default function SupplierReturnList() {
                                 />
                             </div>
                         </div>
-
-                        <div className="flex items-center justify-end gap-2 px-5 py-3.5 bg-slate-50 border-t border-slate-200">
-                            <AdminButton
-                                type="button"
-                                variant="secondary"
-                                onClick={() => setIsPackModalOpen(false)}
-                            >
-                                Đóng
-                            </AdminButton>
-                            <AdminButton
-                                type="button"
-                                variant="primary"
-                                onClick={handleConfirmPackOrder}
-                                icon={CheckCircle2}
-                            >
-                                Xác nhận đã đóng gói
-                            </AdminButton>
-                        </div>
                     </div>
-                </div>
+                </AdminModal>
             )}
 
             {/* ======================================================== */}
             {/* MODAL GIAI ĐOẠN 2 -> 3: BÀN GIAO CHO ĐVVC                */}
             {/* ======================================================== */}
-            {isHandoverModalOpen && handoverTargetOrder && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                    <div className="bg-white rounded-md max-w-2xl w-full max-h-[88vh] border border-slate-200 overflow-hidden flex flex-col">
-                        <div className="flex justify-between items-center px-5 py-4 border-b border-slate-200">
-                            <div>
-                                <h3 className="font-semibold text-slate-900 text-base">
-                                    Bàn giao kiện hàng cho ĐVVC
-                                </h3>
-                                <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                                    Phiếu: <strong className="font-mono text-slate-800">{handoverTargetOrder.code}</strong> · {handoverTargetOrder.supplierAddress || 'Kho trung tâm NCC'}
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setIsHandoverModalOpen(false)}
-                                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+            {handoverTargetOrder && (
+                <AdminModal
+                    isOpen={isHandoverModalOpen}
+                    onClose={() => setIsHandoverModalOpen(false)}
+                    title="Bàn giao kiện hàng cho ĐVVC"
+                    subtitle={`Phiếu: ${handoverTargetOrder.code} · ${handoverTargetOrder.supplierAddress || 'Kho trung tâm NCC'}`}
+                    size="lg"
+                    footer={
+                        <AdminModalFooter
+                            onCancel={() => setIsHandoverModalOpen(false)}
+                            onSubmit={handleConfirmHandover}
+                            cancelText="Hủy bỏ"
+                            submitText="Xác nhận bàn giao ĐVVC"
+                            submitIcon={Truck}
+                        />
+                    }
+                >
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4 text-xs">
+                        <div className="md:col-span-6">
+                            <AdminLabel required>Đơn vị vận chuyển đối tác</AdminLabel>
+                            <AdminSelect
+                                value={handoverCarrier}
+                                onChange={(e) => setHandoverCarrier(e.target.value)}
+                                required
                             >
-                                <XCircle className="w-5 h-5" />
-                            </button>
+                                {POPULAR_CARRIERS.map((c) => (
+                                    <option key={c.name} value={c.name}>
+                                        {c.name} ({c.speed} - Hotline: {c.hotline})
+                                    </option>
+                                ))}
+                            </AdminSelect>
                         </div>
 
-                        <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
-                            <div>
-                                <AdminLabel required>Đơn vị vận chuyển đối tác</AdminLabel>
-                                <AdminSelect
-                                    value={handoverCarrier}
-                                    onChange={(e) => setHandoverCarrier(e.target.value)}
-                                    required
-                                >
-                                    {POPULAR_CARRIERS.map((c) => (
-                                        <option key={c.name} value={c.name}>
-                                            {c.name} ({c.speed} - Hotline: {c.hotline})
-                                        </option>
-                                    ))}
-                                </AdminSelect>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div>
-                                    <AdminLabel required>Mã vận đơn (Tracking)</AdminLabel>
-                                    <AdminInput
-                                        type="text"
-                                        value={handoverTracking}
-                                        onChange={(e) => setHandoverTracking(e.target.value)}
-                                        className="font-mono font-semibold tabular-nums"
-                                        placeholder="Ví dụ: VTP-8849201948VN"
-                                        required
-                                    />
-                                </div>
-
-                                <div>
-                                    <AdminLabel>SĐT tài xế / Tổng đài ĐVVC</AdminLabel>
-                                    <AdminInput
-                                        type="text"
-                                        value={handoverPhone}
-                                        onChange={(e) => setHandoverPhone(e.target.value)}
-                                        className="font-mono tabular-nums"
-                                        placeholder="09xx..."
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <AdminLabel>Nhân viên kho bàn giao</AdminLabel>
-                                <AdminInput
-                                    type="text"
-                                    value={handoverStaffName}
-                                    onChange={(e) => setHandoverStaffName(e.target.value)}
-                                />
-                            </div>
-
-                            <div>
-                                <AdminLabel>Ghi chú biên bản bàn giao</AdminLabel>
-                                <AdminTextarea
-                                    rows={2}
-                                    value={handoverNotes}
-                                    onChange={(e) => setHandoverNotes(e.target.value)}
-                                />
-                            </div>
+                        <div className="md:col-span-6">
+                            <AdminLabel required>Mã vận đơn (Tracking)</AdminLabel>
+                            <AdminInput
+                                type="text"
+                                value={handoverTracking}
+                                onChange={(e) => setHandoverTracking(e.target.value)}
+                                className="font-mono font-semibold tabular-nums"
+                                placeholder="Ví dụ: VTP-8849201948VN"
+                                required
+                            />
                         </div>
 
-                        <div className="flex items-center justify-end gap-2 px-5 py-3.5 bg-slate-50 border-t border-slate-200">
-                            <AdminButton
-                                type="button"
-                                variant="secondary"
-                                onClick={() => setIsHandoverModalOpen(false)}
-                            >
-                                Hủy bỏ
-                            </AdminButton>
-                            <AdminButton
-                                type="button"
-                                variant="primary"
-                                onClick={handleConfirmHandover}
-                                icon={Truck}
-                            >
-                                Xác nhận bàn giao ĐVVC
-                            </AdminButton>
+                        <div className="md:col-span-6">
+                            <AdminLabel>SĐT tài xế / Tổng đài ĐVVC</AdminLabel>
+                            <AdminInput
+                                type="text"
+                                value={handoverPhone}
+                                onChange={(e) => setHandoverPhone(e.target.value)}
+                                className="font-mono tabular-nums"
+                                placeholder="09xx..."
+                            />
+                        </div>
+
+                        <div className="md:col-span-6">
+                            <AdminLabel>Nhân viên kho bàn giao</AdminLabel>
+                            <AdminInput
+                                type="text"
+                                value={handoverStaffName}
+                                onChange={(e) => setHandoverStaffName(e.target.value)}
+                            />
+                        </div>
+
+                        <div className="md:col-span-12">
+                            <AdminLabel>Ghi chú biên bản bàn giao</AdminLabel>
+                            <AdminTextarea
+                                rows={2}
+                                value={handoverNotes}
+                                onChange={(e) => setHandoverNotes(e.target.value)}
+                            />
                         </div>
                     </div>
-                </div>
+                </AdminModal>
             )}
 
             {/* ======================================================== */}
             {/* MODAL GIAI ĐOẠN 3 -> 4: ĐVVC GIAO TỚI NCC                 */}
             {/* ======================================================== */}
-            {isDeliveredModalOpen && deliveredTargetOrder && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                    <div className="bg-white rounded-md max-w-2xl w-full max-h-[88vh] border border-slate-200 overflow-hidden flex flex-col">
-                        <div className="flex justify-between items-center px-5 py-4 border-b border-slate-200">
-                            <div>
-                                <h3 className="font-semibold text-slate-900 text-base">
-                                    Xác nhận đã giao tới nhà cung cấp
-                                </h3>
-                                <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                                    ĐVVC {deliveredTargetOrder.carrierName} · Vận đơn: <span className="font-mono">{deliveredTargetOrder.trackingNumber}</span>
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setIsDeliveredModalOpen(false)}
-                                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                            >
-                                <XCircle className="w-5 h-5" />
-                            </button>
+            {deliveredTargetOrder && (
+                <AdminModal
+                    isOpen={isDeliveredModalOpen}
+                    onClose={() => setIsDeliveredModalOpen(false)}
+                    title="Xác nhận đã giao tới nhà cung cấp"
+                    subtitle={`ĐVVC ${deliveredTargetOrder.carrierName} · Vận đơn: ${deliveredTargetOrder.trackingNumber}`}
+                    size="lg"
+                    footer={
+                        <AdminModalFooter
+                            onCancel={() => setIsDeliveredModalOpen(false)}
+                            onSubmit={handleConfirmDelivered}
+                            cancelText="Đóng"
+                            submitText="Xác nhận đã tới NCC"
+                            submitIcon={CheckCircle2}
+                        />
+                    }
+                >
+                    <div className="space-y-4 text-xs">
+                        <div className="p-3.5 bg-slate-50/60 rounded-md border border-slate-200 space-y-1">
+                            <div className="font-semibold text-slate-900">{deliveredTargetOrder.supplierName}</div>
+                            <p className="text-slate-600">{deliveredTargetOrder.supplierAddress || 'Địa chỉ kho đối tác đăng ký trong hợp đồng'}</p>
+                            <p className="text-slate-500 font-mono tabular-nums">SĐT: {deliveredTargetOrder.supplierPhone}</p>
                         </div>
 
-                        <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
-                            <div className="p-3.5 bg-slate-50 rounded-md border border-slate-200 space-y-1">
-                                <div className="font-semibold text-slate-900">{deliveredTargetOrder.supplierName}</div>
-                                <p className="text-slate-600">{deliveredTargetOrder.supplierAddress || 'Địa chỉ kho đối tác đăng ký trong hợp đồng'}</p>
-                                <p className="text-slate-500 font-mono tabular-nums">SĐT: {deliveredTargetOrder.supplierPhone}</p>
-                            </div>
-
-                            <div>
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="md:col-span-5">
                                 <AdminLabel>Đại diện bên nhận tại kho NCC</AdminLabel>
                                 <AdminInput
                                     type="text"
@@ -1827,7 +1758,7 @@ export default function SupplierReturnList() {
                                 />
                             </div>
 
-                            <div>
+                            <div className="md:col-span-7">
                                 <AdminLabel>Ghi chú giao nhận thực tế</AdminLabel>
                                 <AdminTextarea
                                     rows={2}
@@ -1836,69 +1767,48 @@ export default function SupplierReturnList() {
                                 />
                             </div>
                         </div>
-
-                        <div className="flex items-center justify-end gap-2 px-5 py-3.5 bg-slate-50 border-t border-slate-200">
-                            <AdminButton
-                                type="button"
-                                variant="secondary"
-                                onClick={() => setIsDeliveredModalOpen(false)}
-                            >
-                                Đóng
-                            </AdminButton>
-                            <AdminButton
-                                type="button"
-                                variant="primary"
-                                onClick={handleConfirmDelivered}
-                                icon={CheckCircle2}
-                            >
-                                Xác nhận đã tới NCC
-                            </AdminButton>
-                        </div>
                     </div>
-                </div>
+                </AdminModal>
             )}
 
             {/* ======================================================== */}
             {/* MODAL GIAI ĐOẠN 4: QUẢN LÝ XÁC NHẬN HOÀN TẤT              */}
             {/* ======================================================== */}
-            {isCompleteModalOpen && completeTargetOrder && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                    <div className="bg-white rounded-md max-w-2xl w-full max-h-[88vh] border border-slate-200 overflow-hidden flex flex-col">
-                        <div className="flex justify-between items-center px-5 py-4 border-b border-slate-200">
+            {completeTargetOrder && (
+                <AdminModal
+                    isOpen={isCompleteModalOpen}
+                    onClose={() => setIsCompleteModalOpen(false)}
+                    title="Xác nhận hoàn tất quy trình hoàn hàng"
+                    subtitle={`Phiếu: ${completeTargetOrder.code} · NCC: ${completeTargetOrder.supplierName}`}
+                    size="lg"
+                    footer={
+                        <AdminModalFooter
+                            onCancel={() => setIsCompleteModalOpen(false)}
+                            onSubmit={handleConfirmComplete}
+                            cancelText="Đóng"
+                            submitText="Xác nhận trả hàng"
+                            submitIcon={CheckCircle2}
+                        />
+                    }
+                >
+                    <div className="space-y-4 text-xs">
+                        <div className="border border-slate-200 rounded-md grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50/60 p-3.5 tabular-nums">
                             <div>
-                                <h3 className="font-semibold text-slate-900 text-base">
-                                    Xác nhận hoàn tất quy trình hoàn hàng
-                                </h3>
-                                <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                                    Phiếu: <strong className="font-mono text-slate-800">{completeTargetOrder.code}</strong> · NCC: {completeTargetOrder.supplierName}
-                                </p>
+                                <div className="text-[11px] text-slate-500">Số lượng hoàn</div>
+                                <div className="font-semibold text-slate-900 mt-0.5">{completeTargetOrder.totalQuantity} mã Serial</div>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setIsCompleteModalOpen(false)}
-                                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                            >
-                                <XCircle className="w-5 h-5" />
-                            </button>
+                            <div>
+                                <div className="text-[11px] text-slate-500">Giá trị hoàn trả</div>
+                                <div className="font-semibold text-slate-900 mt-0.5">{formatVND(completeTargetOrder.totalEstimatedValue)}</div>
+                            </div>
+                            <div>
+                                <div className="text-[11px] text-slate-500">Phương án xử lý</div>
+                                <div className="font-medium text-slate-800 mt-0.5">{RESOLUTION_LABELS[completeTargetOrder.resolution]}</div>
+                            </div>
                         </div>
 
-                        <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
-                            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-md space-y-1 tabular-nums">
-                                <div className="flex justify-between">
-                                    <span className="text-slate-500">Số lượng hoàn</span>
-                                    <span className="font-semibold text-slate-900">{completeTargetOrder.totalQuantity} mã Serial</span>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span className="text-slate-500">Giá trị hoàn trả</span>
-                                    <span className="font-semibold text-slate-900">{formatVND(completeTargetOrder.totalEstimatedValue)}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span className="text-slate-500">Phương án xử lý</span>
-                                    <span className="font-medium text-slate-800">{RESOLUTION_LABELS[completeTargetOrder.resolution]}</span>
-                                </div>
-                            </div>
-
-                            <div>
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="md:col-span-5">
                                 <AdminLabel>Quản lý phụ trách xác nhận</AdminLabel>
                                 <AdminInput
                                     type="text"
@@ -1907,7 +1817,7 @@ export default function SupplierReturnList() {
                                 />
                             </div>
 
-                            <div>
+                            <div className="md:col-span-7">
                                 <AdminLabel>Nội dung phản hồi & Biên bản đối soát từ NCC</AdminLabel>
                                 <AdminTextarea
                                     rows={3}
@@ -1916,36 +1826,17 @@ export default function SupplierReturnList() {
                                     placeholder="NCC đã nhận đủ serial, xác nhận đổi mới 1:1 hoặc cấn trừ công nợ..."
                                 />
                             </div>
-
-                            <div className="p-3 bg-slate-50 border border-slate-200 rounded-md text-slate-600 text-[11px] space-y-1">
-                                <div className="font-semibold text-slate-800">Khi xác nhận hoàn tất:</div>
-                                <ul className="list-disc list-inside space-y-0.5">
-                                    <li>Chuyển trạng thái phiếu hoàn sang <strong>COMPLETED</strong>.</li>
-                                    <li>Cập nhật toàn bộ mã Serial liên quan sang trạng thái <strong>RETURNED</strong>.</li>
-                                </ul>
-                            </div>
                         </div>
 
-                        <div className="flex items-center justify-end gap-2 px-5 py-3.5 bg-slate-50 border-t border-slate-200">
-                            <AdminButton
-                                type="button"
-                                variant="secondary"
-                                onClick={() => setIsCompleteModalOpen(false)}
-                            >
-                                Đóng
-                            </AdminButton>
-                            <AdminButton
-                                type="button"
-                                variant="primary"
-                                onClick={handleConfirmComplete}
-                                icon={CheckCircle2}
-                                className="!bg-emerald-600 hover:!bg-emerald-700"
-                            >
-                                Xác nhận hoàn tất
-                            </AdminButton>
+                        <div className="p-3 bg-slate-50/60 border border-slate-200 rounded-md text-slate-600 text-[11px] space-y-1">
+                            <div className="font-semibold text-slate-800">Khi xác nhận hoàn tất:</div>
+                            <ul className="list-disc list-inside space-y-0.5">
+                                <li>Chuyển trạng thái phiếu hoàn sang <strong>COMPLETED</strong>.</li>
+                                <li>Cập nhật toàn bộ mã Serial liên quan sang trạng thái <strong>RETURNED</strong>.</li>
+                            </ul>
                         </div>
                     </div>
-                </div>
+                </AdminModal>
             )}
 
             {/* ======================================================== */}
@@ -1963,14 +1854,13 @@ export default function SupplierReturnList() {
                         </div>
                     }
                     subtitle={`${selectedOrder.supplierName} • ${selectedOrder.totalQuantity} mã Serial`}
-                    icon={RotateCcw}
                     size="2xl"
                     tabs={detailTabs}
                     activeTab={activeDetailTab}
                     onTabChange={(t) => setActiveDetailTab(t as any)}
                     showFooter={true}
                     footer={
-                        <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+                        <AdminModalFooter className="justify-between">
                             <div className="text-xs text-slate-500 tabular-nums">
                                 Tổng giá trị hoàn:{' '}
                                 <strong className="text-sm font-semibold text-slate-900">
@@ -2018,9 +1908,8 @@ export default function SupplierReturnList() {
                                         variant="primary"
                                         onClick={() => handleOpenCompleteModal(selectedOrder)}
                                         icon={CheckCircle2}
-                                        className="!bg-emerald-600 hover:!bg-emerald-700"
                                     >
-                                        Xác nhận hoàn tất
+                                        Xác nhận trả hàng
                                     </AdminButton>
                                 )}
                                 <AdminButton
@@ -2032,7 +1921,7 @@ export default function SupplierReturnList() {
                                     Đóng
                                 </AdminButton>
                             </div>
-                        </div>
+                        </AdminModalFooter>
                     }
                 >
                     {/* Tab 1: Info & Interactive Workflow */}
@@ -2143,33 +2032,33 @@ export default function SupplierReturnList() {
                                 </div>
 
                                 <div className="border border-slate-200 rounded-md overflow-x-auto bg-white">
-                                    <table className="w-full text-xs">
-                                        <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                                    <table className="w-full text-sm">
+                                        <thead className="bg-slate-50 text-slate-600 text-xs font-semibold border-b border-slate-200">
                                             <tr>
-                                                <th className="p-2.5 text-center w-10">STT</th>
-                                                <th className="p-2.5 text-left">Mã Serial lỗi</th>
-                                                <th className="p-2.5 text-left">Linh kiện / Thiết bị</th>
-                                                <th className="p-2.5 text-left">Mô tả lỗi</th>
-                                                <th className="p-2.5 text-right">Đơn giá nhập</th>
-                                                <th className="p-2.5 text-left">Đóng gói</th>
+                                                <th className="py-2 px-3 text-center w-10">STT</th>
+                                                <th className="py-2 px-3 text-left">Mã Serial lỗi</th>
+                                                <th className="py-2 px-3 text-left">Linh kiện / Thiết bị</th>
+                                                <th className="py-2 px-3 text-left">Mô tả lỗi</th>
+                                                <th className="py-2 px-3 text-right">Đơn giá nhập</th>
+                                                <th className="py-2 px-3 text-left">Đóng gói</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-200/80">
                                             {selectedOrder.items.map((it, idx) => (
                                                 <tr key={it.id} className="hover:bg-slate-50/70">
-                                                    <td className="p-2.5 text-center text-slate-400 font-mono tabular-nums">{idx + 1}</td>
-                                                    <td className="p-2.5 font-mono font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                                                    <td className="py-2 px-3 text-center text-slate-400 font-mono tabular-nums text-xs">{idx + 1}</td>
+                                                    <td className="py-2 px-3 font-mono font-semibold tabular-nums text-slate-900 whitespace-nowrap">
                                                         {it.serialNumber}
                                                     </td>
-                                                    <td className="p-2.5">
+                                                    <td className="py-2 px-3">
                                                         <div className="font-medium text-slate-900">{it.productName}</div>
                                                         <div className="text-[11px] text-slate-500 font-mono tabular-nums">{it.productCode}</div>
                                                     </td>
-                                                    <td className="p-2.5 text-slate-600 max-w-xs">{it.defectReason}</td>
-                                                    <td className="p-2.5 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                                                    <td className="py-2 px-3 text-slate-600 text-xs max-w-xs">{it.defectReason}</td>
+                                                    <td className="py-2 px-3 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
                                                         {formatVND(it.productPrice)}
                                                     </td>
-                                                    <td className="p-2.5 whitespace-nowrap">
+                                                    <td className="py-2 px-3 whitespace-nowrap">
                                                         {it.isPacked || selectedOrder.packedAt ? (
                                                             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
                                                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />

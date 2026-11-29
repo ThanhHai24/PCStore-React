@@ -7,6 +7,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { SelectDropdown } from '../../../../components/admin/common/selectDropdown';
+import { useToast, extractApiErrorMessage } from '../../../../components/admin/common/toast';
 import { adminAnalyticsService } from '../../../../services/adminAnalyticsService';
 import type {
   TaxSummaryResponse,
@@ -43,6 +44,7 @@ function formatDate(iso: string | undefined): string {
 export default function TaxAndExportReportPage() {
   const currentYear = new Date().getFullYear();
 
+  const { toast } = useToast();
   const [year, setYear] = useState<number>(currentYear);
   const [quarter, setQuarter] = useState<number | undefined>(undefined);
   const [month, setMonth] = useState<number | undefined>(undefined);
@@ -107,8 +109,11 @@ export default function TaxAndExportReportPage() {
       a.click();
       document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
-    } catch (e: any) {
-      alert(e?.message || 'Lỗi khi tải file Excel báo cáo thuế');
+    } catch (e: unknown) {
+      toast.error(
+        extractApiErrorMessage(e, 'Không thể tải file Excel báo cáo thuế.'),
+        'Lỗi xuất báo cáo thuế'
+      );
     } finally {
       setDownloading(false);
     }

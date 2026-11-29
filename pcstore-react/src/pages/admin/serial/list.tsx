@@ -983,18 +983,27 @@ export default function ProductSerialList() {
                 subtitle="Đặt con trỏ vào ô bên dưới để quét mã vạch hoặc nhập số serial rồi nhấn Enter"
                 size="md"
                 footer={
-                    <div className="flex justify-between items-center w-full">
+                    <AdminModalFooter className="justify-between">
                         <span className="text-xs text-slate-400">
                             Nhấn <strong className="text-slate-600">Esc</strong> để đóng.
                         </span>
-                        <AdminButton
-                            type="button"
-                            variant="primary"
-                            onClick={() => handleQuickScanLookup()}
-                        >
-                            Tra cứu mã
-                        </AdminButton>
-                    </div>
+                        <div className="flex items-center gap-2">
+                            <AdminButton
+                                type="button"
+                                variant="secondary"
+                                onClick={() => setIsScannerModalOpen(false)}
+                            >
+                                Đóng
+                            </AdminButton>
+                            <AdminButton
+                                type="button"
+                                variant="primary"
+                                onClick={() => handleQuickScanLookup()}
+                            >
+                                Tra cứu Serial
+                            </AdminButton>
+                        </div>
+                    </AdminModalFooter>
                 }
             >
                 <div className="space-y-4">
@@ -1022,7 +1031,7 @@ export default function ProductSerialList() {
                             Đang tra cứu thông tin Serial...
                         </div>
                     ) : scannedResult ? (
-                        <div className="p-4 bg-slate-50 rounded-md border border-slate-200 space-y-3">
+                        <div className="p-4 bg-slate-50/60 rounded-md border border-slate-200 space-y-3">
                             <div className="flex justify-between items-start gap-3">
                                 <div className="min-w-0">
                                     <div className="text-[11px] text-slate-500 uppercase tracking-wider font-semibold">Kết quả tra cứu</div>
@@ -1080,14 +1089,13 @@ export default function ProductSerialList() {
                         </div>
                     }
                     subtitle={`${selectedSerial.productName} • SKU: ${selectedSerial.productCode}`}
-                    icon={Barcode}
                     size="xl"
                     tabs={detailTabs}
                     activeTab={activeDetailTab}
                     onTabChange={(t) => setActiveDetailTab(t as any)}
                     showFooter={true}
                     footer={
-                        <div className="flex items-center justify-between w-full gap-3">
+                        <AdminModalFooter className="justify-between">
                             <span className="text-xs text-slate-500 tabular-nums">
                                 ID: <span className="font-mono text-slate-700">#{selectedSerial.numericId}</span>
                             </span>
@@ -1110,26 +1118,54 @@ export default function ProductSerialList() {
                                     Đóng
                                 </AdminButton>
                             </div>
-                        </div>
+                        </AdminModalFooter>
                     }
                 >
                     {/* Tab 1: General Info */}
                     {activeDetailTab === 'info' && (
                         <div className="space-y-4">
-                            {/* Flat Status Description Bar */}
-                            <div className="p-3.5 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-600 flex items-center gap-2.5">
+                            {/* Metadata Summary Grid */}
+                            <div className="border border-slate-200 rounded-md grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 text-sm">
+                                <div>
+                                    <div className="text-xs text-slate-500">Mã Serial</div>
+                                    <div className="font-mono font-semibold tabular-nums text-slate-900 mt-0.5 truncate" title={selectedSerial.serialNumber}>
+                                        {selectedSerial.serialNumber}
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="text-xs text-slate-500">Mã SKU</div>
+                                    <div className="font-mono font-semibold tabular-nums text-slate-900 mt-0.5">
+                                        {selectedSerial.productCode}
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="text-xs text-slate-500">Phiếu nhập kho</div>
+                                    <div className="font-mono font-semibold tabular-nums text-slate-900 mt-0.5">
+                                        {selectedSerial.goodsReceiptCode || '---'}
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="text-xs text-slate-500">Hiệu lực</div>
+                                    <div className={`font-medium text-xs mt-1 ${selectedSerial.isTerminated ? 'text-rose-600' : 'text-emerald-700'}`}>
+                                        {selectedSerial.isTerminated ? 'Đã hủy' : 'Đang hoạt động'}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Status Description Bar */}
+                            <div className="p-3.5 rounded-md border border-slate-200 bg-white text-xs text-slate-600 flex items-center gap-2.5">
                                 {renderSerialStatusIndicator(selectedSerial.status, selectedSerial.isTerminated)}
                                 <span className="text-slate-300">|</span>
                                 <span>{SERIAL_STATUS_MAP[selectedSerial.status]?.description}</span>
                             </div>
 
-                            {/* Flat 2-column Specification Grid */}
-                            <div className="border border-slate-200 rounded-md bg-white grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200 text-xs">
+                            {/* 2-column Specification Grid */}
+                            <div className="border border-slate-200 rounded-md bg-white grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200 text-sm">
                                 <div className="p-4 space-y-2.5">
                                     <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                                         Định danh Serial
                                     </div>
-                                    <dl className="space-y-2">
+                                    <dl className="space-y-2 text-xs">
                                         <div className="flex justify-between gap-3">
                                             <dt className="text-slate-500">Mã Serial</dt>
                                             <dd className="font-mono font-semibold tabular-nums text-slate-900">{selectedSerial.serialNumber}</dd>
@@ -1137,12 +1173,6 @@ export default function ProductSerialList() {
                                         <div className="flex justify-between gap-3">
                                             <dt className="text-slate-500">ID hệ thống</dt>
                                             <dd className="font-mono tabular-nums text-slate-700">#{selectedSerial.numericId}</dd>
-                                        </div>
-                                        <div className="flex justify-between gap-3">
-                                            <dt className="text-slate-500">Hiệu lực</dt>
-                                            <dd className={`font-medium ${selectedSerial.isTerminated ? 'text-rose-600' : 'text-emerald-700'}`}>
-                                                {selectedSerial.isTerminated ? 'Đã hủy' : 'Đang hoạt động'}
-                                            </dd>
                                         </div>
                                         <div className="flex justify-between gap-3">
                                             <dt className="text-slate-500">Thời gian tạo</dt>
@@ -1155,7 +1185,7 @@ export default function ProductSerialList() {
                                     <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                                         Sản phẩm & Chứng từ gốc
                                     </div>
-                                    <dl className="space-y-2">
+                                    <dl className="space-y-2 text-xs">
                                         <div className="flex justify-between gap-3">
                                             <dt className="text-slate-500 shrink-0">Sản phẩm</dt>
                                             <dd className="font-medium text-slate-900 text-right line-clamp-1">{selectedSerial.productName}</dd>
@@ -1163,12 +1193,6 @@ export default function ProductSerialList() {
                                         <div className="flex justify-between gap-3">
                                             <dt className="text-slate-500">Mã SKU</dt>
                                             <dd className="font-mono font-semibold tabular-nums text-slate-900">{selectedSerial.productCode}</dd>
-                                        </div>
-                                        <div className="flex justify-between gap-3">
-                                            <dt className="text-slate-500">Phiếu nhập kho</dt>
-                                            <dd className="font-mono font-medium tabular-nums text-slate-900">
-                                                {selectedSerial.goodsReceiptCode || '---'}
-                                            </dd>
                                         </div>
                                         <div className="flex justify-between gap-3">
                                             <dt className="text-slate-500">Ngày nhập kho</dt>

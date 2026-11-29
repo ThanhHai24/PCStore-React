@@ -292,7 +292,7 @@ export const SelectDropdownMenu: React.FC<SelectDropdownMenuProps> = ({
                 width: position.width,
                 zIndex: 9999,
             }}
-            className={`bg-white border border-slate-200 rounded-md shadow-md overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150 ${menuClassName}`}
+            className={`bg-white border border-slate-200 rounded-md shadow-sm overflow-hidden flex flex-col font-sans animate-in fade-in zoom-in-95 duration-150 ${menuClassName}`}
             role="listbox"
         >
             {/* Optional Search Input inside Dropdown */}
@@ -337,7 +337,7 @@ export const SelectDropdownMenu: React.FC<SelectDropdownMenuProps> = ({
                                 }
                             }}
                             placeholder={searchPlaceholder}
-                            className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-200 rounded-md text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15 transition-colors"
+                            className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition-colors"
                         />
                         {searchQuery && (
                             <button
@@ -647,12 +647,12 @@ export const SelectDropdown = forwardRef<HTMLSelectElement, SelectDropdownProps>
                       : 'px-3 py-2 text-sm rounded-md';
 
         const stateBorderClass = error
-            ? 'border-rose-400 focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500'
+            ? 'border-red-500 focus:ring-1 focus:ring-red-600 focus:border-red-600'
             : isOpen
-              ? 'border-blue-600 ring-2 ring-blue-500/15 bg-white'
+              ? 'border-blue-600 ring-1 ring-blue-600 bg-white'
               : variant === 'filter' || variant === 'compact'
-                ? 'border-slate-200 hover:border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15'
-                : 'border-slate-200 hover:border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20';
+                ? 'border-slate-300 hover:border-slate-400 focus:border-blue-600 focus:ring-1 focus:ring-blue-600'
+                : 'border-slate-300 hover:border-slate-400 focus:border-blue-600 focus:ring-1 focus:ring-blue-600';
 
         const displayIcon = selectedOption?.icon || icon;
         const hasValue =
@@ -717,10 +717,10 @@ export const SelectDropdown = forwardRef<HTMLSelectElement, SelectDropdownProps>
                         <span
                             className={`truncate ${
                                 variant === 'filter' || variant === 'compact'
-                                    ? 'font-semibold text-slate-700'
+                                    ? 'font-medium text-slate-700'
                                     : selectedOption
-                                      ? 'text-gray-800 font-medium'
-                                      : 'text-gray-400'
+                                      ? 'text-slate-900 font-normal'
+                                      : 'text-slate-400'
                             }`}
                         >
                             {labelPrefix && (!selectedOption || String(selectedOption.value) === '')

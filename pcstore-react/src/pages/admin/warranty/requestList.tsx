@@ -31,6 +31,7 @@ import {
 } from '../../../components/admin/common/table';
 import {
     AdminModal,
+    AdminModalFooter,
     AdminInput,
     AdminSelect,
     AdminButton,
@@ -132,19 +133,23 @@ export default function WarrantyRequestList() {
             setIntakeAccessories('Thân máy, vỏ hộp, phụ kiện theo máy');
             setDeviceCondition('Ngoại quan đẹp, tem bảo hành niêm phong nguyên vẹn');
             setIsCreateOpen(true);
-        } catch {
-            addToast({ type: 'error', title: 'Lỗi', message: 'Không thể tải danh sách bảo hành đã cấp' });
+        } catch (err: any) {
+            addToast({
+                type: 'error',
+                title: 'Lỗi tải danh sách bảo hành',
+                message: err?.response?.data?.message || err?.message || 'Không thể tải danh sách bảo hành đã cấp.',
+            });
         }
     };
 
     // Submit Create
     const handleSubmitCreate = async () => {
         if (!selectedWarrantyId) {
-            addToast({ type: 'warning', title: 'Cảnh báo', message: 'Vui lòng chọn thiết bị được bảo hành' });
+            addToast({ type: 'warning', title: 'Thiếu thiết bị bảo hành', message: 'Vui lòng chọn thiết bị được bảo hành.' });
             return;
         }
         if (!issueDescription.trim()) {
-            addToast({ type: 'warning', title: 'Cảnh báo', message: 'Vui lòng nhập mô tả hiện tượng lỗi' });
+            addToast({ type: 'warning', title: 'Thiếu mô tả lỗi', message: 'Vui lòng nhập mô tả hiện tượng lỗi.' });
             return;
         }
 
@@ -211,7 +216,7 @@ export default function WarrantyRequestList() {
     // Export CSV
     const handleExport = () => {
         if (requests.length === 0) {
-            addToast({ type: 'warning', title: 'Thông báo', message: 'Không có dữ liệu để xuất' });
+            addToast({ type: 'warning', title: 'Chưa có dữ liệu', message: 'Không có phiếu bảo hành nào để xuất CSV.' });
             return;
         }
 
@@ -242,7 +247,7 @@ export default function WarrantyRequestList() {
         a.download = `phieu-tiep-nhan-bao-hanh-${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
         URL.revokeObjectURL(url);
-        addToast({ type: 'success', title: 'Thành công', message: 'Đã xuất file danh sách phiếu bảo hành' });
+        addToast({ type: 'success', title: 'Đã xuất file CSV', message: `Đã xuất ${requests.length} phiếu bảo hành ra file CSV.` });
     };
 
     // Restrained 6px status dot indicator (no colorful rounded-full pills)
@@ -558,62 +563,77 @@ export default function WarrantyRequestList() {
                 title="Lập phiếu tiếp nhận thiết bị bảo hành"
                 size="lg"
                 footer={
-                    <div className="flex items-center gap-2">
-                        <AdminButton variant="secondary" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>
-                            Hủy
-                        </AdminButton>
-                        <AdminButton variant="primary" onClick={handleSubmitCreate} isLoading={isSubmitting}>
-                            Lập phiếu tiếp nhận
-                        </AdminButton>
-                    </div>
+                    <AdminModalFooter
+                        onCancel={() => setIsCreateOpen(false)}
+                        cancelText="Hủy bỏ"
+                        onSubmit={handleSubmitCreate}
+                        isSubmitting={isSubmitting}
+                        submitText="Lập phiếu tiếp nhận bảo hành"
+                    />
                 }
             >
                 <div className="space-y-4">
-                    <div>
-                        <AdminLabel required>Chọn thiết bị / Số serial cần bảo hành</AdminLabel>
-                        <AdminSelect
-                            value={selectedWarrantyId}
-                            onChange={(e) => setSelectedWarrantyId(e.target.value)}
-                            options={warrantyCandidates.map((w) => ({
-                                label: `[${w.serialNumber}] - ${w.productName} (Khách: ${w.customerName})`,
-                                value: String(w.id),
-                            }))}
-                        />
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="md:col-span-12">
+                            <AdminLabel required>Chọn thiết bị / Số serial cần bảo hành</AdminLabel>
+                            <AdminSelect
+                                value={selectedWarrantyId}
+                                onChange={(e) => setSelectedWarrantyId(e.target.value)}
+                                options={warrantyCandidates.map((w) => ({
+                                    label: `[${w.serialNumber}] - ${w.productName} (Khách: ${w.customerName})`,
+                                    value: String(w.id),
+                                }))}
+                            />
+                        </div>
                     </div>
 
                     {activeCandidate && (
-                        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 p-3.5 bg-slate-50 border border-slate-200 rounded-md text-xs">
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 bg-slate-50/60 border border-slate-200 rounded-md text-xs">
                             <div>
-                                <dt className="text-slate-500">Khách hàng</dt>
-                                <dd className="font-medium text-slate-900 mt-0.5 tabular-nums">
-                                    {activeCandidate.customerName} · {activeCandidate.customerPhone}
-                                </dd>
+                                <div className="text-slate-500">Khách hàng</div>
+                                <div className="font-semibold text-slate-900 mt-0.5 truncate">
+                                    {activeCandidate.customerName}
+                                </div>
+                                <div className="font-mono text-slate-500 tabular-nums">
+                                    {activeCandidate.customerPhone}
+                                </div>
                             </div>
                             <div>
-                                <dt className="text-slate-500">Thời hạn bảo hành còn lại</dt>
-                                <dd className="font-semibold text-emerald-700 mt-0.5 tabular-nums">
-                                    {activeCandidate.remainingDays} ngày (Hết hạn: {activeCandidate.endDate.slice(0, 10)})
-                                </dd>
+                                <div className="text-slate-500">Số Serial</div>
+                                <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5 truncate">
+                                    {activeCandidate.serialNumber}
+                                </div>
                             </div>
-                            <div className="sm:col-span-2">
-                                <dt className="text-slate-500">Gói chính sách</dt>
-                                <dd className="font-medium text-slate-900 mt-0.5">{activeCandidate.policyName}</dd>
+                            <div>
+                                <div className="text-slate-500">Thời hạn còn lại</div>
+                                <div className="font-semibold text-emerald-700 mt-0.5 tabular-nums">
+                                    {activeCandidate.remainingDays} ngày
+                                </div>
+                                <div className="text-[11px] text-slate-500 tabular-nums">
+                                    Hết hạn: {activeCandidate.endDate.slice(0, 10)}
+                                </div>
                             </div>
-                        </dl>
+                            <div>
+                                <div className="text-slate-500">Gói chính sách</div>
+                                <div className="font-medium text-slate-900 mt-0.5 line-clamp-2">
+                                    {activeCandidate.policyName}
+                                </div>
+                            </div>
+                        </div>
                     )}
 
-                    <div>
-                        <AdminLabel required>Mô tả hiện tượng lỗi khách hàng phản ánh</AdminLabel>
-                        <AdminTextarea
-                            rows={3}
-                            placeholder="Mô tả chi tiết: máy không lên hình, sập nguồn ngẫu nhiên, cổng mạng không nhận..."
-                            value={issueDescription}
-                            onChange={(e) => setIssueDescription(e.target.value)}
-                        />
-                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="md:col-span-12">
+                            <AdminLabel required>Mô tả hiện tượng lỗi khách hàng phản ánh</AdminLabel>
+                            <AdminTextarea
+                                rows={3}
+                                placeholder="Mô tả chi tiết: máy không lên hình, sập nguồn ngẫu nhiên, cổng mạng không nhận..."
+                                value={issueDescription}
+                                onChange={(e) => setIssueDescription(e.target.value)}
+                            />
+                        </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
+                        <div className="md:col-span-6">
                             <AdminLabel>Phụ kiện bàn giao kèm máy</AdminLabel>
                             <AdminInput
                                 placeholder="Dây nguồn, củ sạc, vỏ hộp, adapter..."
@@ -622,7 +642,7 @@ export default function WarrantyRequestList() {
                             />
                         </div>
 
-                        <div>
+                        <div className="md:col-span-6">
                             <AdminLabel>Tình trạng ngoại quan</AdminLabel>
                             <AdminInput
                                 placeholder="Trầy nhẹ mặt A, tem ốc niêm phong nguyên vẹn..."
@@ -644,39 +664,46 @@ export default function WarrantyRequestList() {
                 activeTab={detailTab}
                 onTabChange={setDetailTab}
                 footer={
-                    <div className="flex items-center gap-2">
-                        <AdminButton
-                            variant="secondary"
-                            icon={<Printer className="w-4 h-4" />}
-                            onClick={() => {
-                                setIsDetailOpen(false);
-                                setIsPrintOpen(true);
-                            }}
-                        >
-                            In phiếu tiếp nhận
-                        </AdminButton>
-                        <AdminButton variant="secondary" onClick={() => setIsDetailOpen(false)}>
-                            Đóng
-                        </AdminButton>
-                    </div>
+                    <AdminModalFooter
+                        onCancel={() => setIsDetailOpen(false)}
+                        cancelText="Đóng"
+                        onSubmit={() => {
+                            setIsDetailOpen(false);
+                            setIsPrintOpen(true);
+                        }}
+                        submitText="In phiếu tiếp nhận"
+                        submitIcon={Printer}
+                    />
                 }
             >
                 {selectedRequest && (
                     <div className="space-y-4">
                         {detailTab === 'overview' && (
                             <div className="space-y-4">
-                                {/* Flat summary header strip */}
-                                <div className="px-4 py-3 bg-slate-50 rounded-md border border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex items-center gap-3">
-                                        <span className="text-sm font-mono font-semibold text-slate-900 tabular-nums">
+                                {/* Crisp 4-column metadata summary grid */}
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 rounded-md border border-slate-200 text-xs">
+                                    <div>
+                                        <div className="text-slate-500">Mã phiếu</div>
+                                        <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
                                             {selectedRequest.requestCode}
-                                        </span>
-                                        <span className="text-slate-300">·</span>
-                                        {renderStatusIndicator(selectedRequest.status)}
+                                        </div>
                                     </div>
-                                    <span className="text-xs font-mono text-slate-500 tabular-nums">
-                                        Tiếp nhận: {formatDateTime(selectedRequest.createdDate)}
-                                    </span>
+                                    <div>
+                                        <div className="text-slate-500">Trạng thái</div>
+                                        <div className="mt-1">{renderStatusIndicator(selectedRequest.status)}</div>
+                                    </div>
+                                    <div>
+                                        <div className="text-slate-500">Số Serial</div>
+                                        <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5 truncate">
+                                            {selectedRequest.serialNumber}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div className="text-slate-500">Ngày tiếp nhận</div>
+                                        <div className="font-mono text-slate-700 tabular-nums mt-0.5">
+                                            {formatDateTime(selectedRequest.createdDate)}
+                                        </div>
+                                    </div>
                                 </div>
 
                                 {/* Flat 2-column detail grid (no card-in-card) */}
@@ -692,12 +719,9 @@ export default function WarrantyRequestList() {
                                     </div>
 
                                     <div className="border-b border-slate-100 pb-2">
-                                        <dt className="text-slate-500">Thiết bị &amp; Serial</dt>
-                                        <dd className="mt-0.5 font-medium text-slate-900 line-clamp-1">
+                                        <dt className="text-slate-500">Thiết bị bảo hành</dt>
+                                        <dd className="mt-0.5 font-medium text-slate-900 line-clamp-2">
                                             {selectedRequest.productName}
-                                        </dd>
-                                        <dd className="font-mono text-slate-600 tabular-nums">
-                                            SN: {selectedRequest.serialNumber}
                                         </dd>
                                     </div>
 
@@ -753,25 +777,31 @@ export default function WarrantyRequestList() {
                                         Linh kiện thay thế ({selectedRequest.parts?.length || 0})
                                     </div>
                                     {selectedRequest.parts && selectedRequest.parts.length > 0 ? (
-                                        <div className="divide-y divide-slate-200 border border-slate-200 rounded-md bg-white">
-                                            {selectedRequest.parts.map((part) => (
-                                                <div
-                                                    key={part.id}
-                                                    className="px-3.5 py-2.5 flex items-center justify-between gap-3"
-                                                >
-                                                    <div className="min-w-0">
-                                                        <div className="font-medium text-slate-900 truncate">
-                                                            {part.productName}
-                                                        </div>
-                                                        <div className="text-[11px] font-mono text-slate-500 mt-0.5 tabular-nums">
-                                                            Mã: {part.productCode} · SL: {part.quantity}
-                                                        </div>
-                                                    </div>
-                                                    <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-50 text-slate-700 border border-slate-200 shrink-0">
-                                                        {part.status}
-                                                    </span>
-                                                </div>
-                                            ))}
+                                        <div className="border border-slate-200 rounded-md overflow-hidden bg-white">
+                                            <table className="w-full text-left text-sm">
+                                                <thead className="bg-slate-50 text-slate-600 text-xs border-b border-slate-200">
+                                                    <tr>
+                                                        <th className="px-3 py-2 font-medium">Linh kiện</th>
+                                                        <th className="px-3 py-2 font-medium">Mã SKU</th>
+                                                        <th className="px-3 py-2 font-medium text-right">SL</th>
+                                                        <th className="px-3 py-2 font-medium text-right">Trạng thái</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-200">
+                                                    {selectedRequest.parts.map((part) => (
+                                                        <tr key={part.id} className="hover:bg-slate-50/70">
+                                                            <td className="px-3 py-2 font-medium text-slate-900">{part.productName}</td>
+                                                            <td className="px-3 py-2 font-mono text-xs text-slate-600 tabular-nums">{part.productCode}</td>
+                                                            <td className="px-3 py-2 text-right font-mono font-semibold text-slate-900 tabular-nums">{part.quantity}</td>
+                                                            <td className="px-3 py-2 text-right">
+                                                                <span className="inline-flex px-2 py-0.5 rounded-md text-xs font-medium bg-slate-50 text-slate-700 border border-slate-200">
+                                                                    {part.status}
+                                                                </span>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
                                         </div>
                                     ) : (
                                         <div className="p-3.5 text-center text-xs text-slate-400 bg-slate-50 border border-slate-200 rounded-md">
@@ -792,14 +822,13 @@ export default function WarrantyRequestList() {
                 title="Phiếu tiếp nhận bảo hành & sửa chữa"
                 size="lg"
                 footer={
-                    <div className="flex items-center gap-2">
-                        <AdminButton variant="secondary" onClick={() => setIsPrintOpen(false)}>
-                            Đóng
-                        </AdminButton>
-                        <AdminButton variant="primary" icon={<Printer className="w-4 h-4" />} onClick={handlePrint}>
-                            In biên bản này
-                        </AdminButton>
-                    </div>
+                    <AdminModalFooter
+                        onCancel={() => setIsPrintOpen(false)}
+                        cancelText="Đóng"
+                        onSubmit={handlePrint}
+                        submitText="In biên bản tiếp nhận"
+                        submitIcon={Printer}
+                    />
                 }
             >
                 {selectedRequest && (

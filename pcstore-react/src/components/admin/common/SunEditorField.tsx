@@ -157,19 +157,53 @@ export const SunEditorField: React.FC<SunEditorFieldProps> = ({
     }, [value]);
 
     return (
-        <div className={className}>
+        <div className={`pcstore-suneditor-field ${className}`}>
+            <style>{`
+                .pcstore-suneditor-field .sun-editor {
+                    border: 0 !important;
+                    font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif !important;
+                }
+                .pcstore-suneditor-field .sun-editor .se-toolbar {
+                    background-color: #f8fafc !important;
+                    outline: 0 !important;
+                    border-bottom: 1px solid #e2e8f0 !important;
+                    padding: 3px 6px !important;
+                }
+                .pcstore-suneditor-field .sun-editor .se-btn-tray {
+                    padding: 0 !important;
+                }
+                .pcstore-suneditor-field .sun-editor .se-btn-module {
+                    margin: 1px 0 !important;
+                }
+                .pcstore-suneditor-field .sun-editor .se-btn {
+                    width: 28px !important;
+                    height: 28px !important;
+                    border-radius: 4px !important;
+                }
+                .pcstore-suneditor-field .sun-editor .se-resizing-bar {
+                    background-color: #f8fafc !important;
+                    border-top: 1px solid #e2e8f0 !important;
+                    min-height: 24px !important;
+                    padding: 2px 8px !important;
+                }
+                .pcstore-suneditor-field .sun-editor-editable {
+                    font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif !important;
+                    font-size: 14px !important;
+                    color: #0f172a !important;
+                }
+            `}</style>
             {label && <AdminLabel required={required}>{label}</AdminLabel>}
             <div
-                className={`rounded-lg overflow-hidden border transition-all ${
+                className={`rounded-md overflow-hidden border transition-colors bg-white ${
                     error
-                        ? 'border-rose-400 focus-within:ring-2 focus-within:ring-rose-500/20'
-                        : 'border-gray-200 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/15'
+                        ? 'border-red-500 focus-within:ring-1 focus-within:ring-red-600 focus-within:border-red-600'
+                        : 'border-slate-300 focus-within:border-blue-600 focus-within:ring-1 focus-within:ring-blue-600'
                 }`}
             >
                 <textarea ref={textareaRef} className="hidden" defaultValue={value || ''} />
             </div>
-            {error && <p className="mt-1.5 text-xs text-rose-600">{error}</p>}
-            {!error && helperText && <p className="mt-1.5 text-xs text-gray-500">{helperText}</p>}
+            {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}
+            {!error && helperText && <p className="mt-1.5 text-xs text-slate-500">{helperText}</p>}
         </div>
     );
 };

@@ -38,6 +38,8 @@ import {
 } from '../../../components/admin/common/table';
 import {
     AdminModal,
+    AdminModalFooter,
+    AdminButton,
     AdminInput,
     AdminSelect,
     AdminTextarea,
@@ -85,7 +87,7 @@ const PAYMENT_METHOD_META: Record<
     },
     BANK_TRANSFER: {
         label: 'Chuyển khoản',
-        color: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+        color: 'bg-slate-50 text-slate-700 border-slate-200',
         icon: Building2,
     },
     CASH: {
@@ -95,7 +97,7 @@ const PAYMENT_METHOD_META: Record<
     },
     CARD: {
         label: 'Quẹt thẻ POS',
-        color: 'bg-purple-50 text-purple-700 border-purple-200',
+        color: 'bg-sky-50 text-sky-700 border-sky-200',
         icon: CreditCard,
     },
     COD: {
@@ -1006,68 +1008,89 @@ export default function InvoiceList() {
                 onClose={() => setIsDetailOpen(false)}
                 title={`Hóa đơn ${detailInvoice?.invoiceCode || ''}`}
                 subtitle={`Liên kết đơn hàng: ${detailInvoice?.orderCode || '—'} · Lập lúc ${formatDateTime(detailInvoice?.invoiceDate)}`}
-                icon={Receipt}
                 size="xl"
                 tabs={detailTabs}
+                footer={
+                    <AdminModalFooter
+                        onCancel={() => setIsDetailOpen(false)}
+                        cancelText="Đóng"
+                        onSubmit={detailInvoice ? () => handlePrintInvoice(detailInvoice) : undefined}
+                        submitText="In hóa đơn / PDF"
+                        submitIcon={Printer}
+                    />
+                }
             >
                 {(activeTab) => {
                     if (!detailInvoice) return null;
 
                     return (
                         <div className="space-y-4">
-                            {/* Quick Action Bar */}
-                            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-50 rounded-md border border-slate-200">
-                                <div className="flex flex-wrap items-center gap-2.5">
-                                    {renderStatusBadge(detailInvoice.status)}
-                                    <span className="text-slate-300">·</span>
-                                    {renderPaymentBadge(detailInvoice.paymentMethod)}
-                                    {detailInvoice.invoiceType === 'VAT_COMPANY' && (
-                                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-white text-slate-700 border border-slate-200">
-                                            VAT Doanh nghiệp
-                                        </span>
-                                    )}
+                            {/* Crisp 4-column metadata summary grid */}
+                            <div className="border border-slate-200 rounded-md bg-slate-50/60 p-3.5 space-y-3">
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                                    <div>
+                                        <div className="text-slate-500">Trạng thái hóa đơn</div>
+                                        <div className="mt-1">{renderStatusBadge(detailInvoice.status)}</div>
+                                    </div>
+                                    <div>
+                                        <div className="text-slate-500">Thanh toán</div>
+                                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                            {renderPaymentBadge(detailInvoice.paymentMethod)}
+                                            {detailInvoice.invoiceType === 'VAT_COMPANY' && (
+                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-white text-slate-700 border border-slate-200">
+                                                    VAT
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div className="text-slate-500">Mã đơn liên kết</div>
+                                        <div className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">
+                                            {detailInvoice.orderCode}
+                                        </div>
+                                    </div>
+                                    <div className="md:text-right">
+                                        <div className="text-slate-500">Tổng thanh toán</div>
+                                        <div className="mt-0.5 text-base font-mono font-semibold text-slate-900 tabular-nums">
+                                            {formatVND(detailInvoice.amount)}
+                                        </div>
+                                    </div>
                                 </div>
 
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                    <button
-                                        type="button"
-                                        onClick={() => handlePrintInvoice(detailInvoice)}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                                    >
-                                        <Printer className="w-3.5 h-3.5" />
-                                        <span>In hóa đơn / PDF</span>
-                                    </button>
-                                    {detailInvoice.status === 'PENDING' && (
-                                        <button
+                                {detailInvoice.status !== 'CANCELED' && (
+                                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2.5 border-t border-slate-200/80">
+                                        {detailInvoice.status === 'PENDING' && (
+                                            <AdminButton
+                                                type="button"
+                                                variant="primary"
+                                                size="sm"
+                                                icon={CheckCircle2}
+                                                onClick={() =>
+                                                    setConfirmAction({
+                                                        type: 'MARK_PAID',
+                                                        invoice: detailInvoice,
+                                                    })
+                                                }
+                                            >
+                                                Xác nhận đã thanh toán
+                                            </AdminButton>
+                                        )}
+                                        <AdminButton
                                             type="button"
-                                            onClick={() =>
-                                                setConfirmAction({
-                                                    type: 'MARK_PAID',
-                                                    invoice: detailInvoice,
-                                                })
-                                            }
-                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                                        >
-                                            <CheckCircle2 className="w-3.5 h-3.5" />
-                                            <span>Xác nhận TT</span>
-                                        </button>
-                                    )}
-                                    {detailInvoice.status !== 'CANCELED' && (
-                                        <button
-                                            type="button"
+                                            variant="danger"
+                                            size="sm"
+                                            icon={Ban}
                                             onClick={() =>
                                                 setConfirmAction({
                                                     type: 'CANCEL',
                                                     invoice: detailInvoice,
                                                 })
                                             }
-                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-medium rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                                         >
-                                            <Ban className="w-3.5 h-3.5" />
-                                            <span>Hủy hóa đơn</span>
-                                        </button>
-                                    )}
-                                </div>
+                                            Hủy hóa đơn
+                                        </AdminButton>
+                                    </div>
+                                )}
                             </div>
 
                             {/* TAB 1: TỔNG QUAN & CHI TIẾT MẶT HÀNG */}
@@ -1152,8 +1175,8 @@ export default function InvoiceList() {
                                             )}
                                         </div>
                                         <div className="overflow-x-auto">
-                                            <table className="w-full text-left text-xs border-collapse">
-                                                <thead className="bg-slate-50 text-slate-600 font-medium border-b border-slate-200">
+                                            <table className="w-full text-left text-sm border-collapse">
+                                                <thead className="bg-slate-50 text-slate-600 text-xs font-medium border-b border-slate-200">
                                                     <tr>
                                                         <th className="px-3 py-2 w-10 text-center">#</th>
                                                         <th className="px-3 py-2">Sản phẩm</th>
@@ -1167,50 +1190,50 @@ export default function InvoiceList() {
                                                     {detailInvoice.items && detailInvoice.items.length > 0 ? (
                                                         detailInvoice.items.map((item, idx) => (
                                                             <tr key={item.id || idx} className="hover:bg-slate-50/70">
-                                                                <td className="px-3 py-2.5 text-center text-slate-500 font-mono tabular-nums">
+                                                                <td className="px-3 py-2 text-center text-xs text-slate-500 font-mono tabular-nums">
                                                                     {idx + 1}
                                                                 </td>
-                                                                <td className="px-3 py-2.5">
+                                                                <td className="px-3 py-2">
                                                                     <p className="font-medium text-slate-900">{item.productName}</p>
-                                                                    <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                                                                    <span className="font-mono text-xs text-slate-500 tabular-nums">
                                                                         Mã SP: {item.productCode}
                                                                     </span>
                                                                 </td>
-                                                                <td className="px-3 py-2.5 text-right font-semibold text-slate-900 font-mono tabular-nums">
+                                                                <td className="px-3 py-2 text-right font-semibold text-slate-900 font-mono tabular-nums">
                                                                     {item.quantity}
                                                                 </td>
-                                                                <td className="px-3 py-2.5 text-right text-slate-700 font-mono tabular-nums whitespace-nowrap">
+                                                                <td className="px-3 py-2 text-right text-slate-700 font-mono tabular-nums whitespace-nowrap">
                                                                     {formatVND(item.unitPrice)}
                                                                 </td>
-                                                                <td className="px-3 py-2.5 text-right text-rose-600 font-mono tabular-nums whitespace-nowrap">
+                                                                <td className="px-3 py-2 text-right text-rose-600 font-mono tabular-nums whitespace-nowrap">
                                                                     {item.discountAmount > 0
                                                                         ? `-${formatVND(item.discountAmount)}`
                                                                         : '0 ₫'}
                                                                 </td>
-                                                                <td className="px-3 py-2.5 text-right font-semibold text-slate-900 font-mono tabular-nums whitespace-nowrap">
+                                                                <td className="px-3 py-2 text-right font-semibold text-slate-900 font-mono tabular-nums whitespace-nowrap">
                                                                     {formatVND(item.subtotal)}
                                                                 </td>
                                                             </tr>
                                                         ))
                                                     ) : (
                                                         <tr>
-                                                            <td className="px-3 py-2.5 text-center text-slate-500 tabular-nums">1</td>
-                                                            <td className="px-3 py-2.5">
+                                                            <td className="px-3 py-2 text-center text-xs text-slate-500 tabular-nums">1</td>
+                                                            <td className="px-3 py-2">
                                                                 <p className="font-medium text-slate-900">
                                                                     Giá trị đơn hàng {detailInvoice.orderCode}
                                                                 </p>
-                                                                <span className="text-[11px] text-slate-500">
+                                                                <span className="text-xs text-slate-500">
                                                                     Hóa đơn tổng hợp theo mã đơn hàng
                                                                 </span>
                                                             </td>
-                                                            <td className="px-3 py-2.5 text-right font-semibold font-mono tabular-nums">1</td>
-                                                            <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">{formatVND(detailInvoice.totalAmount)}</td>
-                                                            <td className="px-3 py-2.5 text-right text-rose-600 font-mono tabular-nums whitespace-nowrap">
+                                                            <td className="px-3 py-2 text-right font-semibold font-mono tabular-nums">1</td>
+                                                            <td className="px-3 py-2 text-right font-mono tabular-nums whitespace-nowrap">{formatVND(detailInvoice.totalAmount)}</td>
+                                                            <td className="px-3 py-2 text-right text-rose-600 font-mono tabular-nums whitespace-nowrap">
                                                                 {detailInvoice.discountAmount > 0
                                                                     ? `-${formatVND(detailInvoice.discountAmount)}`
                                                                     : '0 ₫'}
                                                             </td>
-                                                            <td className="px-3 py-2.5 text-right font-semibold text-slate-900 font-mono tabular-nums whitespace-nowrap">{formatVND(detailInvoice.amount)}</td>
+                                                            <td className="px-3 py-2 text-right font-semibold text-slate-900 font-mono tabular-nums whitespace-nowrap">{formatVND(detailInvoice.amount)}</td>
                                                         </tr>
                                                     )}
                                                 </tbody>
@@ -1337,14 +1360,14 @@ export default function InvoiceList() {
                                         </div>
 
                                         <div className="flex justify-end pt-1">
-                                            <button
+                                            <AdminButton
                                                 type="button"
+                                                variant="primary"
+                                                icon={Printer}
                                                 onClick={() => handlePrintInvoice(detailInvoice)}
-                                                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                                             >
-                                                <Printer className="w-4 h-4" />
-                                                <span>Mở cửa sổ In A4 / Lưu PDF</span>
-                                            </button>
+                                                Mở cửa sổ In A4 / Lưu PDF
+                                            </AdminButton>
                                         </div>
                                     </div>
                                 </div>
@@ -1353,113 +1376,128 @@ export default function InvoiceList() {
                             {/* TAB 3: CHỈNH SỬA THÔNG TIN VAT & GHI CHÚ */}
                             {activeTab === 'edit' && (
                                 <div className="space-y-4">
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                        <AdminSelect
-                                            label="Loại hóa đơn"
-                                            value={editForm.invoiceType}
-                                            onChange={(e) =>
-                                                setEditForm({
-                                                    ...editForm,
-                                                    invoiceType: e.target.value as InvoiceType,
-                                                })
-                                            }
-                                            options={[
-                                                { label: 'Hóa đơn bán lẻ cá nhân', value: 'RETAIL' },
-                                                { label: 'Hóa đơn GTGT (VAT Doanh nghiệp)', value: 'VAT_COMPANY' },
-                                            ]}
-                                        />
-                                        <AdminSelect
-                                            label="Phương thức thanh toán"
-                                            value={editForm.paymentMethod}
-                                            onChange={(e) =>
-                                                setEditForm({
-                                                    ...editForm,
-                                                    paymentMethod: e.target.value as InvoicePaymentMethod,
-                                                })
-                                            }
-                                            options={[
-                                                { label: 'Chuyển khoản ngân hàng', value: 'BANK_TRANSFER' },
-                                                { label: 'VNPAY QR', value: 'VNPAY' },
-                                                { label: 'Tiền mặt tại quầy', value: 'CASH' },
-                                                { label: 'Quẹt thẻ POS', value: 'CARD' },
-                                                { label: 'Thanh toán khi nhận hàng (COD)', value: 'COD' },
-                                            ]}
-                                        />
+                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                        <div className="md:col-span-6">
+                                            <AdminSelect
+                                                label="Loại hóa đơn"
+                                                value={editForm.invoiceType}
+                                                onChange={(e) =>
+                                                    setEditForm({
+                                                        ...editForm,
+                                                        invoiceType: e.target.value as InvoiceType,
+                                                    })
+                                                }
+                                                options={[
+                                                    { label: 'Hóa đơn bán lẻ cá nhân', value: 'RETAIL' },
+                                                    { label: 'Hóa đơn GTGT (VAT Doanh nghiệp)', value: 'VAT_COMPANY' },
+                                                ]}
+                                            />
+                                        </div>
+                                        <div className="md:col-span-6">
+                                            <AdminSelect
+                                                label="Phương thức thanh toán"
+                                                value={editForm.paymentMethod}
+                                                onChange={(e) =>
+                                                    setEditForm({
+                                                        ...editForm,
+                                                        paymentMethod: e.target.value as InvoicePaymentMethod,
+                                                    })
+                                                }
+                                                options={[
+                                                    { label: 'Chuyển khoản ngân hàng', value: 'BANK_TRANSFER' },
+                                                    { label: 'VNPAY QR', value: 'VNPAY' },
+                                                    { label: 'Tiền mặt tại quầy', value: 'CASH' },
+                                                    { label: 'Quẹt thẻ POS', value: 'CARD' },
+                                                    { label: 'Thanh toán khi nhận hàng (COD)', value: 'COD' },
+                                                ]}
+                                            />
+                                        </div>
                                     </div>
 
                                     {editForm.invoiceType === 'VAT_COMPANY' && (
-                                        <div className="p-4 bg-slate-50 border border-slate-200 rounded-md space-y-3">
+                                        <div className="p-4 bg-slate-50/60 border border-slate-200 rounded-md space-y-3">
                                             <div className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
                                                 Thông tin doanh nghiệp nhận hóa đơn GTGT
                                             </div>
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                                <AdminInput
-                                                    label="Tên công ty / Đơn vị"
-                                                    required
-                                                    placeholder="VD: Công ty TNHH Công nghệ ABC"
-                                                    value={editForm.companyName}
-                                                    onChange={(e) =>
-                                                        setEditForm({ ...editForm, companyName: e.target.value })
-                                                    }
-                                                />
-                                                <AdminInput
-                                                    label="Mã số thuế (MST)"
-                                                    required
-                                                    placeholder="VD: 0109482716"
-                                                    value={editForm.taxCode}
-                                                    onChange={(e) =>
-                                                        setEditForm({ ...editForm, taxCode: e.target.value })
-                                                    }
-                                                    className="font-mono tabular-nums"
-                                                />
+                                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                                <div className="md:col-span-8">
+                                                    <AdminInput
+                                                        label="Tên công ty / Đơn vị"
+                                                        required
+                                                        placeholder="VD: Công ty TNHH Công nghệ ABC"
+                                                        value={editForm.companyName}
+                                                        onChange={(e) =>
+                                                            setEditForm({ ...editForm, companyName: e.target.value })
+                                                        }
+                                                    />
+                                                </div>
+                                                <div className="md:col-span-4">
+                                                    <AdminInput
+                                                        label="Mã số thuế (MST)"
+                                                        required
+                                                        placeholder="VD: 0109482716"
+                                                        value={editForm.taxCode}
+                                                        onChange={(e) =>
+                                                            setEditForm({ ...editForm, taxCode: e.target.value })
+                                                        }
+                                                        className="font-mono tabular-nums"
+                                                    />
+                                                </div>
+                                                <div className="md:col-span-12">
+                                                    <AdminInput
+                                                        label="Địa chỉ đăng ký kinh doanh"
+                                                        placeholder="Nhập địa chỉ ghi trên hóa đơn đỏ..."
+                                                        value={editForm.companyAddress}
+                                                        onChange={(e) =>
+                                                            setEditForm({ ...editForm, companyAddress: e.target.value })
+                                                        }
+                                                    />
+                                                </div>
                                             </div>
-                                            <AdminInput
-                                                label="Địa chỉ đăng ký kinh doanh"
-                                                placeholder="Nhập địa chỉ ghi trên hóa đơn đỏ..."
-                                                value={editForm.companyAddress}
-                                                onChange={(e) =>
-                                                    setEditForm({ ...editForm, companyAddress: e.target.value })
-                                                }
-                                            />
                                         </div>
                                     )}
 
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                        <AdminInput
-                                            label="Email nhận hóa đơn điện tử"
-                                            type="email"
-                                            placeholder="ketoan@congty.vn"
-                                            value={editForm.customerEmail}
-                                            onChange={(e) =>
-                                                setEditForm({ ...editForm, customerEmail: e.target.value })
-                                            }
-                                        />
-                                        <AdminInput
-                                            label="Địa chỉ khách hàng"
-                                            value={editForm.customerAddress}
-                                            onChange={(e) =>
-                                                setEditForm({ ...editForm, customerAddress: e.target.value })
-                                            }
-                                        />
+                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                        <div className="md:col-span-6">
+                                            <AdminInput
+                                                label="Email nhận hóa đơn điện tử"
+                                                type="email"
+                                                placeholder="ketoan@congty.vn"
+                                                value={editForm.customerEmail}
+                                                onChange={(e) =>
+                                                    setEditForm({ ...editForm, customerEmail: e.target.value })
+                                                }
+                                            />
+                                        </div>
+                                        <div className="md:col-span-6">
+                                            <AdminInput
+                                                label="Địa chỉ khách hàng"
+                                                value={editForm.customerAddress}
+                                                onChange={(e) =>
+                                                    setEditForm({ ...editForm, customerAddress: e.target.value })
+                                                }
+                                            />
+                                        </div>
+                                        <div className="md:col-span-12">
+                                            <AdminTextarea
+                                                label="Ghi chú kế toán / hóa đơn"
+                                                rows={3}
+                                                placeholder="Ghi chú nội bộ hoặc thông tin phát hành hóa đơn điện tử..."
+                                                value={editForm.note}
+                                                onChange={(e) => setEditForm({ ...editForm, note: e.target.value })}
+                                            />
+                                        </div>
                                     </div>
 
-                                    <AdminTextarea
-                                        label="Ghi chú kế toán / hóa đơn"
-                                        rows={3}
-                                        placeholder="Ghi chú nội bộ hoặc thông tin phát hành hóa đơn điện tử..."
-                                        value={editForm.note}
-                                        onChange={(e) => setEditForm({ ...editForm, note: e.target.value })}
-                                    />
-
                                     <div className="flex justify-end pt-3 border-t border-slate-200">
-                                        <button
+                                        <AdminButton
                                             type="button"
+                                            variant="primary"
+                                            icon={Save}
                                             onClick={handleSaveInvoiceEdit}
-                                            className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                                         >
-                                            <Save className="w-4 h-4" />
-                                            <span>Lưu thay đổi hóa đơn</span>
-                                        </button>
+                                            Cập nhật thông tin hóa đơn
+                                        </AdminButton>
                                     </div>
                                 </div>
                             )}
@@ -1474,7 +1512,6 @@ export default function InvoiceList() {
                 onClose={() => setIsCreateOpen(false)}
                 title="Phát hành hóa đơn mới"
                 subtitle="Lập hóa đơn bán lẻ hoặc hóa đơn GTGT (VAT) từ đơn hàng có sẵn hoặc nhập trực tiếp"
-                icon={Plus}
                 size="lg"
                 onSubmit={handleCreateInvoice}
                 submitText="Phát hành hóa đơn"
@@ -1484,7 +1521,7 @@ export default function InvoiceList() {
                     <div className="space-y-4">
                         {/* Quick Pick from existing BE orders */}
                         {recentOrders.length > 0 && (
-                            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-md space-y-2">
+                            <div className="p-3.5 bg-slate-50/60 border border-slate-200 rounded-md space-y-2">
                                 <div className="text-xs font-semibold text-slate-900">
                                     Chọn nhanh từ đơn hàng hệ thống (tự động điền thông tin)
                                 </div>
@@ -1502,184 +1539,206 @@ export default function InvoiceList() {
                             </div>
                         )}
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            <AdminSelect
-                                label="Loại hóa đơn"
-                                required
-                                value={createForm.invoiceType}
-                                onChange={(e) =>
-                                    setCreateForm({
-                                        ...createForm,
-                                        invoiceType: e.target.value as InvoiceType,
-                                    })
-                                }
-                                options={[
-                                    { label: 'Hóa đơn bán lẻ', value: 'RETAIL' },
-                                    { label: 'Hóa đơn GTGT (VAT Doanh nghiệp)', value: 'VAT_COMPANY' },
-                                ]}
-                            />
-                            <AdminInput
-                                label="Mã đơn hàng liên kết"
-                                placeholder="VD: ORD-20261119-001 (tự tạo nếu để trống)"
-                                value={createForm.orderCode}
-                                onChange={(e) =>
-                                    setCreateForm({ ...createForm, orderCode: e.target.value })
-                                }
-                                className="font-mono tabular-nums"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            <AdminInput
-                                label="Họ tên khách hàng"
-                                required
-                                placeholder="Nguyễn Văn A"
-                                value={createForm.customerName}
-                                onChange={(e) =>
-                                    setCreateForm({ ...createForm, customerName: e.target.value })
-                                }
-                            />
-                            <AdminInput
-                                label="Số điện thoại"
-                                required
-                                placeholder="0987654321"
-                                value={createForm.customerPhone}
-                                onChange={(e) =>
-                                    setCreateForm({ ...createForm, customerPhone: e.target.value })
-                                }
-                                className="font-mono tabular-nums"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            <AdminInput
-                                label="Email nhận hóa đơn"
-                                type="email"
-                                placeholder="khachhang@email.com"
-                                value={createForm.customerEmail}
-                                onChange={(e) =>
-                                    setCreateForm({ ...createForm, customerEmail: e.target.value })
-                                }
-                            />
-                            <AdminInput
-                                label="Địa chỉ"
-                                placeholder="Số nhà, quận/huyện, tỉnh/thành phố"
-                                value={createForm.customerAddress}
-                                onChange={(e) =>
-                                    setCreateForm({ ...createForm, customerAddress: e.target.value })
-                                }
-                            />
-                        </div>
-
-                        {createForm.invoiceType === 'VAT_COMPANY' && (
-                            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-md space-y-3">
-                                <p className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
-                                    Thông tin xuất hóa đơn đỏ (GTGT)
-                                </p>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                    <AdminInput
-                                        label="Tên doanh nghiệp"
-                                        required
-                                        placeholder="Công ty Cổ phần..."
-                                        value={createForm.companyName}
-                                        onChange={(e) =>
-                                            setCreateForm({ ...createForm, companyName: e.target.value })
-                                        }
-                                    />
-                                    <AdminInput
-                                        label="Mã số thuế"
-                                        required
-                                        placeholder="010xxxxxxx"
-                                        value={createForm.taxCode}
-                                        onChange={(e) =>
-                                            setCreateForm({ ...createForm, taxCode: e.target.value })
-                                        }
-                                        className="font-mono tabular-nums"
-                                    />
-                                </div>
-                                <AdminInput
-                                    label="Địa chỉ doanh nghiệp"
-                                    placeholder="Địa chỉ trên giấy phép ĐKKD"
-                                    value={createForm.companyAddress}
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="md:col-span-6">
+                                <AdminSelect
+                                    label="Loại hóa đơn"
+                                    required
+                                    value={createForm.invoiceType}
                                     onChange={(e) =>
-                                        setCreateForm({ ...createForm, companyAddress: e.target.value })
+                                        setCreateForm({
+                                            ...createForm,
+                                            invoiceType: e.target.value as InvoiceType,
+                                        })
+                                    }
+                                    options={[
+                                        { label: 'Hóa đơn bán lẻ', value: 'RETAIL' },
+                                        { label: 'Hóa đơn GTGT (VAT Doanh nghiệp)', value: 'VAT_COMPANY' },
+                                    ]}
+                                />
+                            </div>
+                            <div className="md:col-span-6">
+                                <AdminInput
+                                    label="Mã đơn hàng liên kết"
+                                    placeholder="VD: ORD-20261119-001 (tự tạo nếu để trống)"
+                                    value={createForm.orderCode}
+                                    onChange={(e) =>
+                                        setCreateForm({ ...createForm, orderCode: e.target.value })
+                                    }
+                                    className="font-mono tabular-nums"
+                                />
+                            </div>
+
+                            <div className="md:col-span-6">
+                                <AdminInput
+                                    label="Họ tên khách hàng"
+                                    required
+                                    placeholder="Nguyễn Văn A"
+                                    value={createForm.customerName}
+                                    onChange={(e) =>
+                                        setCreateForm({ ...createForm, customerName: e.target.value })
                                     }
                                 />
                             </div>
-                        )}
+                            <div className="md:col-span-6">
+                                <AdminInput
+                                    label="Số điện thoại"
+                                    required
+                                    placeholder="0987654321"
+                                    value={createForm.customerPhone}
+                                    onChange={(e) =>
+                                        setCreateForm({ ...createForm, customerPhone: e.target.value })
+                                    }
+                                    className="font-mono tabular-nums"
+                                />
+                            </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                            <AdminInput
-                                label="Tổng tiền hàng (VND)"
-                                type="number"
-                                required
-                                min={0}
-                                value={createForm.totalAmount}
-                                onChange={(e) =>
-                                    setCreateForm({ ...createForm, totalAmount: e.target.value })
-                                }
-                                className="font-mono tabular-nums"
-                            />
-                            <AdminInput
-                                label="Chiết khấu / Giảm giá (VND)"
-                                type="number"
-                                min={0}
-                                value={createForm.discountAmount}
-                                onChange={(e) =>
-                                    setCreateForm({ ...createForm, discountAmount: e.target.value })
-                                }
-                                className="font-mono tabular-nums"
-                            />
-                            <AdminSelect
-                                label="Thuế suất GTGT (%)"
-                                value={createForm.taxRate}
-                                onChange={(e) =>
-                                    setCreateForm({ ...createForm, taxRate: e.target.value })
-                                }
-                                options={[
-                                    { label: '8% (Ưu đãi GTGT)', value: '8' },
-                                    { label: '10% (Tiêu chuẩn)', value: '10' },
-                                    { label: '0% (Không chịu thuế)', value: '0' },
-                                ]}
-                            />
+                            <div className="md:col-span-6">
+                                <AdminInput
+                                    label="Email nhận hóa đơn"
+                                    type="email"
+                                    placeholder="khachhang@email.com"
+                                    value={createForm.customerEmail}
+                                    onChange={(e) =>
+                                        setCreateForm({ ...createForm, customerEmail: e.target.value })
+                                    }
+                                />
+                            </div>
+                            <div className="md:col-span-6">
+                                <AdminInput
+                                    label="Địa chỉ"
+                                    placeholder="Số nhà, quận/huyện, tỉnh/thành phố"
+                                    value={createForm.customerAddress}
+                                    onChange={(e) =>
+                                        setCreateForm({ ...createForm, customerAddress: e.target.value })
+                                    }
+                                />
+                            </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            <AdminSelect
-                                label="Phương thức thanh toán"
-                                value={createForm.paymentMethod}
-                                onChange={(e) =>
-                                    setCreateForm({
-                                        ...createForm,
-                                        paymentMethod: e.target.value as InvoicePaymentMethod,
-                                    })
-                                }
-                                options={[
-                                    { label: 'Chuyển khoản ngân hàng', value: 'BANK_TRANSFER' },
-                                    { label: 'VNPAY QR', value: 'VNPAY' },
-                                    { label: 'Tiền mặt tại quầy', value: 'CASH' },
-                                    { label: 'Quẹt thẻ POS', value: 'CARD' },
-                                    { label: 'Thanh toán khi nhận hàng (COD)', value: 'COD' },
-                                ]}
-                            />
-                            <AdminSelect
-                                label="Trạng thái thanh toán"
-                                value={createForm.status}
-                                onChange={(e) =>
-                                    setCreateForm({
-                                        ...createForm,
-                                        status: e.target.value as InvoiceStatus,
-                                    })
-                                }
-                                options={[
-                                    { label: 'Đã thanh toán (PAID)', value: 'PAID' },
-                                    { label: 'Chờ thanh toán (PENDING)', value: 'PENDING' },
-                                ]}
-                            />
+                        {createForm.invoiceType === 'VAT_COMPANY' && (
+                            <div className="p-3.5 bg-slate-50/60 border border-slate-200 rounded-md space-y-3">
+                                <p className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
+                                    Thông tin xuất hóa đơn đỏ (GTGT)
+                                </p>
+                                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                    <div className="md:col-span-8">
+                                        <AdminInput
+                                            label="Tên doanh nghiệp"
+                                            required
+                                            placeholder="Công ty Cổ phần..."
+                                            value={createForm.companyName}
+                                            onChange={(e) =>
+                                                setCreateForm({ ...createForm, companyName: e.target.value })
+                                            }
+                                        />
+                                    </div>
+                                    <div className="md:col-span-4">
+                                        <AdminInput
+                                            label="Mã số thuế"
+                                            required
+                                            placeholder="010xxxxxxx"
+                                            value={createForm.taxCode}
+                                            onChange={(e) =>
+                                                setCreateForm({ ...createForm, taxCode: e.target.value })
+                                            }
+                                            className="font-mono tabular-nums"
+                                        />
+                                    </div>
+                                    <div className="md:col-span-12">
+                                        <AdminInput
+                                            label="Địa chỉ doanh nghiệp"
+                                            placeholder="Địa chỉ trên giấy phép ĐKKD"
+                                            value={createForm.companyAddress}
+                                            onChange={(e) =>
+                                                setCreateForm({ ...createForm, companyAddress: e.target.value })
+                                            }
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="md:col-span-4">
+                                <AdminInput
+                                    label="Tổng tiền hàng (VND)"
+                                    type="number"
+                                    required
+                                    min={0}
+                                    value={createForm.totalAmount}
+                                    onChange={(e) =>
+                                        setCreateForm({ ...createForm, totalAmount: e.target.value })
+                                    }
+                                    className="font-mono tabular-nums"
+                                />
+                            </div>
+                            <div className="md:col-span-4">
+                                <AdminInput
+                                    label="Chiết khấu / Giảm giá (VND)"
+                                    type="number"
+                                    min={0}
+                                    value={createForm.discountAmount}
+                                    onChange={(e) =>
+                                        setCreateForm({ ...createForm, discountAmount: e.target.value })
+                                    }
+                                    className="font-mono tabular-nums"
+                                />
+                            </div>
+                            <div className="md:col-span-4">
+                                <AdminSelect
+                                    label="Thuế suất GTGT (%)"
+                                    value={createForm.taxRate}
+                                    onChange={(e) =>
+                                        setCreateForm({ ...createForm, taxRate: e.target.value })
+                                    }
+                                    options={[
+                                        { label: '8% (Ưu đãi GTGT)', value: '8' },
+                                        { label: '10% (Tiêu chuẩn)', value: '10' },
+                                        { label: '0% (Không chịu thuế)', value: '0' },
+                                    ]}
+                                />
+                            </div>
+
+                            <div className="md:col-span-6">
+                                <AdminSelect
+                                    label="Phương thức thanh toán"
+                                    value={createForm.paymentMethod}
+                                    onChange={(e) =>
+                                        setCreateForm({
+                                            ...createForm,
+                                            paymentMethod: e.target.value as InvoicePaymentMethod,
+                                        })
+                                    }
+                                    options={[
+                                        { label: 'Chuyển khoản ngân hàng', value: 'BANK_TRANSFER' },
+                                        { label: 'VNPAY QR', value: 'VNPAY' },
+                                        { label: 'Tiền mặt tại quầy', value: 'CASH' },
+                                        { label: 'Quẹt thẻ POS', value: 'CARD' },
+                                        { label: 'Thanh toán khi nhận hàng (COD)', value: 'COD' },
+                                    ]}
+                                />
+                            </div>
+                            <div className="md:col-span-6">
+                                <AdminSelect
+                                    label="Trạng thái thanh toán"
+                                    value={createForm.status}
+                                    onChange={(e) =>
+                                        setCreateForm({
+                                            ...createForm,
+                                            status: e.target.value as InvoiceStatus,
+                                        })
+                                    }
+                                    options={[
+                                        { label: 'Đã thanh toán (PAID)', value: 'PAID' },
+                                        { label: 'Chờ thanh toán (PENDING)', value: 'PENDING' },
+                                    ]}
+                                />
+                            </div>
                         </div>
 
                         {/* Live summary bar */}
-                        <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-md flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                        <div className="p-3.5 bg-slate-50/60 border border-slate-200 rounded-md flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
                             <div className="space-y-0.5 text-slate-600">
                                 <div>
                                     Thuế GTGT ({createForm.taxRate}%):{' '}

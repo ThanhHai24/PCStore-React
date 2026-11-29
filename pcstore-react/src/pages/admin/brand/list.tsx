@@ -843,67 +843,71 @@ export default function BrandList() {
                 isOpen={isAddModalOpen}
                 onClose={() => !isSubmitting && setIsAddModalOpen(false)}
                 title="Thêm mới thương hiệu"
-                description="Tạo mới hãng sản xuất vào hệ thống cơ sở dữ liệu"
                 size="lg"
+                onSubmit={handleAddSubmit}
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsAddModalOpen(false)}
-                        onSubmit={handleAddSubmit}
+                        onSubmit={() => {}}
+                        submitType="submit"
                         isSubmitting={isSubmitting}
-                        submittingText="Đang tạo..."
-                        submitText="Tạo thương hiệu"
-                        submitIcon={Plus}
+                        submittingText="Đang lưu..."
+                        submitText="Lưu thương hiệu"
                     />
                 }
             >
-                <form onSubmit={handleAddSubmit} className="space-y-4">
-                    <AdminInput
-                        label="Tên thương hiệu"
-                        required
-                        placeholder="Ví dụ: ASUS, Gigabyte, Intel, MSI..."
-                        value={addForm.name}
-                        onChange={(e) => {
-                            const newName = e.target.value;
-                            setAddForm((prev) => ({
-                                ...prev,
-                                name: newName,
-                                slug: generateSlug(newName),
-                            }));
-                        }}
-                    />
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="md:col-span-6">
+                        <AdminInput
+                            label="Tên thương hiệu"
+                            required
+                            placeholder="Ví dụ: ASUS, Gigabyte, Intel, MSI..."
+                            value={addForm.name}
+                            onChange={(e) => {
+                                const newName = e.target.value;
+                                setAddForm((prev) => ({
+                                    ...prev,
+                                    name: newName,
+                                    slug: generateSlug(newName),
+                                }));
+                            }}
+                        />
+                    </div>
 
-                    {/* Slug URL */}
-                    <AdminInput
-                        label="Đường dẫn tĩnh (Slug URL)"
-                        action={
-                            <AdminButton
-                                type="button"
-                                variant="ghost"
-                                onClick={() => setAddForm((prev) => ({ ...prev, slug: generateSlug(prev.name) }))}
-                                icon={RefreshCw}
-                            >
-                                Tạo lại slug
-                            </AdminButton>
-                        }
-                        prefixText="/thuong-hieu/"
-                        placeholder="asus"
-                        value={addForm.slug}
-                        onChange={(e) => setAddForm({ ...addForm, slug: e.target.value })}
-                        className="font-mono"
-                    />
+                    <div className="md:col-span-6">
+                        <AdminInput
+                            label="Đường dẫn tĩnh (Slug URL)"
+                            action={
+                                <AdminButton
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setAddForm((prev) => ({ ...prev, slug: generateSlug(prev.name) }))}
+                                    icon={RefreshCw}
+                                >
+                                    Tạo lại slug
+                                </AdminButton>
+                            }
+                            prefixText="/thuong-hieu/"
+                            placeholder="asus"
+                            value={addForm.slug}
+                            onChange={(e) => setAddForm({ ...addForm, slug: e.target.value })}
+                            className="font-mono"
+                        />
+                    </div>
 
-                    {/* Description */}
-                    <AdminTextarea
-                        label="Mô tả thương hiệu"
-                        rows={3}
-                        placeholder="Mô tả thông tin hãng sản xuất, lịch sử phát triển..."
-                        value={addForm.description}
-                        onChange={(e) => setAddForm({ ...addForm, description: e.target.value })}
-                    />
+                    <div className="md:col-span-12">
+                        <AdminTextarea
+                            label="Mô tả thương hiệu"
+                            rows={3}
+                            placeholder="Mô tả thông tin hãng sản xuất, lịch sử phát triển..."
+                            value={addForm.description}
+                            onChange={(e) => setAddForm({ ...addForm, description: e.target.value })}
+                        />
+                    </div>
 
-                    {/* Status checkbox */}
-                    <div className="pt-2 border-t border-slate-200">
-                        <label className="flex items-center justify-between py-2.5 cursor-pointer">
+                    <div className="md:col-span-12 border border-slate-200 rounded-md px-3.5 py-2.5 bg-slate-50/60">
+                        <label className="flex items-center justify-between gap-3 cursor-pointer">
                             <div>
                                 <span className="text-xs font-semibold text-slate-900 block">
                                     Hiển thị thương hiệu
@@ -916,11 +920,11 @@ export default function BrandList() {
                                 type="checkbox"
                                 checked={addForm.status === 'ACTIVE'}
                                 onChange={(e) => setAddForm({ ...addForm, status: e.target.checked ? 'ACTIVE' : 'HIDDEN' })}
-                                className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-600"
+                                className="w-4 h-4 text-blue-600 rounded-md border-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600"
                             />
                         </label>
                     </div>
-                </form>
+                </div>
             </AdminModal>
 
             {/* ========================================================================= */}
@@ -931,7 +935,6 @@ export default function BrandList() {
                     isOpen={isEditModalOpen}
                     onClose={() => !isSubmitting && setIsEditModalOpen(false)}
                     title={`Chỉnh sửa thương hiệu: ${editForm.name}`}
-                    description="Cập nhật thông tin thương hiệu trong cơ sở dữ liệu"
                     size="lg"
                     footer={
                         <AdminModalFooter
@@ -939,49 +942,53 @@ export default function BrandList() {
                             onSubmit={handleSaveEdit}
                             isSubmitting={isSubmitting}
                             submittingText="Đang lưu..."
-                            submitText="Lưu thay đổi"
+                            submitText="Lưu thương hiệu"
                             submitIcon={Check}
                         />
                     }
                 >
-                    <div className="space-y-4">
-                        <AdminInput
-                            label="Tên thương hiệu"
-                            required
-                            value={editForm.name}
-                            onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                        />
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="md:col-span-6">
+                            <AdminInput
+                                label="Tên thương hiệu"
+                                required
+                                value={editForm.name}
+                                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                            />
+                        </div>
 
-                        {/* Slug */}
-                        <AdminInput
-                            label="Đường dẫn tĩnh (Slug URL)"
-                            action={
-                                <AdminButton
-                                    type="button"
-                                    variant="ghost"
-                                    onClick={() => setEditForm((prev) => (prev ? { ...prev, slug: generateSlug(prev.name) } : null))}
-                                    icon={RefreshCw}
-                                >
-                                    Tạo lại từ tên
-                                </AdminButton>
-                            }
-                            prefixText="/thuong-hieu/"
-                            value={editForm.slug}
-                            onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })}
-                            className="font-mono"
-                        />
+                        <div className="md:col-span-6">
+                            <AdminInput
+                                label="Đường dẫn tĩnh (Slug URL)"
+                                action={
+                                    <AdminButton
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => setEditForm((prev) => (prev ? { ...prev, slug: generateSlug(prev.name) } : null))}
+                                        icon={RefreshCw}
+                                    >
+                                        Tạo lại slug
+                                    </AdminButton>
+                                }
+                                prefixText="/thuong-hieu/"
+                                value={editForm.slug}
+                                onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })}
+                                className="font-mono"
+                            />
+                        </div>
 
-                        {/* Description */}
-                        <AdminTextarea
-                            label="Mô tả thương hiệu"
-                            rows={3}
-                            value={editForm.description}
-                            onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                        />
+                        <div className="md:col-span-12">
+                            <AdminTextarea
+                                label="Mô tả thương hiệu"
+                                rows={3}
+                                value={editForm.description}
+                                onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                            />
+                        </div>
 
-                        {/* Status Checkbox */}
-                        <div className="pt-2 border-t border-slate-200">
-                            <label className="flex items-center justify-between py-2.5 cursor-pointer">
+                        <div className="md:col-span-12 border border-slate-200 rounded-md px-3.5 py-2.5 bg-slate-50/60">
+                            <label className="flex items-center justify-between gap-3 cursor-pointer">
                                 <div>
                                     <span className="text-xs font-semibold text-slate-900 block">
                                         Hiển thị thương hiệu
@@ -994,7 +1001,7 @@ export default function BrandList() {
                                     type="checkbox"
                                     checked={editForm.status === 'ACTIVE'}
                                     onChange={(e) => setEditForm({ ...editForm, status: e.target.checked ? 'ACTIVE' : 'HIDDEN' })}
-                                    className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-600"
+                                    className="w-4 h-4 text-blue-600 rounded-md border-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600"
                                 />
                             </label>
                         </div>
@@ -1010,30 +1017,18 @@ export default function BrandList() {
                     isOpen={isDetailModalOpen}
                     onClose={() => setIsDetailModalOpen(false)}
                     title={selectedBrand.name}
-                    description={`ID: #${selectedBrand.id} • Slug: /${selectedBrand.slug}`}
+                    subtitle={`ID: #${selectedBrand.id} · /${selectedBrand.slug}`}
                     size="2xl"
                     tabs={detailModalTabs}
                     activeTab={activeDetailTab}
                     onTabChange={(tab) => setActiveDetailTab(tab as 'info' | 'products')}
                     footer={
-                        <div className="flex items-center justify-between w-full">
+                        <AdminModalFooter className="justify-between">
                             <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
                                 <Calendar className="w-3.5 h-3.5 text-slate-400" />
                                 <span>Thêm vào hệ thống: {selectedBrand.createdAt}</span>
                             </div>
-                            <div className="flex items-center gap-2.5">
-                                <AdminButton
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => {
-                                        setIsDetailModalOpen(false);
-                                        handleOpenEdit(selectedBrand);
-                                    }}
-                                    icon={Edit}
-                                >
-                                    Chỉnh sửa
-                                </AdminButton>
+                            <div className="flex items-center gap-2">
                                 <AdminButton
                                     type="button"
                                     variant="secondary"
@@ -1042,17 +1037,29 @@ export default function BrandList() {
                                 >
                                     Đóng
                                 </AdminButton>
+                                <AdminButton
+                                    type="button"
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={() => {
+                                        setIsDetailModalOpen(false);
+                                        handleOpenEdit(selectedBrand);
+                                    }}
+                                    icon={Edit}
+                                >
+                                    Chỉnh sửa thương hiệu
+                                </AdminButton>
                             </div>
-                        </div>
+                        </AdminModalFooter>
                     }
                 >
-                    <div className="space-y-5">
+                    <div className="space-y-4">
                         {/* TAB 1: THÔNG TIN CHUNG */}
                         {activeDetailTab === 'info' && (
                             <div className="space-y-4">
-                                {/* Flat Brand Summary Header */}
+                                {/* Brand Summary Header */}
                                 <div className="pb-4 border-b border-slate-200 flex items-center justify-between gap-4">
-                                    <div className="flex items-center gap-3.5 min-w-0">
+                                    <div className="flex items-center gap-3 min-w-0">
                                         <div className="w-11 h-11 aspect-square rounded-md bg-slate-50 border border-slate-200 p-1 text-slate-700 flex items-center justify-center font-semibold text-sm shrink-0 select-none">
                                             {selectedBrand.name.slice(0, 2).toUpperCase()}
                                         </div>
@@ -1064,107 +1071,100 @@ export default function BrandList() {
                                     {renderStatusIndicator(selectedBrand.status)}
                                 </div>
 
-                                {/* Flat Metrics Grid */}
-                                <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 pb-4 border-b border-slate-200">
+                                {/* Metadata Summary Grid */}
+                                <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md">
                                     <div>
-                                        <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Sản phẩm</dt>
-                                        <dd className="text-base font-semibold text-slate-900 mt-0.5 tabular-nums">{selectedBrand.productsCount}</dd>
+                                        <dt className="text-[11px] font-medium text-slate-500">Sản phẩm</dt>
+                                        <dd className="text-sm font-semibold text-slate-900 mt-0.5 tabular-nums">{selectedBrand.productsCount}</dd>
                                     </div>
                                     <div>
-                                        <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Danh mục bán</dt>
-                                        <dd className="text-base font-semibold text-slate-900 mt-0.5 tabular-nums">{selectedBrand.categoriesCount}</dd>
+                                        <dt className="text-[11px] font-medium text-slate-500">Danh mục bán</dt>
+                                        <dd className="text-sm font-semibold text-slate-900 mt-0.5 tabular-nums">{selectedBrand.categoriesCount}</dd>
                                     </div>
                                     <div>
-                                        <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Mã ID</dt>
-                                        <dd className="text-sm font-semibold text-slate-900 mt-1 font-mono tabular-nums">#{selectedBrand.id}</dd>
-                                    </div>
-                                    <div>
-                                        <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Ngày tạo</dt>
-                                        <dd className="text-sm font-medium text-slate-800 mt-1 tabular-nums">{selectedBrand.createdAt}</dd>
-                                    </div>
-                                </dl>
-
-                                {/* Categories the brand sells */}
-                                <div>
-                                    <h4 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2 tabular-nums">
-                                        Danh mục sản phẩm đang phân phối ({selectedBrand.categoriesCount})
-                                    </h4>
-                                    {selectedBrand.categoryNames.length > 0 ? (
-                                        <div className="flex flex-wrap gap-1.5">
-                                            {selectedBrand.categoryNames.map((cat, idx) => (
-                                                <span
-                                                    key={idx}
-                                                    className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200"
-                                                >
-                                                    {cat}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    ) : (
-                                        <p className="text-xs text-slate-400">Thương hiệu này hiện chưa có sản phẩm thuộc danh mục nào.</p>
-                                    )}
-                                </div>
-
-                                {/* Fast Copy Meta Identifiers */}
-                                <div className="divide-y divide-slate-200 border border-slate-200 rounded-md">
-                                    <div className="px-3.5 py-2.5 flex items-center justify-between text-xs gap-2">
-                                        <span className="text-slate-500 font-medium">Mã nhận diện (ID):</span>
-                                        <div className="flex items-center gap-2">
-                                            <code className="font-mono tabular-nums text-slate-800 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">
-                                                {selectedBrand.id}
-                                            </code>
+                                        <dt className="text-[11px] font-medium text-slate-500">Mã ID</dt>
+                                        <dd className="mt-0.5 flex items-center gap-1.5">
+                                            <span className="text-sm font-semibold text-slate-900 font-mono tabular-nums">#{selectedBrand.id}</span>
                                             <button
                                                 type="button"
                                                 onClick={() => handleCopy(selectedBrand.id, 'ID thương hiệu')}
-                                                className="p-1 hover:bg-slate-100 rounded-md text-slate-500 hover:text-blue-600 transition-colors cursor-pointer"
+                                                className="p-0.5 hover:bg-slate-200/70 rounded-md text-slate-400 hover:text-blue-600 transition-colors cursor-pointer"
                                                 title="Sao chép ID"
                                             >
                                                 <Copy className="w-3.5 h-3.5" />
                                             </button>
-                                        </div>
+                                        </dd>
                                     </div>
+                                    <div>
+                                        <dt className="text-[11px] font-medium text-slate-500">Ngày tạo</dt>
+                                        <dd className="text-sm font-medium text-slate-800 mt-0.5 tabular-nums">{selectedBrand.createdAt}</dd>
+                                    </div>
+                                </dl>
 
-                                    <div className="px-3.5 py-2.5 flex items-center justify-between text-xs gap-2">
-                                        <span className="text-slate-500 font-medium">Đường dẫn tĩnh (Slug):</span>
-                                        <div className="flex items-center gap-2 min-w-0">
-                                            <code className="font-mono text-slate-800 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200 truncate">
+                                {/* Fast Copy Slug & Categories */}
+                                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                    <div className="md:col-span-6 border border-slate-200 rounded-md p-3.5 space-y-2">
+                                        <h4 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                                            Đường dẫn tĩnh (Slug)
+                                        </h4>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <code className="font-mono text-xs text-slate-800 bg-slate-50 px-2 py-1 rounded-md border border-slate-200 truncate">
                                                 /thuong-hieu/{selectedBrand.slug}
                                             </code>
                                             <button
                                                 type="button"
                                                 onClick={() => handleCopy(`/thuong-hieu/${selectedBrand.slug}`, 'Đường dẫn thương hiệu')}
-                                                className="p-1 hover:bg-slate-100 rounded-md text-slate-500 hover:text-blue-600 transition-colors cursor-pointer shrink-0"
+                                                className="p-1.5 hover:bg-slate-100 rounded-md text-slate-500 hover:text-blue-600 transition-colors cursor-pointer shrink-0"
                                                 title="Sao chép link"
                                             >
                                                 <Copy className="w-3.5 h-3.5" />
                                             </button>
                                         </div>
                                     </div>
+
+                                    <div className="md:col-span-6 border border-slate-200 rounded-md p-3.5 space-y-2">
+                                        <h4 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider tabular-nums">
+                                            Danh mục phân phối ({selectedBrand.categoriesCount})
+                                        </h4>
+                                        {selectedBrand.categoryNames.length > 0 ? (
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {selectedBrand.categoryNames.map((cat, idx) => (
+                                                    <span
+                                                        key={idx}
+                                                        className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200"
+                                                    >
+                                                        {cat}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <p className="text-xs text-slate-400">Chưa có sản phẩm thuộc danh mục nào.</p>
+                                        )}
+                                    </div>
                                 </div>
 
                                 {/* Brand Description */}
-                                <div>
+                                <div className="border border-slate-200 rounded-md p-3.5 bg-slate-50/60">
                                     <h4 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
                                         Mô tả chi tiết
                                     </h4>
-                                    <p className="text-xs text-slate-700 leading-relaxed bg-slate-50/70 p-3.5 rounded-md border border-slate-200">
+                                    <p className="text-xs text-slate-700 leading-relaxed">
                                         {selectedBrand.description}
                                     </p>
                                 </div>
 
-                                {/* Audit Information from Database */}
-                                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 text-xs text-slate-600">
-                                    <div className="space-y-0.5">
+                                {/* Audit Information */}
+                                <dl className="grid grid-cols-2 gap-3 text-xs text-slate-600 pt-1">
+                                    <div>
                                         <dt className="text-[11px] font-medium text-slate-500">Ngày tạo</dt>
-                                        <dd className="text-slate-800 tabular-nums">
+                                        <dd className="text-slate-800 tabular-nums mt-0.5">
                                             {selectedBrand.createdAt}
                                             {selectedBrand.createdBy ? ` (ID #${selectedBrand.createdBy})` : ''}
                                         </dd>
                                     </div>
-
-                                    <div className="space-y-0.5">
+                                    <div>
                                         <dt className="text-[11px] font-medium text-slate-500">Cập nhật gần nhất</dt>
-                                        <dd className="text-slate-800 tabular-nums">
+                                        <dd className="text-slate-800 tabular-nums mt-0.5">
                                             {selectedBrand.lastModifiedDate}
                                             {selectedBrand.lastModifiedBy ? ` (ID #${selectedBrand.lastModifiedBy})` : ''}
                                         </dd>
@@ -1191,36 +1191,48 @@ export default function BrandList() {
                                         <span className="text-xs">Đang tải sản phẩm từ máy chủ...</span>
                                     </div>
                                 ) : brandProducts.length > 0 ? (
-                                    <div className="border border-slate-200 rounded-md divide-y divide-slate-200/80 max-h-96 overflow-y-auto bg-white">
-                                        {brandProducts.map((prod: any, idx: number) => (
-                                            <div
-                                                key={prod.id || idx}
-                                                className="px-3.5 py-2.5 hover:bg-slate-50 transition-colors flex items-center gap-3"
-                                            >
-                                                <div className="w-10 h-10 aspect-square rounded-md bg-white border border-slate-200 p-1 flex items-center justify-center shrink-0 overflow-hidden">
-                                                    <img
-                                                        src={prod.imageUrl || 'https://images.unsplash.com/photo-1587202372634-32705e3bf49c?auto=format&fit=crop&w=100&q=80'}
-                                                        alt={prod.name}
-                                                        className="w-full h-full object-contain"
-                                                        onError={(e) => {
-                                                            (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1587202372634-32705e3bf49c?auto=format&fit=crop&w=100&q=80';
-                                                        }}
-                                                    />
-                                                </div>
-                                                <div className="space-y-0.5 flex-1 min-w-0">
-                                                    <div className="text-xs font-medium text-slate-900 truncate" title={prod.name}>
-                                                        {prod.name}
-                                                    </div>
-                                                    <div className="text-[11px] text-slate-500 font-mono tabular-nums truncate">
-                                                        {prod.code || `PROD-${prod.id}`}
-                                                    </div>
-                                                </div>
-                                                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 shrink-0">
-                                                    <span className={`w-1.5 h-1.5 rounded-full ${prod.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                                                    {prod.status === 'ACTIVE' ? 'Đang bán' : prod.status || 'Tạm ẩn'}
-                                                </span>
-                                            </div>
-                                        ))}
+                                    <div className="border border-slate-200 rounded-md overflow-hidden bg-white max-h-96 overflow-y-auto">
+                                        <table className="w-full text-left text-sm border-collapse">
+                                            <thead className="bg-slate-50 text-slate-600 text-xs font-semibold border-b border-slate-200 sticky top-0">
+                                                <tr>
+                                                    <th className="py-2 px-3">Sản phẩm</th>
+                                                    <th className="py-2 px-3 whitespace-nowrap">Mã SKU</th>
+                                                    <th className="py-2 px-3 text-right whitespace-nowrap">Trạng thái</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-200/80">
+                                                {brandProducts.map((prod: any, idx: number) => (
+                                                    <tr key={prod.id || idx} className="hover:bg-slate-50 transition-colors">
+                                                        <td className="py-2 px-3">
+                                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                                <div className="w-8 h-8 aspect-square rounded-md bg-white border border-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                                                                    <img
+                                                                        src={prod.imageUrl || 'https://images.unsplash.com/photo-1587202372634-32705e3bf49c?auto=format&fit=crop&w=100&q=80'}
+                                                                        alt={prod.name}
+                                                                        className="w-full h-full object-contain"
+                                                                        onError={(e) => {
+                                                                            (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1587202372634-32705e3bf49c?auto=format&fit=crop&w=100&q=80';
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                                <span className="text-slate-900 font-medium truncate max-w-[320px]" title={prod.name}>
+                                                                    {prod.name}
+                                                                </span>
+                                                            </div>
+                                                        </td>
+                                                        <td className="py-2 px-3 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                                                            {prod.code || `PROD-${prod.id}`}
+                                                        </td>
+                                                        <td className="py-2 px-3 text-right whitespace-nowrap">
+                                                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                                                                <span className={`w-1.5 h-1.5 rounded-full ${prod.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                                                                {prod.status === 'ACTIVE' ? 'Đang bán' : prod.status || 'Tạm ẩn'}
+                                                            </span>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
                                     </div>
                                 ) : (
                                     <div className="py-10 border border-dashed border-slate-200 rounded-md flex flex-col items-center justify-center text-center p-6 bg-slate-50/50">
@@ -1250,7 +1262,7 @@ export default function BrandList() {
                 message={
                     <span>
                         Bạn có chắc chắn muốn xóa thương hiệu{' '}
-                        <strong className="text-gray-900 font-bold">
+                        <strong className="text-slate-900 font-semibold">
                             "{deleteTargetBrand?.name}"
                         </strong>{' '}
                         khỏi hệ thống?
@@ -1292,7 +1304,7 @@ export default function BrandList() {
                             {statusTargetBrand?.status === 'ACTIVE' ? 'tạm ẩn' : 'kích hoạt'}
                         </strong>{' '}
                         thương hiệu{' '}
-                        <strong className="text-gray-900 font-bold">
+                        <strong className="text-slate-900 font-semibold">
                             "{statusTargetBrand?.name}"
                         </strong>?
                     </span>

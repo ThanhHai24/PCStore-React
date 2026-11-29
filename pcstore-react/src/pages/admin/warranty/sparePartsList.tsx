@@ -23,6 +23,7 @@ import { AdminFilter, type FilterField } from '../../../components/admin/common/
 import { AdminTable, AdminActionDropdown, type Column } from '../../../components/admin/common/table';
 import {
     AdminModal,
+    AdminModalFooter,
     AdminSelect,
     AdminButton,
     AdminLabel,
@@ -116,8 +117,8 @@ export default function SparePartsList() {
             await adminWarrantyService.updatePartStatus(selectedPart.warrantyRequestId, selectedPart.id, newStatus);
             addToast({
                 type: 'success',
-                title: 'Thành công',
-                message: `Đã cập nhật trạng thái linh kiện "${selectedPart.productName}" sang ${newStatus}`,
+                title: 'Đã cập nhật linh kiện',
+                message: `Linh kiện "${selectedPart.productName}" đã chuyển sang trạng thái ${newStatus}.`,
             });
             setIsStatusModalOpen(false);
             fetchParts();
@@ -135,7 +136,7 @@ export default function SparePartsList() {
     // Export CSV
     const handleExport = () => {
         if (parts.length === 0) {
-            addToast({ type: 'warning', title: 'Thông báo', message: 'Không có dữ liệu để xuất' });
+            addToast({ type: 'warning', title: 'Chưa có dữ liệu', message: 'Không có linh kiện thay thế nào để xuất CSV.' });
             return;
         }
 
@@ -160,7 +161,7 @@ export default function SparePartsList() {
         a.download = `linh-kien-thay-the-${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
         URL.revokeObjectURL(url);
-        addToast({ type: 'success', title: 'Thành công', message: 'Đã xuất file linh kiện thay thế' });
+        addToast({ type: 'success', title: 'Đã xuất file CSV', message: `Đã xuất ${parts.length} linh kiện thay thế ra file CSV.` });
     };
 
     // Restrained 6px status dot indicator (no colorful rounded-full pills)
@@ -442,52 +443,59 @@ export default function SparePartsList() {
             <AdminModal
                 isOpen={isStatusModalOpen}
                 onClose={() => setIsStatusModalOpen(false)}
-                title="Cập nhật trạng thái linh kiện"
+                title="Cập nhật trạng thái linh kiện thay thế"
                 size="md"
                 footer={
-                    <div className="flex items-center gap-2">
-                        <AdminButton variant="secondary" onClick={() => setIsStatusModalOpen(false)} disabled={isUpdating}>
-                            Hủy
-                        </AdminButton>
-                        <AdminButton variant="primary" onClick={handleConfirmStatus} isLoading={isUpdating}>
-                            Lưu trạng thái
-                        </AdminButton>
-                    </div>
+                    <AdminModalFooter
+                        onCancel={() => setIsStatusModalOpen(false)}
+                        cancelText="Hủy bỏ"
+                        onSubmit={handleConfirmStatus}
+                        isSubmitting={isUpdating}
+                        submitText="Lưu linh kiện thay thế"
+                    />
                 }
             >
                 <div className="space-y-4">
-                    <dl className="p-3.5 bg-slate-50 border border-slate-200 rounded-md grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                        <div>
-                            <dt className="text-slate-500">Linh kiện</dt>
-                            <dd className="font-medium text-slate-900 mt-0.5">{selectedPart?.productName}</dd>
-                            <dd className="font-mono text-[11px] text-slate-500 tabular-nums">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 bg-slate-50/60 border border-slate-200 rounded-md text-xs">
+                        <div className="col-span-2">
+                            <div className="text-slate-500">Linh kiện</div>
+                            <div className="font-semibold text-slate-900 mt-0.5 truncate">{selectedPart?.productName}</div>
+                            <div className="font-mono text-[11px] text-slate-500 tabular-nums">
                                 {selectedPart?.productCode}
-                            </dd>
+                            </div>
                         </div>
                         <div>
-                            <dt className="text-slate-500">Phiếu bảo hành</dt>
-                            <dd className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
+                            <div className="text-slate-500">Phiếu bảo hành</div>
+                            <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
                                 {selectedPart?.requestCode}
-                            </dd>
-                            <dd className="font-mono text-[11px] text-slate-500 tabular-nums">
-                                SL: {selectedPart?.quantity} · {formatVND(selectedPart?.totalCost)}
-                            </dd>
+                            </div>
                         </div>
-                    </dl>
+                        <div>
+                            <div className="text-slate-500">Số lượng / Giá trị</div>
+                            <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
+                                SL: {selectedPart?.quantity}
+                            </div>
+                            <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+                                {formatVND(selectedPart?.totalCost)}
+                            </div>
+                        </div>
+                    </div>
 
-                    <div>
-                        <AdminLabel required>Trạng thái mới của linh kiện</AdminLabel>
-                        <AdminSelect
-                            value={newStatus}
-                            onChange={(e) => setNewStatus(e.target.value)}
-                            options={[
-                                { label: 'Chờ duyệt xuất kho (PENDING)', value: 'PENDING' },
-                                { label: 'Đang giữ cho ca sửa (RESERVED)', value: 'RESERVED' },
-                                { label: 'Đã lắp ráp vào thiết bị khách (INSTALLED)', value: 'INSTALLED' },
-                                { label: 'Hoàn trả lại kho kỹ thuật (RETURNED)', value: 'RETURNED' },
-                                { label: 'Hủy bỏ cấp linh kiện (CANCELLED)', value: 'CANCELLED' },
-                            ]}
-                        />
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="md:col-span-12">
+                            <AdminLabel required>Trạng thái mới của linh kiện</AdminLabel>
+                            <AdminSelect
+                                value={newStatus}
+                                onChange={(e) => setNewStatus(e.target.value)}
+                                options={[
+                                    { label: 'Chờ duyệt xuất kho (PENDING)', value: 'PENDING' },
+                                    { label: 'Đang giữ cho ca sửa (RESERVED)', value: 'RESERVED' },
+                                    { label: 'Đã lắp ráp vào thiết bị khách (INSTALLED)', value: 'INSTALLED' },
+                                    { label: 'Hoàn trả lại kho kỹ thuật (RETURNED)', value: 'RETURNED' },
+                                    { label: 'Hủy bỏ cấp linh kiện (CANCELLED)', value: 'CANCELLED' },
+                                ]}
+                            />
+                        </div>
                     </div>
                 </div>
             </AdminModal>

@@ -40,7 +40,7 @@ import {
     Legend,
 } from 'recharts';
 import { DataTable, type Column } from '../../../../components/admin/common/table';
-import { AdminModal, AdminButton } from '../../../../components/admin/common/modal';
+import { AdminModal, AdminModalFooter, AdminButton } from '../../../../components/admin/common/modal';
 import { useToast } from '../../../../components/admin/common/toast';
 import { SelectDropdown } from '../../../../components/admin/common/selectDropdown';
 import { adminAnalyticsService } from '../../../../services/adminAnalyticsService';
@@ -1451,36 +1451,40 @@ export default function RevenueReportPage() {
                 onClose={() => setDrilldownRow(null)}
                 title={`Chi tiết giao dịch: ${drilldownRow?.name || ''}`}
                 subtitle={drilldownRow?.subLabel || 'Danh sách các đơn hàng phát sinh trong nhóm thống kê này'}
-                icon={DollarSign}
                 size="xl"
                 footer={
-                    <AdminButton variant="secondary" onClick={() => setDrilldownRow(null)}>
-                        Đóng cửa sổ
-                    </AdminButton>
+                    <AdminModalFooter
+                        onCancel={() => setDrilldownRow(null)}
+                        cancelText="Đóng"
+                    />
                 }
             >
                 {drilldownRow && (
                     <div className="space-y-4">
-                        {/* Flat 3-column summary strip (no nested cards) */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 bg-slate-50 border border-slate-200 rounded-md tabular-nums">
-                            <div className="p-3.5">
-                                <div className="text-[11px] font-medium text-slate-500">Doanh thu gộp</div>
+                        {/* Crisp 4-column metadata summary grid */}
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md text-xs tabular-nums">
+                            <div>
+                                <div className="text-slate-500">Doanh thu gộp</div>
                                 <div className="text-base font-semibold text-slate-900 font-mono mt-0.5">
                                     {formatVND(drilldownRow.grossRevenue)}
                                 </div>
                             </div>
-                            <div className="p-3.5">
-                                <div className="text-[11px] font-medium text-slate-500">
+                            <div>
+                                <div className="text-slate-500">
                                     Giảm trừ hoàn / hủy ({drilldownRow.cancelledReturnOrders} đơn)
                                 </div>
                                 <div className="text-base font-semibold text-rose-600 font-mono mt-0.5">
                                     -{formatVND(drilldownRow.deductionRevenue)}
                                 </div>
                             </div>
-                            <div className="p-3.5">
-                                <div className="text-[11px] font-medium text-blue-700">
-                                    Doanh thu thuần ({drilldownRow.completedOrders} đơn hoàn tất)
+                            <div>
+                                <div className="text-slate-500">Sản lượng &amp; Đơn hoàn tất</div>
+                                <div className="text-base font-semibold text-slate-900 font-mono mt-0.5">
+                                    {formatNumber(drilldownRow.completedOrders)} đơn · {formatNumber(drilldownRow.unitsSold)} SP
                                 </div>
+                            </div>
+                            <div className="md:text-right">
+                                <div className="text-blue-700 font-medium">Doanh thu thuần</div>
                                 <div className="text-base font-semibold text-blue-600 font-mono mt-0.5">
                                     {formatVND(drilldownRow.netRevenue)}
                                 </div>
@@ -1490,42 +1494,42 @@ export default function RevenueReportPage() {
                         {/* List of orders */}
                         <div className="border border-slate-200 rounded-md overflow-hidden">
                             <div className="overflow-x-auto max-h-[420px]">
-                                <table className="w-full text-left text-xs">
-                                    <thead className="bg-slate-50 text-slate-600 font-medium border-b border-slate-200 sticky top-0">
+                                <table className="w-full text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs font-medium border-b border-slate-200 sticky top-0">
                                         <tr>
-                                            <th className="px-3.5 py-2.5">Mã đơn</th>
-                                            <th className="px-3.5 py-2.5">Ngày GD</th>
-                                            <th className="px-3.5 py-2.5">Khách hàng</th>
-                                            <th className="px-3.5 py-2.5">Sản phẩm linh kiện</th>
-                                            <th className="px-3.5 py-2.5 text-right">SL</th>
-                                            <th className="px-3.5 py-2.5">Trạng thái</th>
-                                            <th className="px-3.5 py-2.5 text-right">Doanh thu thuần</th>
+                                            <th className="px-3 py-2">Mã đơn</th>
+                                            <th className="px-3 py-2">Ngày GD</th>
+                                            <th className="px-3 py-2">Khách hàng</th>
+                                            <th className="px-3 py-2">Sản phẩm linh kiện</th>
+                                            <th className="px-3 py-2 text-right">SL</th>
+                                            <th className="px-3 py-2">Trạng thái</th>
+                                            <th className="px-3 py-2 text-right">Doanh thu thuần</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-200">
                                         {drilldownTransactions.map((tx) => (
                                             <tr key={tx.id} className="hover:bg-slate-50/70">
-                                                <td className="px-3.5 py-2.5 font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                                                <td className="px-3 py-2 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                                                     {tx.orderCode}
                                                 </td>
-                                                <td className="px-3.5 py-2.5 text-slate-600 font-mono tabular-nums whitespace-nowrap">
+                                                <td className="px-3 py-2 text-xs text-slate-600 font-mono tabular-nums whitespace-nowrap">
                                                     {formatDateVN(tx.date)}
                                                 </td>
-                                                <td className="px-3.5 py-2.5 font-medium text-slate-800 whitespace-nowrap">
+                                                <td className="px-3 py-2 font-medium text-slate-800 whitespace-nowrap">
                                                     {tx.customerName}
                                                 </td>
-                                                <td className="px-3.5 py-2.5">
+                                                <td className="px-3 py-2">
                                                     <div className="font-medium text-slate-900 line-clamp-1">
                                                         {tx.productName}
                                                     </div>
-                                                    <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                                                    <div className="text-xs text-slate-500 font-mono tabular-nums">
                                                         {tx.productSku} · {tx.brandName}
                                                     </div>
                                                 </td>
-                                                <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-slate-800 tabular-nums">
+                                                <td className="px-3 py-2 text-right font-mono font-semibold text-slate-800 tabular-nums">
                                                     {tx.quantity}
                                                 </td>
-                                                <td className="px-3.5 py-2.5">
+                                                <td className="px-3 py-2">
                                                     {tx.status === 'DELIVERED' ? (
                                                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 whitespace-nowrap">
                                                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" />
@@ -1538,7 +1542,7 @@ export default function RevenueReportPage() {
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="px-3.5 py-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
+                                                <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
                                                     {tx.status === 'DELIVERED' ? (
                                                         <span className="text-slate-900">
                                                             {formatVND(tx.netActualRevenue)}

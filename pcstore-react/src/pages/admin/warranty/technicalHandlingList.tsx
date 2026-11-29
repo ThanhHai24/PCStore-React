@@ -30,6 +30,7 @@ import {
 } from '../../../components/admin/common/table';
 import {
     AdminModal,
+    AdminModalFooter,
     AdminInput,
     AdminSelect,
     AdminButton,
@@ -226,11 +227,11 @@ export default function TechnicalHandlingList() {
         if (!selectedRequest) return;
         const parsedProductId = Number(sparePartProductId);
         if (!sparePartProductId || isNaN(parsedProductId) || parsedProductId <= 0) {
-            addToast({ type: 'warning', title: 'Cảnh báo', message: 'Vui lòng chọn linh kiện thay thế từ danh mục sản phẩm' });
+            addToast({ type: 'warning', title: 'Thiếu linh kiện', message: 'Vui lòng chọn linh kiện thay thế từ danh mục sản phẩm.' });
             return;
         }
         if (!sparePartQty || sparePartQty < 1) {
-            addToast({ type: 'warning', title: 'Cảnh báo', message: 'Số lượng linh kiện phải lớn hơn hoặc bằng 1' });
+            addToast({ type: 'warning', title: 'Số lượng không hợp lệ', message: 'Số lượng linh kiện phải lớn hơn hoặc bằng 1.' });
             return;
         }
 
@@ -249,7 +250,11 @@ export default function TechnicalHandlingList() {
             addToast({ type: 'success', title: 'Đã thêm linh kiện', message: 'Linh kiện đã được xuất cho ca này' });
             fetchRequests();
         } catch (error: any) {
-            addToast({ type: 'error', title: 'Lỗi', message: error.message || 'Không thể thêm linh kiện' });
+            addToast({
+                type: 'error',
+                title: 'Thêm linh kiện thất bại',
+                message: error?.response?.data?.message || error?.message || 'Không thể thêm linh kiện thay thế.',
+            });
         } finally {
             setIsAddingPart(false);
         }
@@ -258,7 +263,7 @@ export default function TechnicalHandlingList() {
     // Export CSV
     const handleExport = () => {
         if (requests.length === 0) {
-            addToast({ type: 'warning', title: 'Thông báo', message: 'Không có dữ liệu để xuất' });
+            addToast({ type: 'warning', title: 'Chưa có dữ liệu', message: 'Không có báo cáo kỹ thuật nào để xuất CSV.' });
             return;
         }
 
@@ -287,7 +292,7 @@ export default function TechnicalHandlingList() {
         a.download = `xu-ly-ky-thuat-${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
         URL.revokeObjectURL(url);
-        addToast({ type: 'success', title: 'Thành công', message: 'Đã xuất file báo cáo kỹ thuật' });
+        addToast({ type: 'success', title: 'Đã xuất file CSV', message: `Đã xuất ${requests.length} hồ sơ xử lý kỹ thuật ra file CSV.` });
     };
 
     const formatVND = (amount?: number | null) => {
@@ -600,34 +605,42 @@ export default function TechnicalHandlingList() {
                 title={`Cập nhật thông tin xử lý kỹ thuật: ${selectedRequest?.requestCode}`}
                 size="lg"
                 footer={
-                    <div className="flex items-center gap-2">
-                        <AdminButton variant="secondary" onClick={() => setIsHandlingOpen(false)} disabled={isSubmitting}>
-                            Hủy
-                        </AdminButton>
-                        <AdminButton variant="primary" onClick={handleSubmitHandling} isLoading={isSubmitting}>
-                            Lưu thông tin kỹ thuật
-                        </AdminButton>
-                    </div>
+                    <AdminModalFooter
+                        onCancel={() => setIsHandlingOpen(false)}
+                        cancelText="Hủy bỏ"
+                        onSubmit={handleSubmitHandling}
+                        isSubmitting={isSubmitting}
+                        submitText="Cập nhật xử lý kỹ thuật"
+                    />
                 }
             >
                 <div className="space-y-4">
-                    <dl className="p-3.5 bg-slate-50 rounded-md border border-slate-200 text-xs grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 bg-slate-50/60 rounded-md border border-slate-200 text-xs">
                         <div>
-                            <dt className="text-slate-500">Thiết bị &amp; Serial</dt>
-                            <dd className="font-medium text-slate-900 mt-0.5">{selectedRequest?.productName}</dd>
-                            <dd className="font-mono text-slate-600 tabular-nums">
-                                SN: {selectedRequest?.serialNumber}
-                            </dd>
+                            <div className="text-slate-500">Mã phiếu</div>
+                            <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
+                                {selectedRequest?.requestCode}
+                            </div>
                         </div>
                         <div>
-                            <dt className="text-slate-500">Khách hàng &amp; Lỗi ban đầu</dt>
-                            <dd className="font-medium text-slate-900 mt-0.5">{selectedRequest?.customerName}</dd>
-                            <dd className="text-slate-600 line-clamp-2">{selectedRequest?.issueDescription}</dd>
+                            <div className="text-slate-500">Số Serial</div>
+                            <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5 truncate">
+                                {selectedRequest?.serialNumber}
+                            </div>
                         </div>
-                    </dl>
+                        <div>
+                            <div className="text-slate-500">Thiết bị</div>
+                            <div className="font-medium text-slate-900 mt-0.5 line-clamp-2">{selectedRequest?.productName}</div>
+                        </div>
+                        <div>
+                            <div className="text-slate-500">Khách hàng &amp; Lỗi ban đầu</div>
+                            <div className="font-medium text-slate-900 mt-0.5 truncate">{selectedRequest?.customerName}</div>
+                            <div className="text-slate-600 line-clamp-1">{selectedRequest?.issueDescription}</div>
+                        </div>
+                    </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="md:col-span-4">
                             <AdminLabel required>Kỹ thuật viên phụ trách</AdminLabel>
                             <AdminSelect
                                 value={techId}
@@ -639,7 +652,7 @@ export default function TechnicalHandlingList() {
                             />
                         </div>
 
-                        <div>
+                        <div className="md:col-span-4">
                             <AdminLabel required>Phân loại nguồn gốc lỗi</AdminLabel>
                             <AdminSelect
                                 value={faultType}
@@ -652,40 +665,40 @@ export default function TechnicalHandlingList() {
                                 ]}
                             />
                         </div>
-                    </div>
 
-                    <div>
-                        <AdminLabel required>Biên bản kiểm tra &amp; Giám định kỹ thuật</AdminLabel>
-                        <AdminTextarea
-                            rows={3}
-                            placeholder="Mô tả nguyên nhân chẩn đoán: Đo xung clock bị mất, tụ đường nguồn chập, cháy chip IO..."
-                            value={inspectionNotes}
-                            onChange={(e) => setInspectionNotes(e.target.value)}
-                        />
-                    </div>
+                        <div className="md:col-span-4">
+                            <AdminLabel required>Cập nhật trạng thái ca</AdminLabel>
+                            <AdminSelect
+                                value={status}
+                                onChange={(e) => setStatus(e.target.value)}
+                                options={[
+                                    { label: 'Chờ tiếp nhận / phân công (PENDING)', value: 'PENDING' },
+                                    { label: 'Đang kiểm tra & xử lý (IN_PROGRESS)', value: 'IN_PROGRESS' },
+                                    { label: 'Đã xử lý xong hoàn tất (COMPLETED)', value: 'COMPLETED' },
+                                    { label: 'Từ chối bảo hành (REJECTED)', value: 'REJECTED' },
+                                ]}
+                            />
+                        </div>
 
-                    <div>
-                        <AdminLabel required>Biện pháp xử lý &amp; Kết quả kiểm thử</AdminLabel>
-                        <AdminTextarea
-                            rows={3}
-                            placeholder="Đã thay thế linh kiện gì, chạy thử nghiệm bằng phần mềm test tải bao nhiêu lâu..."
-                            value={solution}
-                            onChange={(e) => setSolution(e.target.value)}
-                        />
-                    </div>
+                        <div className="md:col-span-6">
+                            <AdminLabel required>Biên bản kiểm tra &amp; Giám định kỹ thuật</AdminLabel>
+                            <AdminTextarea
+                                rows={3}
+                                placeholder="Mô tả nguyên nhân chẩn đoán: Đo xung clock bị mất, tụ đường nguồn chập, cháy chip IO..."
+                                value={inspectionNotes}
+                                onChange={(e) => setInspectionNotes(e.target.value)}
+                            />
+                        </div>
 
-                    <div>
-                        <AdminLabel required>Cập nhật trạng thái ca</AdminLabel>
-                        <AdminSelect
-                            value={status}
-                            onChange={(e) => setStatus(e.target.value)}
-                            options={[
-                                { label: 'Chờ tiếp nhận / phân công (PENDING)', value: 'PENDING' },
-                                { label: 'Đang kiểm tra & xử lý (IN_PROGRESS)', value: 'IN_PROGRESS' },
-                                { label: 'Đã xử lý xong hoàn tất (COMPLETED)', value: 'COMPLETED' },
-                                { label: 'Từ chối bảo hành (REJECTED)', value: 'REJECTED' },
-                            ]}
-                        />
+                        <div className="md:col-span-6">
+                            <AdminLabel required>Biện pháp xử lý &amp; Kết quả kiểm thử</AdminLabel>
+                            <AdminTextarea
+                                rows={3}
+                                placeholder="Đã thay thế linh kiện gì, chạy thử nghiệm bằng phần mềm test tải bao nhiêu lâu..."
+                                value={solution}
+                                onChange={(e) => setSolution(e.target.value)}
+                            />
+                        </div>
                     </div>
 
                     {/* Section Add Spare Part quickly */}
@@ -697,8 +710,8 @@ export default function TechnicalHandlingList() {
                             </span>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                            <div className="sm:col-span-6">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                            <div className="md:col-span-6">
                                 <AdminLabel>Chọn linh kiện từ kho</AdminLabel>
                                 <AdminSelect
                                     value={sparePartProductId}
@@ -719,7 +732,7 @@ export default function TechnicalHandlingList() {
                                     ]}
                                 />
                             </div>
-                            <div className="sm:col-span-2">
+                            <div className="md:col-span-2">
                                 <AdminLabel>SL</AdminLabel>
                                 <AdminInput
                                     type="number"
@@ -729,7 +742,7 @@ export default function TechnicalHandlingList() {
                                     className="font-mono tabular-nums"
                                 />
                             </div>
-                            <div className="sm:col-span-2">
+                            <div className="md:col-span-2">
                                 <AdminLabel>Đơn giá (₫)</AdminLabel>
                                 <AdminInput
                                     type="number"
@@ -739,7 +752,7 @@ export default function TechnicalHandlingList() {
                                     className="font-mono tabular-nums"
                                 />
                             </div>
-                            <div className="sm:col-span-2">
+                            <div className="md:col-span-2">
                                 <AdminButton
                                     variant="secondary"
                                     icon={<Plus className="w-3.5 h-3.5" />}
@@ -753,18 +766,27 @@ export default function TechnicalHandlingList() {
                         </div>
 
                         {selectedRequest?.parts && selectedRequest.parts.length > 0 && (
-                            <div className="mt-3 divide-y divide-slate-200 border border-slate-200 rounded-md bg-white">
-                                {selectedRequest.parts.map((p) => (
-                                    <div
-                                        key={p.id}
-                                        className="px-3 py-2 flex items-center justify-between gap-3 text-xs"
-                                    >
-                                        <span className="font-medium text-slate-900 truncate">{p.productName}</span>
-                                        <span className="text-slate-600 font-mono text-[11px] tabular-nums shrink-0">
-                                            SL {p.quantity} · {p.serialNumbers?.join(', ') || 'Chưa gắn serial'}
-                                        </span>
-                                    </div>
-                                ))}
+                            <div className="mt-3 border border-slate-200 rounded-md overflow-hidden bg-white">
+                                <table className="w-full text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs border-b border-slate-200">
+                                        <tr>
+                                            <th className="px-3 py-2 font-medium">Linh kiện</th>
+                                            <th className="px-3 py-2 font-medium text-right">SL</th>
+                                            <th className="px-3 py-2 font-medium text-right">Serial</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-200">
+                                        {selectedRequest.parts.map((p) => (
+                                            <tr key={p.id}>
+                                                <td className="px-3 py-2 font-medium text-slate-900">{p.productName}</td>
+                                                <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-900">{p.quantity}</td>
+                                                <td className="px-3 py-2 text-right font-mono text-xs text-slate-600 tabular-nums">
+                                                    {p.serialNumbers?.join(', ') || 'Chưa gắn serial'}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
                             </div>
                         )}
                     </div>
@@ -781,27 +803,38 @@ export default function TechnicalHandlingList() {
                 activeTab={detailTab}
                 onTabChange={setDetailTab}
                 footer={
-                    <AdminButton variant="secondary" onClick={() => setIsDetailOpen(false)}>
-                        Đóng
-                    </AdminButton>
+                    <AdminModalFooter
+                        onCancel={() => setIsDetailOpen(false)}
+                        cancelText="Đóng"
+                    />
                 }
             >
                 {selectedRequest && (
                     <div className="space-y-4">
                         {detailTab === 'diagnostic' && (
                             <div className="space-y-4 text-xs">
-                                <div className="px-4 py-3 bg-slate-50 rounded-md border border-slate-200 space-y-1">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="text-sm font-mono font-semibold text-slate-900 tabular-nums">
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 rounded-md border border-slate-200">
+                                    <div>
+                                        <div className="text-slate-500">Mã phiếu</div>
+                                        <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
                                             {selectedRequest.requestCode}
-                                        </span>
-                                        {renderStatusIndicator(selectedRequest.status)}
+                                        </div>
                                     </div>
-                                    <div className="text-slate-500">
-                                        Kỹ thuật viên phụ trách:{' '}
-                                        <span className="font-medium text-slate-900">
+                                    <div>
+                                        <div className="text-slate-500">Tiến độ</div>
+                                        <div className="mt-1">{renderStatusIndicator(selectedRequest.status)}</div>
+                                    </div>
+                                    <div>
+                                        <div className="text-slate-500">Số Serial</div>
+                                        <div className="font-mono font-medium text-slate-900 tabular-nums mt-0.5 truncate">
+                                            {selectedRequest.serialNumber}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div className="text-slate-500">Kỹ thuật viên</div>
+                                        <div className="font-medium text-slate-900 mt-0.5 truncate">
                                             {selectedRequest.technicianName || 'Chưa phân công'}
-                                        </span>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -825,23 +858,27 @@ export default function TechnicalHandlingList() {
                         {detailTab === 'parts' && (
                             <div>
                                 {selectedRequest.parts && selectedRequest.parts.length > 0 ? (
-                                    <div className="divide-y divide-slate-200 border border-slate-200 rounded-md bg-white">
-                                        {selectedRequest.parts.map((part) => (
-                                            <div
-                                                key={part.id}
-                                                className="px-4 py-3 text-xs space-y-1"
-                                            >
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <span className="font-medium text-slate-900">{part.productName}</span>
-                                                    <span className="font-mono text-slate-700 tabular-nums shrink-0">
-                                                        SL: {part.quantity}
-                                                    </span>
-                                                </div>
-                                                <div className="font-mono text-[11px] text-slate-500 tabular-nums">
-                                                    Serial linh kiện: {part.serialNumbers?.join(', ') || 'N/A'}
-                                                </div>
-                                            </div>
-                                        ))}
+                                    <div className="border border-slate-200 rounded-md overflow-hidden bg-white">
+                                        <table className="w-full text-left text-sm">
+                                            <thead className="bg-slate-50 text-slate-600 text-xs border-b border-slate-200">
+                                                <tr>
+                                                    <th className="px-3 py-2 font-medium">Linh kiện</th>
+                                                    <th className="px-3 py-2 font-medium text-right">SL</th>
+                                                    <th className="px-3 py-2 font-medium text-right">Serial linh kiện</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-200">
+                                                {selectedRequest.parts.map((part) => (
+                                                    <tr key={part.id} className="hover:bg-slate-50/70">
+                                                        <td className="px-3 py-2 font-medium text-slate-900">{part.productName}</td>
+                                                        <td className="px-3 py-2 text-right font-mono text-slate-700 tabular-nums">{part.quantity}</td>
+                                                        <td className="px-3 py-2 text-right font-mono text-xs text-slate-500 tabular-nums">
+                                                            {part.serialNumbers?.join(', ') || 'N/A'}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
                                     </div>
                                 ) : (
                                     <div className="p-6 text-center text-xs text-slate-400 bg-slate-50 border border-slate-200 rounded-md">

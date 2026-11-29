@@ -39,6 +39,7 @@ import {
 } from '../../../components/admin/common/table';
 import {
     AdminModal,
+    AdminModalFooter,
     AdminInput,
     AdminButton,
     AdminLabel,
@@ -1344,85 +1345,104 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 title={isStaffTab ? 'Thêm nhân viên mới' : 'Thêm khách hàng mới'}
                 subtitle={
                     isStaffTab
-                        ? 'Tạo tài khoản nhân viên mới phục vụ quản trị và vận hành hệ thống'
+                        ? 'Tạo tài khoản nhân viên phục vụ quản trị và vận hành hệ thống'
                         : 'Tạo tài khoản khách hàng mới cho hệ thống'
                 }
-                icon={Plus}
                 size="lg"
                 tabs={userFormModalTabs}
                 onSubmit={handleAddUser}
-                submitText={
-                    isSubmitting
-                        ? 'Đang tạo...'
-                        : isStaffTab
-                        ? 'Tạo tài khoản nhân viên'
-                        : 'Tạo tài khoản khách hàng'
+                footer={
+                    <AdminModalFooter
+                        onCancel={() => setIsAddModalOpen(false)}
+                        onSubmit={() => {}}
+                        submitType="submit"
+                        isSubmitting={isSubmitting}
+                        submittingText="Đang lưu..."
+                        submitText={isStaffTab ? 'Lưu tài khoản nhân viên' : 'Lưu tài khoản khách hàng'}
+                    />
                 }
             >
                 {(activeTab) => (
                     <div>
                         {/* Tab 1: Thông tin cơ bản */}
                         {activeTab === 'basic' && (
-                            <div className="space-y-4 animate-in fade-in duration-150">
-                                <AdminInput
-                                    label="Tên đăng nhập (Username)"
-                                    required
-                                    value={formData.username}
-                                    onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                                    placeholder="vd: nguyenvana (4 đến 50 ký tự)"
-                                />
-                                <AdminInput
-                                    label="Họ và tên"
-                                    required
-                                    value={formData.fullName}
-                                    onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                                    placeholder="vd: Nguyễn Văn A"
-                                />
-                                <AdminInput
-                                    label="Mật khẩu khởi tạo"
-                                    type="password"
-                                    value={formData.password}
-                                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                                    placeholder="Tối thiểu 8 ký tự (để trống sẽ dùng mặc định: Password123!)"
-                                    helperText="Mật khẩu được mã hóa an toàn trên hệ thống máy chủ trước khi lưu."
-                                />
-                                <AdminInput
-                                    label="Số Căn cước công dân (CCCD / CMND)"
-                                    value={formData.citizenIdentificationCard}
-                                    onChange={(e) =>
-                                        setFormData({ ...formData, citizenIdentificationCard: e.target.value })
-                                    }
-                                    placeholder="vd: 001099012345"
-                                />
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="md:col-span-6">
+                                    <AdminInput
+                                        label="Tên đăng nhập (Username)"
+                                        required
+                                        value={formData.username}
+                                        onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                                        placeholder="vd: nguyenvana (4 đến 50 ký tự)"
+                                        className="font-mono"
+                                    />
+                                </div>
+                                <div className="md:col-span-6">
+                                    <AdminInput
+                                        label="Họ và tên"
+                                        required
+                                        value={formData.fullName}
+                                        onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                                        placeholder="vd: Nguyễn Văn A"
+                                    />
+                                </div>
+                                <div className="md:col-span-6">
+                                    <AdminInput
+                                        label="Mật khẩu khởi tạo"
+                                        type="password"
+                                        value={formData.password}
+                                        onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                                        placeholder="Tối thiểu 8 ký tự (mặc định: Password123!)"
+                                        helperText="Mật khẩu được mã hóa an toàn trên máy chủ."
+                                    />
+                                </div>
+                                <div className="md:col-span-6">
+                                    <AdminInput
+                                        label="Số Căn cước công dân (CCCD / CMND)"
+                                        value={formData.citizenIdentificationCard}
+                                        onChange={(e) =>
+                                            setFormData({ ...formData, citizenIdentificationCard: e.target.value })
+                                        }
+                                        placeholder="vd: 001099012345"
+                                        className="font-mono tabular-nums"
+                                    />
+                                </div>
                             </div>
                         )}
 
                         {/* Tab 2: Thông tin liên hệ */}
                         {activeTab === 'contact' && (
-                            <div className="space-y-4 animate-in fade-in duration-150">
-                                <AdminInput
-                                    label="Địa chỉ Email"
-                                    required
-                                    type="email"
-                                    prefixIcon={Mail}
-                                    value={formData.email}
-                                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                    placeholder="vd: user@example.com"
-                                />
-                                <AdminInput
-                                    label="Số điện thoại"
-                                    type="tel"
-                                    prefixIcon={Phone}
-                                    value={formData.phone}
-                                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                                    placeholder="vd: 0912345678"
-                                />
-                                <AdminInput
-                                    label={isStaffTab ? 'Địa chỉ liên hệ' : 'Địa chỉ giao hàng mặc định'}
-                                    value={formData.address}
-                                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                                    placeholder="vd: 123 Nguyễn Trãi, Hà Nội"
-                                />
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="md:col-span-6">
+                                    <AdminInput
+                                        label="Địa chỉ Email"
+                                        required
+                                        type="email"
+                                        prefixIcon={Mail}
+                                        value={formData.email}
+                                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                        placeholder="vd: user@example.com"
+                                    />
+                                </div>
+                                <div className="md:col-span-6">
+                                    <AdminInput
+                                        label="Số điện thoại"
+                                        type="tel"
+                                        prefixIcon={Phone}
+                                        value={formData.phone}
+                                        onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                                        placeholder="vd: 0912345678"
+                                        className="tabular-nums"
+                                    />
+                                </div>
+                                <div className="md:col-span-12">
+                                    <AdminInput
+                                        label={isStaffTab ? 'Địa chỉ liên hệ' : 'Địa chỉ giao hàng mặc định'}
+                                        value={formData.address}
+                                        onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                                        placeholder="vd: 123 Nguyễn Trãi, Hà Nội"
+                                    />
+                                </div>
                             </div>
                         )}
 
@@ -1443,7 +1463,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                                         key={r.role}
                                                         type="button"
                                                         onClick={() => setFormData({ ...formData, role: r.role })}
-                                                        className={`p-3 rounded-md border text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
+                                                        className={`p-3 rounded-md border text-left transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 ${
                                                             isSelected
                                                                 ? 'border-blue-600 bg-blue-50/50 text-slate-900'
                                                                 : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
@@ -1463,7 +1483,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                         </div>
                                     </div>
                                 ) : (
-                                    <div className="p-3.5 rounded-md border border-slate-200 bg-slate-50 flex items-start gap-3">
+                                    <div className="p-3.5 rounded-md border border-slate-200 bg-slate-50/60 flex items-start gap-3">
                                         <div className="p-2 bg-white text-slate-600 rounded-md border border-slate-200 shrink-0">
                                             <User className="w-4 h-4" />
                                         </div>
@@ -1530,13 +1550,12 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 isOpen={isDetailModalOpen}
                 onClose={() => setIsDetailModalOpen(false)}
                 title={detailUser ? `Chi tiết tài khoản: ${detailUser.fullName}` : 'Chi tiết tài khoản'}
-                subtitle={detailUser ? `@${detailUser.username} • Mã: ${detailUser.id}` : undefined}
-                icon={Eye}
+                subtitle={detailUser ? `@${detailUser.username} · Mã: #${detailUser.id}` : undefined}
                 size="lg"
                 tabs={detailModalTabs}
                 footer={
                     detailUser && (
-                        <div className="flex items-center justify-between w-full">
+                        <AdminModalFooter className="justify-between">
                             <div className="text-xs text-slate-500 hidden sm:block tabular-nums">
                                 Ngày tham gia: <span className="font-semibold text-slate-700">{detailUser.createdAt}</span>
                             </div>
@@ -1568,10 +1587,10 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                     }}
                                     icon={Edit}
                                 >
-                                    Chỉnh sửa
+                                    Chỉnh sửa tài khoản
                                 </AdminButton>
                             </div>
-                        </div>
+                        </AdminModalFooter>
                     )
                 }
             >
@@ -1597,7 +1616,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                                 {renderStatusBadge(detailUser.status)}
                                             </div>
 
-                                            <p className="text-xs text-slate-500 mt-1 flex items-center justify-center sm:justify-start gap-1.5 tabular-nums">
+                                            <p className="text-xs text-slate-500 mt-1 flex items-center justify-center sm:justify-start gap-1.5 font-mono tabular-nums">
                                                 <span>@{detailUser.username}</span>
                                                 <span>·</span>
                                                 <span>ID: #{detailUser.id}</span>
@@ -1605,20 +1624,18 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                         </div>
                                     </div>
 
-                                    {/* Flat Info Grid */}
-                                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
-                                        <div className="space-y-1">
-                                            <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-                                                Tên đăng nhập
-                                            </dt>
-                                            <dd className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                                                <span className="text-xs font-medium text-slate-900 font-mono">
+                                    {/* Metadata Summary Grid */}
+                                    <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md">
+                                        <div className="min-w-0">
+                                            <dt className="text-[11px] font-medium text-slate-500">Tên đăng nhập</dt>
+                                            <dd className="mt-1 flex items-center gap-1.5 min-w-0">
+                                                <span className="text-xs font-medium text-slate-900 font-mono truncate">
                                                     @{detailUser.username}
                                                 </span>
                                                 <button
                                                     type="button"
                                                     onClick={() => handleCopyText(detailUser.username, 'username', 'Tên đăng nhập')}
-                                                    className="p-1 text-slate-400 hover:text-blue-600 rounded-md transition-colors cursor-pointer"
+                                                    className="p-0.5 text-slate-400 hover:text-blue-600 rounded-md transition-colors cursor-pointer shrink-0"
                                                     title="Sao chép tên đăng nhập"
                                                 >
                                                     {copiedField === 'username' ? (
@@ -1630,18 +1647,16 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                             </dd>
                                         </div>
 
-                                        <div className="space-y-1">
-                                            <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-                                                Mã tài khoản (User ID)
-                                            </dt>
-                                            <dd className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                                                <span className="text-xs font-medium text-slate-900 font-mono tabular-nums">
-                                                    {detailUser.id}
+                                        <div className="min-w-0">
+                                            <dt className="text-[11px] font-medium text-slate-500">Mã tài khoản</dt>
+                                            <dd className="mt-1 flex items-center gap-1.5">
+                                                <span className="text-xs font-semibold text-slate-900 font-mono tabular-nums">
+                                                    #{detailUser.id}
                                                 </span>
                                                 <button
                                                     type="button"
                                                     onClick={() => handleCopyText(detailUser.id, 'id', 'Mã tài khoản')}
-                                                    className="p-1 text-slate-400 hover:text-blue-600 rounded-md transition-colors cursor-pointer"
+                                                    className="p-0.5 text-slate-400 hover:text-blue-600 rounded-md transition-colors cursor-pointer shrink-0"
                                                     title="Sao chép mã tài khoản"
                                                 >
                                                     {copiedField === 'id' ? (
@@ -1653,25 +1668,17 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                             </dd>
                                         </div>
 
-                                        <div className="space-y-1">
-                                            <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-                                                Số CCCD / CMND
-                                            </dt>
-                                            <dd className="pb-2 border-b border-slate-100">
-                                                <span className="text-xs font-medium text-slate-900 font-mono tabular-nums">
-                                                    {detailUser.citizenIdentificationCard}
-                                                </span>
+                                        <div className="min-w-0">
+                                            <dt className="text-[11px] font-medium text-slate-500">Số CCCD / CMND</dt>
+                                            <dd className="mt-1 text-xs font-medium text-slate-900 font-mono tabular-nums truncate">
+                                                {detailUser.citizenIdentificationCard}
                                             </dd>
                                         </div>
 
-                                        <div className="space-y-1">
-                                            <dt className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-                                                Ngày tạo tài khoản
-                                            </dt>
-                                            <dd className="pb-2 border-b border-slate-100">
-                                                <span className="text-xs font-medium text-slate-900 tabular-nums">
-                                                    {detailUser.createdAt}
-                                                </span>
+                                        <div className="min-w-0">
+                                            <dt className="text-[11px] font-medium text-slate-500">Ngày tạo</dt>
+                                            <dd className="mt-1 text-xs font-medium text-slate-900 tabular-nums">
+                                                {detailUser.createdAt}
                                             </dd>
                                         </div>
                                     </dl>
@@ -1745,7 +1752,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
 
                             {/* Tab 3: Bảo mật & Trạng thái */}
                             {activeTab === 'security' && (
-                                <div className="p-4 rounded-md border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="p-3.5 rounded-md border border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                     <div>
                                         <h4 className="text-xs font-semibold text-slate-900">Trạng thái kích hoạt</h4>
                                         <p className="text-[11px] text-slate-500 mt-0.5">
@@ -1755,7 +1762,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                     <button
                                         type="button"
                                         onClick={() => handleOpenToggleStatusModal(detailUser)}
-                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
+                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer shrink-0 focus:outline-none focus:ring-1 focus:ring-blue-600 ${
                                             detailUser.status === 'ACTIVE'
                                                 ? 'border-rose-200 text-rose-700 bg-white hover:bg-rose-50'
                                                 : 'border-emerald-200 text-emerald-700 bg-white hover:bg-emerald-50'
@@ -1785,83 +1792,108 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 isOpen={isEditModalOpen}
                 onClose={() => !isSubmitting && setIsEditModalOpen(false)}
                 title={editingUser ? `Chỉnh sửa: ${editingUser.fullName}` : 'Chỉnh sửa tài khoản'}
-                subtitle="Cập nhật thông tin tài khoản, phân quyền và trạng thái hoạt động trên máy chủ"
-                icon={Edit}
+                subtitle="Cập nhật thông tin tài khoản, phân quyền và trạng thái hoạt động"
                 size="lg"
                 tabs={userFormModalTabs}
                 onSubmit={handleUpdateUser}
-                submitText={isSubmitting ? 'Đang lưu...' : 'Lưu thay đổi'}
+                footer={
+                    <AdminModalFooter
+                        onCancel={() => setIsEditModalOpen(false)}
+                        onSubmit={() => {}}
+                        submitType="submit"
+                        isSubmitting={isSubmitting}
+                        submittingText="Đang lưu..."
+                        submitText="Lưu tài khoản"
+                    />
+                }
             >
                 {(activeTab) => (
                     <div>
                         {/* Tab 1: Thông tin cơ bản */}
                         {activeTab === 'basic' && (
-                            <div className="space-y-4 animate-in fade-in duration-150">
-                                <AdminInput
-                                    label="Tên đăng nhập (Username)"
-                                    required
-                                    value={editFormData.username}
-                                    onChange={(e) => setEditFormData({ ...editFormData, username: e.target.value })}
-                                />
-                                <AdminInput
-                                    label="Họ và tên"
-                                    required
-                                    value={editFormData.fullName}
-                                    onChange={(e) => setEditFormData({ ...editFormData, fullName: e.target.value })}
-                                />
-                                <AdminInput
-                                    label="Mật khẩu mới"
-                                    type="password"
-                                    value={editFormData.password}
-                                    onChange={(e) => setEditFormData({ ...editFormData, password: e.target.value })}
-                                    placeholder="Để trống nếu không muốn đổi mật khẩu"
-                                    helperText="Chỉ điền vào ô này nếu cần đặt lại mật khẩu mới (tối thiểu 8 ký tự)."
-                                />
-                                <AdminInput
-                                    label="Số Căn cước công dân (CCCD / CMND)"
-                                    value={editFormData.citizenIdentificationCard}
-                                    onChange={(e) =>
-                                        setEditFormData({
-                                            ...editFormData,
-                                            citizenIdentificationCard: e.target.value,
-                                        })
-                                    }
-                                    placeholder="vd: 001099012345"
-                                />
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="md:col-span-6">
+                                    <AdminInput
+                                        label="Tên đăng nhập (Username)"
+                                        required
+                                        value={editFormData.username}
+                                        onChange={(e) => setEditFormData({ ...editFormData, username: e.target.value })}
+                                        className="font-mono"
+                                    />
+                                </div>
+                                <div className="md:col-span-6">
+                                    <AdminInput
+                                        label="Họ và tên"
+                                        required
+                                        value={editFormData.fullName}
+                                        onChange={(e) => setEditFormData({ ...editFormData, fullName: e.target.value })}
+                                    />
+                                </div>
+                                <div className="md:col-span-6">
+                                    <AdminInput
+                                        label="Mật khẩu mới"
+                                        type="password"
+                                        value={editFormData.password}
+                                        onChange={(e) => setEditFormData({ ...editFormData, password: e.target.value })}
+                                        placeholder="Để trống nếu không đổi mật khẩu"
+                                        helperText="Tối thiểu 8 ký tự nếu đặt lại mật khẩu."
+                                    />
+                                </div>
+                                <div className="md:col-span-6">
+                                    <AdminInput
+                                        label="Số Căn cước công dân (CCCD / CMND)"
+                                        value={editFormData.citizenIdentificationCard}
+                                        onChange={(e) =>
+                                            setEditFormData({
+                                                ...editFormData,
+                                                citizenIdentificationCard: e.target.value,
+                                            })
+                                        }
+                                        placeholder="vd: 001099012345"
+                                        className="font-mono tabular-nums"
+                                    />
+                                </div>
                             </div>
                         )}
 
                         {/* Tab 2: Thông tin liên hệ */}
                         {activeTab === 'contact' && (
-                            <div className="space-y-4 animate-in fade-in duration-150">
-                                <AdminInput
-                                    label="Địa chỉ Email"
-                                    required
-                                    type="email"
-                                    prefixIcon={Mail}
-                                    value={editFormData.email}
-                                    onChange={(e) =>
-                                        setEditFormData({ ...editFormData, email: e.target.value })
-                                    }
-                                />
-                                <AdminInput
-                                    label="Số điện thoại"
-                                    type="tel"
-                                    prefixIcon={Phone}
-                                    value={editFormData.phone}
-                                    onChange={(e) =>
-                                        setEditFormData({ ...editFormData, phone: e.target.value })
-                                    }
-                                    placeholder="vd: 0912345678"
-                                />
-                                <AdminInput
-                                    label={isStaffTab ? 'Địa chỉ liên hệ' : 'Địa chỉ giao hàng'}
-                                    value={editFormData.address}
-                                    onChange={(e) =>
-                                        setEditFormData({ ...editFormData, address: e.target.value })
-                                    }
-                                    placeholder="vd: 123 Nguyễn Trãi, Hà Nội"
-                                />
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="md:col-span-6">
+                                    <AdminInput
+                                        label="Địa chỉ Email"
+                                        required
+                                        type="email"
+                                        prefixIcon={Mail}
+                                        value={editFormData.email}
+                                        onChange={(e) =>
+                                            setEditFormData({ ...editFormData, email: e.target.value })
+                                        }
+                                    />
+                                </div>
+                                <div className="md:col-span-6">
+                                    <AdminInput
+                                        label="Số điện thoại"
+                                        type="tel"
+                                        prefixIcon={Phone}
+                                        value={editFormData.phone}
+                                        onChange={(e) =>
+                                            setEditFormData({ ...editFormData, phone: e.target.value })
+                                        }
+                                        placeholder="vd: 0912345678"
+                                        className="tabular-nums"
+                                    />
+                                </div>
+                                <div className="md:col-span-12">
+                                    <AdminInput
+                                        label={isStaffTab ? 'Địa chỉ liên hệ' : 'Địa chỉ giao hàng'}
+                                        value={editFormData.address}
+                                        onChange={(e) =>
+                                            setEditFormData({ ...editFormData, address: e.target.value })
+                                        }
+                                        placeholder="vd: 123 Nguyễn Trãi, Hà Nội"
+                                    />
+                                </div>
                             </div>
                         )}
 
@@ -1883,7 +1915,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                                     onClick={() =>
                                                         setEditFormData({ ...editFormData, role: r.role })
                                                     }
-                                                    className={`p-3 rounded-md border text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
+                                                    className={`p-3 rounded-md border text-left transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 ${
                                                         isSelected
                                                             ? 'border-blue-600 bg-blue-50/50 text-slate-900'
                                                             : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
@@ -1959,36 +1991,23 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 <AdminModal
                     isOpen={isRoleModalOpen}
                     onClose={() => !isSubmitting && setIsRoleModalOpen(false)}
-                    title="Thiết Lập Phân Quyền"
-                    icon={Key}
+                    title="Thiết lập phân quyền"
+                    subtitle={`${selectedUser.fullName} · ${selectedUser.email}`}
                     size="sm"
                     footer={
-                        <div className="flex items-center justify-end gap-3 w-full">
-                            <AdminButton
-                                type="button"
-                                variant="secondary"
-                                onClick={() => setIsRoleModalOpen(false)}
-                                disabled={isSubmitting}
-                            >
-                                Hủy bỏ
-                            </AdminButton>
-                            <AdminButton
-                                type="button"
-                                variant="primary"
-                                onClick={handleSaveRole}
-                                disabled={isSubmitting}
-                                isLoading={isSubmitting}
-                                loadingText="Đang lưu..."
-                                icon={Save}
-                            >
-                                Lưu Phân Quyền
-                            </AdminButton>
-                        </div>
+                        <AdminModalFooter
+                            onCancel={() => setIsRoleModalOpen(false)}
+                            onSubmit={handleSaveRole}
+                            isSubmitting={isSubmitting}
+                            submittingText="Đang lưu..."
+                            submitText="Lưu phân quyền"
+                            submitIcon={Save}
+                        />
                     }
                 >
                     <div className="space-y-4">
-                        <div className="flex items-center gap-3 pb-3 border-b border-slate-200">
-                            <div className="w-9 h-9 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center justify-center shrink-0 select-none">
+                        <div className="flex items-center gap-3 p-3 rounded-md border border-slate-200 bg-slate-50/60">
+                            <div className="w-9 h-9 rounded-md bg-white text-slate-700 border border-slate-200 text-xs font-semibold flex items-center justify-center shrink-0 select-none">
                                 {getUserInitials(selectedUser.fullName, selectedUser.username)}
                             </div>
                             <div className="min-w-0">
@@ -1998,27 +2017,29 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                         </div>
 
                         <div className="space-y-1.5">
-                            <AdminLabel>Chọn vai trò mới:</AdminLabel>
-                            {ROLE_OPTIONS.map((r) => (
-                                <button
-                                    key={r.role}
-                                    type="button"
-                                    onClick={() => setRoleFormRole(r.role)}
-                                    className={`w-full p-2.5 rounded-md border text-left flex items-center justify-between transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
-                                        roleFormRole === r.role
-                                            ? 'border-blue-600 bg-blue-50/50 text-slate-900 font-semibold'
-                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-medium'
-                                    }`}
-                                >
-                                    <div className="flex items-center gap-2">
-                                        <r.icon className={`w-4 h-4 ${roleFormRole === r.role ? 'text-blue-600' : 'text-slate-400'}`} />
-                                        <span className="text-xs">{r.title}</span>
-                                    </div>
-                                    {roleFormRole === r.role && (
-                                        <Check className="w-4 h-4 text-blue-600" />
-                                    )}
-                                </button>
-                            ))}
+                            <AdminLabel>Chọn vai trò mới</AdminLabel>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                {ROLE_OPTIONS.map((r) => (
+                                    <button
+                                        key={r.role}
+                                        type="button"
+                                        onClick={() => setRoleFormRole(r.role)}
+                                        className={`w-full p-2.5 rounded-md border text-left flex items-center justify-between transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 ${
+                                            roleFormRole === r.role
+                                                ? 'border-blue-600 bg-blue-50/50 text-slate-900 font-semibold'
+                                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-medium'
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            <r.icon className={`w-4 h-4 ${roleFormRole === r.role ? 'text-blue-600' : 'text-slate-400'}`} />
+                                            <span className="text-xs">{r.title}</span>
+                                        </div>
+                                        {roleFormRole === r.role && (
+                                            <Check className="w-4 h-4 text-blue-600" />
+                                        )}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     </div>
                 </AdminModal>
@@ -2034,7 +2055,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 message={
                     <span>
                         Bạn có chắc chắn muốn xóa tài khoản{' '}
-                        <strong className="text-gray-900 font-bold">
+                        <strong className="text-slate-900 font-semibold">
                             "{deleteTargetUser?.fullName}"
                         </strong>{' '}
                         khỏi hệ thống?
@@ -2074,14 +2095,14 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                         <strong
                             className={
                                 statusTargetUser?.status === 'ACTIVE'
-                                    ? 'text-amber-600 font-bold'
-                                    : 'text-emerald-600 font-bold'
+                                    ? 'text-amber-600 font-semibold'
+                                    : 'text-emerald-600 font-semibold'
                             }
                         >
                             {statusTargetUser?.status === 'ACTIVE' ? 'tạm khóa' : 'mở khóa kích hoạt lại'}
                         </strong>{' '}
                         tài khoản{' '}
-                        <strong className="text-gray-900 font-bold">
+                        <strong className="text-slate-900 font-semibold">
                             "{statusTargetUser?.fullName}"
                         </strong>{' '}
                         (@{statusTargetUser?.username}) không?

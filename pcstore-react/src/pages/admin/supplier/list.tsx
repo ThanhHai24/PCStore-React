@@ -24,6 +24,7 @@ import {
 } from '../../../components/admin/common/table';
 import {
     AdminModal,
+    AdminModalFooter,
     AdminInput,
     AdminSelect,
     AdminButton,
@@ -995,7 +996,7 @@ export default function SupplierList() {
             />
 
             {/* ========================================================================= */}
-            {/* ADD SUPPLIER MODAL (Flat 2-column form, no nested cards)                  */}
+            {/* ADD SUPPLIER MODAL (High-density 12-column form)                          */}
             {/* ========================================================================= */}
             <AdminModal
                 isOpen={isAddModalOpen}
@@ -1004,111 +1005,113 @@ export default function SupplierList() {
                 subtitle="Nhập thông tin doanh nghiệp, mã số thuế và đầu mối liên hệ"
                 size="lg"
                 footer={
-                    <div className="flex items-center justify-end gap-2.5 w-full">
-                        <AdminButton
-                            type="button"
-                            variant="secondary"
-                            onClick={() => setIsAddModalOpen(false)}
-                            disabled={isSubmitting}
-                        >
-                            Hủy bỏ
-                        </AdminButton>
-                        <AdminButton
-                            type="button"
-                            variant="primary"
-                            onClick={handleSaveAdd}
-                            disabled={isSubmitting}
-                            isLoading={isSubmitting}
-                            loadingText="Đang lưu..."
-                        >
-                            Lưu nhà cung cấp
-                        </AdminButton>
-                    </div>
+                    <AdminModalFooter
+                        onCancel={() => setIsAddModalOpen(false)}
+                        onSubmit={handleSaveAdd}
+                        cancelText="Hủy bỏ"
+                        submitText="Lưu nhà cung cấp"
+                        isSubmitting={isSubmitting}
+                        submittingText="Đang lưu..."
+                    />
                 }
             >
                 <div className="space-y-5">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <AdminInput
-                            label="Tên nhà cung cấp"
-                            required
-                            placeholder="Ví dụ: Công ty TNHH Asus Việt Nam..."
-                            value={addForm.name}
-                            onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
-                        />
-                        <AdminInput
-                            label="Mã nhà cung cấp"
-                            required
-                            placeholder="Ví dụ: NCC_ASUS, NCC_FPT..."
-                            value={addForm.code}
-                            onChange={(e) =>
-                                setAddForm({ ...addForm, code: e.target.value.toUpperCase() })
-                            }
-                            className="font-mono uppercase font-semibold tabular-nums"
-                        />
-                        <AdminInput
-                            label="Mã số thuế doanh nghiệp (MST)"
-                            placeholder="Ví dụ: 0312345678"
-                            value={addForm.taxCode}
-                            onChange={(e) => setAddForm({ ...addForm, taxCode: e.target.value })}
-                            className="font-mono tabular-nums"
-                        />
-                        <AdminSelect
-                            label="Trạng thái hoạt động"
-                            value={addForm.status}
-                            options={supplierStatusOptions}
-                            onChange={(e) =>
-                                setAddForm({
-                                    ...addForm,
-                                    status: e.target.value as BackendSupplierStatus,
-                                })
-                            }
-                        />
-                    </div>
-
-                    <div className="border-t border-slate-200 pt-4 space-y-4">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="md:col-span-7">
                             <AdminInput
-                                label="Người đại diện liên hệ"
-                                placeholder="Ví dụ: Nguyễn Văn A"
-                                value={addForm.contactPerson}
-                                onChange={(e) =>
-                                    setAddForm({ ...addForm, contactPerson: e.target.value })
-                                }
+                                label="Tên nhà cung cấp"
+                                required
+                                placeholder="Ví dụ: Công ty TNHH Asus Việt Nam..."
+                                value={addForm.name}
+                                onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
                             />
+                        </div>
+                        <div className="md:col-span-5">
                             <AdminInput
-                                label="Số điện thoại liên hệ"
-                                type="tel"
-                                placeholder="Ví dụ: 0901234567 hoặc +84901234567"
-                                value={addForm.phoneNumber}
+                                label="Mã nhà cung cấp"
+                                required
+                                placeholder="Ví dụ: NCC_ASUS, NCC_FPT..."
+                                value={addForm.code}
                                 onChange={(e) =>
-                                    setAddForm({ ...addForm, phoneNumber: e.target.value })
+                                    setAddForm({ ...addForm, code: e.target.value.toUpperCase() })
                                 }
+                                className="font-mono uppercase font-semibold tabular-nums"
+                            />
+                        </div>
+                        <div className="md:col-span-6">
+                            <AdminInput
+                                label="Mã số thuế doanh nghiệp (MST)"
+                                placeholder="Ví dụ: 0312345678"
+                                value={addForm.taxCode}
+                                onChange={(e) => setAddForm({ ...addForm, taxCode: e.target.value })}
                                 className="font-mono tabular-nums"
                             />
                         </div>
+                        <div className="md:col-span-6">
+                            <AdminSelect
+                                label="Trạng thái hoạt động"
+                                value={addForm.status}
+                                options={supplierStatusOptions}
+                                onChange={(e) =>
+                                    setAddForm({
+                                        ...addForm,
+                                        status: e.target.value as BackendSupplierStatus,
+                                    })
+                                }
+                            />
+                        </div>
+                    </div>
 
-                        <AdminInput
-                            label="Email chính thức"
-                            required
-                            type="email"
-                            placeholder="contact@nhacungcap.vn"
-                            value={addForm.email}
-                            onChange={(e) => setAddForm({ ...addForm, email: e.target.value })}
-                        />
-
-                        <AdminTextarea
-                            label="Địa chỉ trụ sở / Kho xuất hàng"
-                            rows={3}
-                            placeholder="Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành phố..."
-                            value={addForm.address}
-                            onChange={(e) => setAddForm({ ...addForm, address: e.target.value })}
-                        />
+                    <div className="border-t border-slate-200 pt-4">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="md:col-span-4">
+                                <AdminInput
+                                    label="Người đại diện liên hệ"
+                                    placeholder="Ví dụ: Nguyễn Văn A"
+                                    value={addForm.contactPerson}
+                                    onChange={(e) =>
+                                        setAddForm({ ...addForm, contactPerson: e.target.value })
+                                    }
+                                />
+                            </div>
+                            <div className="md:col-span-4">
+                                <AdminInput
+                                    label="Số điện thoại liên hệ"
+                                    type="tel"
+                                    placeholder="0901234567 hoặc +84..."
+                                    value={addForm.phoneNumber}
+                                    onChange={(e) =>
+                                        setAddForm({ ...addForm, phoneNumber: e.target.value })
+                                    }
+                                    className="font-mono tabular-nums"
+                                />
+                            </div>
+                            <div className="md:col-span-4">
+                                <AdminInput
+                                    label="Email chính thức"
+                                    required
+                                    type="email"
+                                    placeholder="contact@nhacungcap.vn"
+                                    value={addForm.email}
+                                    onChange={(e) => setAddForm({ ...addForm, email: e.target.value })}
+                                />
+                            </div>
+                            <div className="md:col-span-12">
+                                <AdminTextarea
+                                    label="Địa chỉ trụ sở / Kho xuất hàng"
+                                    rows={3}
+                                    placeholder="Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành phố..."
+                                    value={addForm.address}
+                                    onChange={(e) => setAddForm({ ...addForm, address: e.target.value })}
+                                />
+                            </div>
+                        </div>
                     </div>
                 </div>
             </AdminModal>
 
             {/* ========================================================================= */}
-            {/* EDIT SUPPLIER MODAL (Flat 2-column form, no nested cards)                 */}
+            {/* EDIT SUPPLIER MODAL (High-density 12-column form)                         */}
             {/* ========================================================================= */}
             {editForm && (
                 <AdminModal
@@ -1118,107 +1121,109 @@ export default function SupplierList() {
                     subtitle={`Cập nhật thông tin nhà cung cấp mã [${editForm.code}]`}
                     size="lg"
                     footer={
-                        <div className="flex items-center justify-end gap-2.5 w-full">
-                            <AdminButton
-                                type="button"
-                                variant="secondary"
-                                onClick={() => setIsEditModalOpen(false)}
-                                disabled={isSubmitting}
-                            >
-                                Hủy bỏ
-                            </AdminButton>
-                            <AdminButton
-                                type="button"
-                                variant="primary"
-                                onClick={handleSaveEdit}
-                                disabled={isSubmitting}
-                                isLoading={isSubmitting}
-                                loadingText="Đang lưu..."
-                            >
-                                Lưu thay đổi
-                            </AdminButton>
-                        </div>
+                        <AdminModalFooter
+                            onCancel={() => setIsEditModalOpen(false)}
+                            onSubmit={handleSaveEdit}
+                            cancelText="Hủy bỏ"
+                            submitText="Cập nhật nhà cung cấp"
+                            isSubmitting={isSubmitting}
+                            submittingText="Đang lưu..."
+                        />
                     }
                 >
                     <div className="space-y-5">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <AdminInput
-                                label="Tên nhà cung cấp"
-                                required
-                                value={editForm.name}
-                                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                            />
-                            <AdminInput
-                                label="Mã nhà cung cấp"
-                                required
-                                value={editForm.code}
-                                onChange={(e) =>
-                                    setEditForm({
-                                        ...editForm,
-                                        code: e.target.value.toUpperCase(),
-                                    })
-                                }
-                                className="font-mono uppercase font-semibold tabular-nums"
-                            />
-                            <AdminInput
-                                label="Mã số thuế doanh nghiệp (MST)"
-                                value={editForm.taxCode}
-                                onChange={(e) =>
-                                    setEditForm({ ...editForm, taxCode: e.target.value })
-                                }
-                                className="font-mono tabular-nums"
-                            />
-                            <AdminSelect
-                                label="Trạng thái hoạt động"
-                                value={editForm.status}
-                                options={supplierStatusOptions}
-                                onChange={(e) =>
-                                    setEditForm({
-                                        ...editForm,
-                                        status: e.target.value as BackendSupplierStatus,
-                                    })
-                                }
-                            />
-                        </div>
-
-                        <div className="border-t border-slate-200 pt-4 space-y-4">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="md:col-span-7">
                                 <AdminInput
-                                    label="Người đại diện liên hệ"
-                                    value={editForm.contactPerson}
-                                    onChange={(e) =>
-                                        setEditForm({ ...editForm, contactPerson: e.target.value })
-                                    }
+                                    label="Tên nhà cung cấp"
+                                    required
+                                    value={editForm.name}
+                                    onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
                                 />
+                            </div>
+                            <div className="md:col-span-5">
                                 <AdminInput
-                                    label="Số điện thoại liên hệ"
-                                    type="tel"
-                                    value={editForm.phoneNumber}
+                                    label="Mã nhà cung cấp"
+                                    required
+                                    value={editForm.code}
                                     onChange={(e) =>
-                                        setEditForm({ ...editForm, phoneNumber: e.target.value })
+                                        setEditForm({
+                                            ...editForm,
+                                            code: e.target.value.toUpperCase(),
+                                        })
+                                    }
+                                    className="font-mono uppercase font-semibold tabular-nums"
+                                />
+                            </div>
+                            <div className="md:col-span-6">
+                                <AdminInput
+                                    label="Mã số thuế doanh nghiệp (MST)"
+                                    value={editForm.taxCode}
+                                    onChange={(e) =>
+                                        setEditForm({ ...editForm, taxCode: e.target.value })
                                     }
                                     className="font-mono tabular-nums"
                                 />
                             </div>
+                            <div className="md:col-span-6">
+                                <AdminSelect
+                                    label="Trạng thái hoạt động"
+                                    value={editForm.status}
+                                    options={supplierStatusOptions}
+                                    onChange={(e) =>
+                                        setEditForm({
+                                            ...editForm,
+                                            status: e.target.value as BackendSupplierStatus,
+                                        })
+                                    }
+                                />
+                            </div>
+                        </div>
 
-                            <AdminInput
-                                label="Email chính thức"
-                                required
-                                type="email"
-                                value={editForm.email}
-                                onChange={(e) =>
-                                    setEditForm({ ...editForm, email: e.target.value })
-                                }
-                            />
-
-                            <AdminTextarea
-                                label="Địa chỉ trụ sở / Kho xuất hàng"
-                                rows={3}
-                                value={editForm.address}
-                                onChange={(e) =>
-                                    setEditForm({ ...editForm, address: e.target.value })
-                                }
-                            />
+                        <div className="border-t border-slate-200 pt-4">
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="md:col-span-4">
+                                    <AdminInput
+                                        label="Người đại diện liên hệ"
+                                        value={editForm.contactPerson}
+                                        onChange={(e) =>
+                                            setEditForm({ ...editForm, contactPerson: e.target.value })
+                                        }
+                                    />
+                                </div>
+                                <div className="md:col-span-4">
+                                    <AdminInput
+                                        label="Số điện thoại liên hệ"
+                                        type="tel"
+                                        value={editForm.phoneNumber}
+                                        onChange={(e) =>
+                                            setEditForm({ ...editForm, phoneNumber: e.target.value })
+                                        }
+                                        className="font-mono tabular-nums"
+                                    />
+                                </div>
+                                <div className="md:col-span-4">
+                                    <AdminInput
+                                        label="Email chính thức"
+                                        required
+                                        type="email"
+                                        value={editForm.email}
+                                        onChange={(e) =>
+                                            setEditForm({ ...editForm, email: e.target.value })
+                                        }
+                                    />
+                                </div>
+                                <div className="md:col-span-12">
+                                    <AdminTextarea
+                                        label="Địa chỉ trụ sở / Kho xuất hàng"
+                                        rows={3}
+                                        value={editForm.address}
+                                        onChange={(e) =>
+                                            setEditForm({ ...editForm, address: e.target.value })
+                                        }
+                                    />
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </AdminModal>
@@ -1239,20 +1244,20 @@ export default function SupplierList() {
                             </span>
                         </div>
                     }
-                    subtitle={`Hồ sơ chi tiết nhà cung cấp`}
+                    subtitle="Hồ sơ chi tiết nhà cung cấp"
                     size="xl"
                     tabs={detailModalTabs}
                     activeTab={activeDetailTab}
                     onTabChange={(tabId) => setActiveDetailTab(tabId as 'overview' | 'orders')}
                     footer={
-                        <div className="flex items-center justify-between w-full gap-3">
+                        <AdminModalFooter className="justify-between">
                             <span className="text-xs text-slate-500 tabular-nums">
                                 Ngày tạo: <strong className="font-medium text-slate-700">{selectedSupplier.createdDate}</strong>
                             </span>
                             <div className="flex items-center gap-2">
                                 <AdminButton
                                     type="button"
-                                    variant="outline"
+                                    variant="secondary"
                                     size="sm"
                                     onClick={() => {
                                         setIsDetailModalOpen(false);
@@ -1271,57 +1276,62 @@ export default function SupplierList() {
                                     Đóng
                                 </AdminButton>
                             </div>
-                        </div>
+                        </AdminModalFooter>
                     }
                 >
                     {activeDetailTab === 'overview' && (
                         <div className="space-y-4">
-                            {/* Flat Company Summary Header */}
-                            <div className="p-4 rounded-md bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                                <div className="flex items-center gap-3 min-w-0">
-                                    <div className="w-11 h-11 rounded-md bg-white border border-slate-200 text-slate-700 font-semibold text-sm shrink-0 flex items-center justify-center">
-                                        {getInitials(selectedSupplier.name, selectedSupplier.code)}
-                                    </div>
-                                    <div className="min-w-0">
-                                        <div className="flex items-center gap-2.5 flex-wrap">
-                                            <h3 className="text-base font-semibold text-slate-900">
-                                                {selectedSupplier.name}
-                                            </h3>
-                                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
-                                                <span
-                                                    className={`w-1.5 h-1.5 rounded-full ${selectedSupplier.status === 'ACTIVE'
-                                                        ? 'bg-emerald-500'
-                                                        : 'bg-slate-400'
-                                                        }`}
-                                                />
-                                                {selectedSupplier.status === 'ACTIVE'
-                                                    ? 'Đang hợp tác'
-                                                    : 'Ngừng hợp tác'}
-                                            </span>
-                                        </div>
-                                        <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                                            Mã số thuế:{' '}
-                                            <span className="font-mono font-medium text-slate-800">
-                                                {selectedSupplier.taxCode}
-                                            </span>
-                                        </div>
+                            {/* Metadata Summary Grid */}
+                            <div className="border border-slate-200 rounded-md grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 text-sm">
+                                <div>
+                                    <div className="text-xs text-slate-500">Mã định danh NCC</div>
+                                    <div className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5">
+                                        {selectedSupplier.code}
                                     </div>
                                 </div>
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        handleCopy(selectedSupplier.taxCode, 'Mã số thuế')
-                                    }
-                                    className="px-3 py-1.5 rounded-md bg-white border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                                >
-                                    <Copy className="w-3.5 h-3.5 text-slate-400" />
-                                    Copy MST
-                                </button>
+                                <div>
+                                    <div className="text-xs text-slate-500">Mã số thuế (MST)</div>
+                                    <div className="flex items-center gap-1.5 mt-0.5">
+                                        <span className="font-mono tabular-nums font-semibold text-slate-900">
+                                            {selectedSupplier.taxCode}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleCopy(selectedSupplier.taxCode, 'Mã số thuế')}
+                                            className="p-0.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
+                                            title="Sao chép MST"
+                                        >
+                                            <Copy className="w-3.5 h-3.5" />
+                                        </button>
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="text-xs text-slate-500">Trạng thái</div>
+                                    <div className="mt-1">
+                                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                                            <span
+                                                className={`w-1.5 h-1.5 rounded-full ${selectedSupplier.status === 'ACTIVE'
+                                                    ? 'bg-emerald-500'
+                                                    : 'bg-slate-400'
+                                                    }`}
+                                            />
+                                            {selectedSupplier.status === 'ACTIVE'
+                                                ? 'Đang hợp tác'
+                                                : 'Ngừng hợp tác'}
+                                        </span>
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="text-xs text-slate-500">Cập nhật gần nhất</div>
+                                    <div className="text-slate-700 font-medium tabular-nums text-xs mt-1">
+                                        {selectedSupplier.lastModifiedDate || selectedSupplier.createdDate}
+                                    </div>
+                                </div>
                             </div>
 
-                            {/* Flat Contact & Address Specification Table */}
+                            {/* Contact & Address Specification Grid */}
                             <div className="border border-slate-200 rounded-md bg-white divide-y divide-slate-200 text-sm">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+                                <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200">
                                     <div className="p-3.5">
                                         <div className="text-xs text-slate-500">Người đại diện</div>
                                         <div className="font-medium text-slate-900 mt-0.5">
@@ -1343,8 +1353,6 @@ export default function SupplierList() {
                                             )}
                                         </div>
                                     </div>
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
                                     <div className="p-3.5">
                                         <div className="text-xs text-slate-500">Email chính thức</div>
                                         <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
@@ -1355,12 +1363,6 @@ export default function SupplierList() {
                                             >
                                                 {selectedSupplier.email}
                                             </a>
-                                        </div>
-                                    </div>
-                                    <div className="p-3.5">
-                                        <div className="text-xs text-slate-500">Mã định danh NCC</div>
-                                        <div className="font-mono tabular-nums font-medium text-slate-900 mt-0.5">
-                                            {selectedSupplier.code}
                                         </div>
                                     </div>
                                 </div>
@@ -1401,32 +1403,32 @@ export default function SupplierList() {
                                 </div>
                             ) : supplierOrders.length > 0 ? (
                                 <div className="border border-slate-200 rounded-md overflow-x-auto">
-                                    <table className="w-full text-xs text-left">
-                                        <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                                    <table className="w-full text-sm text-left">
+                                        <thead className="bg-slate-50 text-slate-600 text-xs font-semibold border-b border-slate-200">
                                             <tr>
-                                                <th className="px-3.5 py-2.5">Mã đơn nhập</th>
-                                                <th className="px-3.5 py-2.5">Tên đơn</th>
-                                                <th className="px-3.5 py-2.5">Thời điểm đặt</th>
-                                                <th className="px-3.5 py-2.5 text-right">Tổng giá trị</th>
-                                                <th className="px-3.5 py-2.5">Trạng thái</th>
+                                                <th className="py-2 px-3">Mã đơn nhập</th>
+                                                <th className="py-2 px-3">Tên đơn</th>
+                                                <th className="py-2 px-3">Thời điểm đặt</th>
+                                                <th className="py-2 px-3 text-right">Tổng giá trị</th>
+                                                <th className="py-2 px-3">Trạng thái</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-200/80 bg-white">
                                             {supplierOrders.map((order: any) => (
                                                 <tr key={order.id} className="hover:bg-slate-50/80">
-                                                    <td className="px-3.5 py-2.5 font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
+                                                    <td className="py-2 px-3 font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
                                                         {order.code}
                                                     </td>
-                                                    <td className="px-3.5 py-2.5 text-slate-700 font-medium">
+                                                    <td className="py-2 px-3 text-slate-700 font-medium">
                                                         {order.name}
                                                     </td>
-                                                    <td className="px-3.5 py-2.5 text-slate-600 tabular-nums whitespace-nowrap">
+                                                    <td className="py-2 px-3 text-slate-600 tabular-nums whitespace-nowrap">
                                                         {formatDateTime(order.orderDate)}
                                                     </td>
-                                                    <td className="px-3.5 py-2.5 font-semibold text-slate-900 text-right tabular-nums whitespace-nowrap">
+                                                    <td className="py-2 px-3 font-semibold text-slate-900 text-right tabular-nums whitespace-nowrap">
                                                         {Number(order.totalAmount || 0).toLocaleString('vi-VN')} ₫
                                                     </td>
-                                                    <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                                    <td className="py-2 px-3 whitespace-nowrap">
                                                         {renderOrderStatusIndicator(order.status)}
                                                     </td>
                                                 </tr>

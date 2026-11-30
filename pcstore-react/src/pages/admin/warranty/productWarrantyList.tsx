@@ -44,6 +44,8 @@ import {
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
+import { usePermission } from '../../../hooks/usePermission';
+import { PERMISSIONS } from '../../../config/rbac';
 import { adminWarrantyService } from '../../../services/adminWarrantyService';
 import type {
     ProductWarrantyItem,
@@ -54,6 +56,14 @@ import type {
 export default function ProductWarrantyList() {
     const navigate = useNavigate();
     const { addToast } = useToast();
+    const { hasPermission, hasAnyPermission } = usePermission();
+
+    const canActivateWarranty = hasPermission(PERMISSIONS.PRODUCT_WARRANTY_ACTIVATE);
+    const canIntakeWarranty = hasAnyPermission([
+        PERMISSIONS.WARRANTY_REQUESTS_CONFIRM,
+        PERMISSIONS.PRODUCT_WARRANTY_ACTIVATE,
+    ]);
+    const canViewWarrantyHistory = hasPermission(PERMISSIONS.WARRANTY_HISTORY_VIEW);
 
     // Data State
     const [loading, setLoading] = useState<boolean>(true);
@@ -449,36 +459,48 @@ export default function ProductWarrantyList() {
                     onView={() => handleOpenDetail(item)}
                     viewLabel="Xem chi tiết bảo hành"
                     actions={[
-                        {
-                            key: 'intake',
-                            label: 'Tiếp nhận bảo hành',
-                            description: 'Tạo phiếu tiếp nhận bảo hành cho Serial này',
-                            icon: Wrench,
-                            variant: 'warning',
-                            onClick: () => handleOpenIntake(item),
-                        },
-                        {
-                            key: 'extend',
-                            label: 'Gia hạn bảo hành',
-                            description: 'Cộng thêm số tháng bảo hành',
-                            icon: Calendar,
-                            variant: 'success',
-                            onClick: () => handleOpenExtend(item),
-                        },
-                        {
-                            key: 'history',
-                            label: 'Tra cứu lịch sử bảo hành',
-                            description: 'Xem toàn bộ dòng thời gian bảo hành',
-                            icon: History,
-                            variant: 'primary',
-                            onClick: () =>
-                                navigate(
-                                    `/admin/warranty/history?serial=${encodeURIComponent(
-                                        item.serialNumber
-                                    )}`
-                                ),
-                        },
-                        ...(item.active
+                        ...(canIntakeWarranty
+                            ? [
+                                  {
+                                      key: 'intake',
+                                      label: 'Tiếp nhận bảo hành',
+                                      description: 'Tạo phiếu tiếp nhận bảo hành cho Serial này',
+                                      icon: Wrench,
+                                      variant: 'warning' as const,
+                                      onClick: () => handleOpenIntake(item),
+                                  },
+                              ]
+                            : []),
+                        ...(canActivateWarranty
+                            ? [
+                                  {
+                                      key: 'extend',
+                                      label: 'Gia hạn bảo hành',
+                                      description: 'Cộng thêm số tháng bảo hành',
+                                      icon: Calendar,
+                                      variant: 'success' as const,
+                                      onClick: () => handleOpenExtend(item),
+                                  },
+                              ]
+                            : []),
+                        ...(canViewWarrantyHistory
+                            ? [
+                                  {
+                                      key: 'history',
+                                      label: 'Tra cứu lịch sử bảo hành',
+                                      description: 'Xem toàn bộ dòng thời gian bảo hành',
+                                      icon: History,
+                                      variant: 'primary' as const,
+                                      onClick: () =>
+                                          navigate(
+                                              `/admin/warranty/history?serial=${encodeURIComponent(
+                                                  item.serialNumber
+                                              )}`
+                                          ),
+                                  },
+                              ]
+                            : []),
+                        ...(canActivateWarranty && item.active
                             ? [
                                   {
                                       key: 'void',
@@ -635,12 +657,16 @@ export default function ProductWarrantyList() {
                     <AdminModalFooter
                         onCancel={() => setIsDetailOpen(false)}
                         cancelText="Đóng"
-                        onSubmit={() => {
-                            setIsDetailOpen(false);
-                            if (selectedWarranty) handleOpenIntake(selectedWarranty);
-                        }}
-                        submitText="Tiếp nhận bảo hành máy này"
-                        submitIcon={Wrench}
+                        onSubmit={
+                            canIntakeWarranty
+                                ? () => {
+                                      setIsDetailOpen(false);
+                                      if (selectedWarranty) handleOpenIntake(selectedWarranty);
+                                  }
+                                : undefined
+                        }
+                        submitText={canIntakeWarranty ? 'Tiếp nhận bảo hành máy này' : undefined}
+                        submitIcon={canIntakeWarranty ? Wrench : undefined}
                     />
                 }
             >

@@ -185,15 +185,19 @@ function mapTimelineType(rawType?: string): WarrantyTimelineEvent['type'] {
   if (
     upper === 'SALE' ||
     upper === 'WARRANTY_ACTIVE' ||
-    upper === 'REQUEST_CREATE' ||
-    upper === 'DIAGNOSIS' ||
-    upper === 'PART_REPLACE' ||
+    upper === 'INTAKE' ||
+    upper === 'INSPECTION' ||
+    upper === 'PARTS' ||
+    upper === 'REPAIR' ||
     upper === 'COMPLETE' ||
-    upper === 'EXTEND' ||
-    upper === 'VOID'
+    upper === 'REJECT'
   ) {
     return upper;
   }
+  if (upper === 'REQUEST_CREATE') return 'INTAKE';
+  if (upper === 'DIAGNOSIS') return 'INSPECTION';
+  if (upper === 'PART_REPLACE') return 'PARTS';
+  if (upper === 'VOID') return 'REJECT';
   return 'WARRANTY_ACTIVE';
 }
 
@@ -351,7 +355,7 @@ export const warrantyLookupService = {
       timestamp: ev.timestamp || computed.startDate,
       title: ev.title || 'Sự kiện bảo hành',
       description: ev.description || '',
-      actor: ev.actor,
+      actor: ev.actor || 'Hệ thống',
       type: mapTimelineType(ev.type),
       badgeColor: ev.badgeColor,
     }));

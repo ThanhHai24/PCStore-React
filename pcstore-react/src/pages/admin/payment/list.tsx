@@ -45,6 +45,9 @@ import {
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
+import { Can } from '../../../components/auth/Can';
+import { usePermission } from '../../../hooks/usePermission';
+import { PERMISSIONS } from '../../../config/rbac';
 import { adminPaymentService, formatVND } from '../../../services/adminPaymentService';
 import type { ZaloPayCreateResponse } from '../../../services/paymentService';
 import type {
@@ -86,6 +89,8 @@ const METHOD_META: Record<
 
 export default function PaymentManagementList() {
     const { addToast } = useToast();
+    const { hasPermission } = usePermission();
+    const canEditPayment = hasPermission(PERMISSIONS.PAYMENT_METHODS_EDIT);
 
     const [activeSection, setActiveSection] = useState<'TRANSACTIONS' | 'METHODS'>('TRANSACTIONS');
 
@@ -627,7 +632,7 @@ export default function PaymentManagementList() {
                             icon: Printer,
                             onClick: () => adminPaymentService.printReceipt(txn),
                         },
-                        ...(txn.status === 'PENDING' && txn.method === 'COD'
+                        ...(canEditPayment && txn.status === 'PENDING' && txn.method === 'COD'
                             ? [
                                   {
                                       key: 'confirm-cod',
@@ -637,7 +642,7 @@ export default function PaymentManagementList() {
                                   },
                               ]
                             : []),
-                        ...(txn.status === 'PENDING' && txn.method === 'ZALOPAY'
+                        ...(canEditPayment && txn.status === 'PENDING' && txn.method === 'ZALOPAY'
                             ? [
                                   {
                                       key: 'sync-zalopay',
@@ -728,14 +733,16 @@ export default function PaymentManagementList() {
                                 <span>Xuất CSV</span>
                             </button>
 
-                            <button
-                                type="button"
-                                onClick={handleOpenCreate}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
-                            >
-                                <Plus className="w-3.5 h-3.5" />
-                                <span>Tạo giao dịch</span>
-                            </button>
+                            <Can perform={PERMISSIONS.PAYMENT_METHODS_CREATE}>
+                                <button
+                                    type="button"
+                                    onClick={handleOpenCreate}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                                >
+                                    <Plus className="w-3.5 h-3.5" />
+                                    <span>Tạo giao dịch</span>
+                                </button>
+                            </Can>
                         </>
                     )}
                 </div>

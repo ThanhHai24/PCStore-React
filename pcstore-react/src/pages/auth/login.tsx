@@ -9,6 +9,11 @@ import {
     Loader2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import {
+    isAdminPortalRole,
+    getDefaultRouteForRole,
+    canAccessAdminPath,
+} from '../../config/rbac';
 
 export const Login: React.FC = () => {
     const { user, login } = useAuth();
@@ -18,20 +23,25 @@ export const Login: React.FC = () => {
     const redirectParam = searchParams.get('redirect');
     const from = (location.state as any)?.from || redirectParam;
 
+    const resolvePostLoginRoute = (rawRole?: string | null): string => {
+        if (isAdminPortalRole(rawRole)) {
+            if (
+                from &&
+                typeof from === 'string' &&
+                from.startsWith('/admin') &&
+                canAccessAdminPath(rawRole, from)
+            ) {
+                return from;
+            }
+            return getDefaultRouteForRole(rawRole);
+        }
+        return from && typeof from === 'string' && !from.startsWith('/admin') ? from : '/account';
+    };
+
     // If already logged in, redirect to appropriate page
     useEffect(() => {
         if (user) {
-            if (
-                user.role === 'ADMIN' ||
-                user.role === 'MANAGER' ||
-                user.role.startsWith('STAFF')
-            ) {
-                const target = from && typeof from === 'string' && from.startsWith('/admin') ? from : '/admin';
-                navigate(target, { replace: true });
-            } else {
-                const target = from && typeof from === 'string' && !from.startsWith('/admin') ? from : '/account';
-                navigate(target, { replace: true });
-            }
+            navigate(resolvePostLoginRoute(user.role), { replace: true });
         }
     }, [user, navigate, from]);
 
@@ -57,18 +67,8 @@ export const Login: React.FC = () => {
                 password: loginPassword,
             });
 
-            // Redirect admin, manager, or staff to /admin; customers to /account
-            if (
-                loggedUser.role === 'ADMIN' ||
-                loggedUser.role === 'MANAGER' ||
-                loggedUser.role.startsWith('STAFF')
-            ) {
-                const target = from && typeof from === 'string' && from.startsWith('/admin') ? from : '/admin';
-                navigate(target, { replace: true });
-            } else {
-                const target = from && typeof from === 'string' && !from.startsWith('/admin') ? from : '/account';
-                navigate(target, { replace: true });
-            }
+            // Redirect admin/manager/staff to their default operational route; customers to /account
+            navigate(resolvePostLoginRoute(loggedUser.role), { replace: true });
         } catch (err: any) {
             setLoginError(err.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin.');
         } finally {

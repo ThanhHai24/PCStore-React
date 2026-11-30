@@ -44,6 +44,9 @@ import {
 import { useToast } from '../../../components/admin/common/toast';
 import { ConfirmModal, useConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useAuth } from '../../../context/AuthContext';
+import { Can } from '../../../components/auth/Can';
+import { usePermission } from '../../../hooks/usePermission';
+import { PERMISSIONS } from '../../../config/rbac';
 import { orderFulfillmentService } from '../../../services/orderFulfillmentService';
 import type {
     OrderFulfillmentRecord,
@@ -84,6 +87,10 @@ export default function HandoverList() {
     const { confirm, confirmModalProps } = useConfirmModal();
     const navigate = useNavigate();
     const { user } = useAuth();
+    const { hasPermission } = usePermission();
+
+    const canCreateHandover = hasPermission(PERMISSIONS.HANDOVERS_CREATE);
+    const canChangeHandoverStatus = hasPermission(PERMISSIONS.HANDOVERS_STATUS);
 
     // Data State
     const [fulfillments, setFulfillments] = useState<OrderFulfillmentRecord[]>([]);
@@ -541,67 +548,74 @@ export default function HandoverList() {
             header: 'Trạng thái',
             render: (rec) => renderFulfillmentStatusIndicator(rec.fulfillmentStatus),
         },
-        {
-            key: 'actions',
-            header: 'Thao tác',
-            align: 'right',
-            render: (rec) => {
-                const isWaitingHandover = rec.fulfillmentStatus === 'PACKED_WAITING_HANDOVER';
-                return (
-                    <AdminActionDropdown
-                        maxInline={3}
-                        actions={[
-                            {
-                                key: 'handover-carrier',
-                                label: 'Bàn giao ĐVVC',
-                                icon: Truck,
-                                variant: 'primary',
-                                highlight: true,
-                                hidden: !isWaitingHandover,
-                                onClick: () => handleOpenHandoverModal(rec),
-                            },
-                            {
-                                key: 'confirm-delivery',
-                                label: 'Giao thành công (Khách hàng đã nhận hàng & Hoàn tất)',
-                                icon: CheckCircle2,
-                                variant: 'success',
-                                highlight: true,
-                                hidden: isWaitingHandover || rec.fulfillmentStatus === 'COMPLETED',
-                                onClick: () => handleConfirmCustomerDelivery(rec),
-                            },
-                            {
-                                key: 'shipping-tracking',
-                                label: 'Chi tiết vận chuyển',
-                                icon: ExternalLink,
-                                variant: 'primary',
-                                hidden: isWaitingHandover,
-                                onClick: () => {
-                                    setTrackingRecord(rec);
-                                    setIsTrackingModalOpen(true);
-                                },
-                            },
-                        ]}
-                        moreActions={
-                            isWaitingHandover
-                                ? []
-                                : [
+        ...(activeTab === 'waiting_handover' && !canCreateHandover
+            ? []
+            : [
+                  {
+                      key: 'actions',
+                      header: 'Thao tác',
+                      align: 'right' as const,
+                      render: (rec: OrderFulfillmentRecord) => {
+                          const isWaitingHandover = rec.fulfillmentStatus === 'PACKED_WAITING_HANDOVER';
+                          return (
+                              <AdminActionDropdown
+                                  maxInline={3}
+                                  actions={[
                                       {
-                                          key: 'print-handover',
-                                          label: 'In biên bản bàn giao',
-                                          description: 'Xuất bản in biên bản bàn giao ĐVVC',
-                                          icon: Printer,
+                                          key: 'handover-carrier',
+                                          label: 'Bàn giao ĐVVC',
+                                          icon: Truck,
                                           variant: 'primary',
+                                          highlight: true,
+                                          hidden: !canCreateHandover || !isWaitingHandover,
+                                          onClick: () => handleOpenHandoverModal(rec),
+                                      },
+                                      {
+                                          key: 'confirm-delivery',
+                                          label: 'Giao thành công (Khách hàng đã nhận hàng & Hoàn tất)',
+                                          icon: CheckCircle2,
+                                          variant: 'success',
+                                          highlight: true,
+                                          hidden:
+                                              !canChangeHandoverStatus ||
+                                              isWaitingHandover ||
+                                              rec.fulfillmentStatus === 'COMPLETED',
+                                          onClick: () => handleConfirmCustomerDelivery(rec),
+                                      },
+                                      {
+                                          key: 'shipping-tracking',
+                                          label: 'Chi tiết vận chuyển',
+                                          icon: ExternalLink,
+                                          variant: 'primary',
+                                          hidden: isWaitingHandover,
                                           onClick: () => {
-                                              setPrintRecord(rec);
-                                              setIsPrintModalOpen(true);
+                                              setTrackingRecord(rec);
+                                              setIsTrackingModalOpen(true);
                                           },
                                       },
-                                  ]
-                        }
-                    />
-                );
-            },
-        },
+                                  ]}
+                                  moreActions={
+                                      isWaitingHandover
+                                          ? []
+                                          : [
+                                                {
+                                                    key: 'print-handover',
+                                                    label: 'In biên bản bàn giao',
+                                                    description: 'Xuất bản in biên bản bàn giao ĐVVC',
+                                                    icon: Printer,
+                                                    variant: 'primary',
+                                                    onClick: () => {
+                                                        setPrintRecord(rec);
+                                                        setIsPrintModalOpen(true);
+                                                    },
+                                                },
+                                            ]
+                                  }
+                              />
+                          );
+                      },
+                  },
+              ]),
     ];
 
     // Filter fields configuration for AdminFilter
@@ -1075,7 +1089,7 @@ export default function HandoverList() {
                             >
                                 Đóng
                             </AdminButton>
-                            {trackingRecord.fulfillmentStatus !== 'COMPLETED' && (
+                            {canChangeHandoverStatus && trackingRecord.fulfillmentStatus !== 'COMPLETED' && (
                                 <AdminButton
                                     type="button"
                                     variant="primary"
@@ -1128,13 +1142,15 @@ export default function HandoverList() {
                                 <h3 className="font-semibold text-sm text-slate-900 tabular-nums">
                                     Tiến trình giao hàng ({trackingRecord.carrierTimeline.length})
                                 </h3>
-                                <button
-                                    type="button"
-                                    onClick={() => setIsSimulateEventModalOpen(true)}
-                                    className="border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
-                                >
-                                    + Cập nhật tiến độ ĐVVC
-                                </button>
+                                <Can perform={PERMISSIONS.HANDOVERS_EDIT}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsSimulateEventModalOpen(true)}
+                                        className="border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
+                                    >
+                                        + Cập nhật tiến độ ĐVVC
+                                    </button>
+                                </Can>
                             </div>
 
                             <div className="divide-y divide-slate-200 border border-slate-200 rounded-md bg-white">

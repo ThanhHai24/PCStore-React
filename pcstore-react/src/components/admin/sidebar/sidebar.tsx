@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
-import { canAccessAdminPath } from '../../../utils/rbac';
+import { canShowInAdminMenu, normalizeRole, ROLE_LABELS } from '../../../config/rbac';
 import {
     LayoutDashboard,
     Package,
@@ -209,17 +209,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed = false, onToggle })
     const { user } = useAuth();
     const [openSubmenuId, setOpenSubmenuId] = useState<string | null>(null);
 
+    const normalizedRole = normalizeRole(user?.role);
+    const roleLabel = normalizedRole ? ROLE_LABELS[normalizedRole] : 'Admin Portal';
+
     const visibleNavItems = useMemo(() => {
         return navItems
             .map((item) => {
                 if (item.children) {
                     const allowedChildren = item.children.filter((sub) =>
-                        canAccessAdminPath(user?.role, sub.path)
+                        canShowInAdminMenu(user?.role, sub.path)
                     );
                     if (allowedChildren.length === 0) return null;
                     return { ...item, children: allowedChildren };
                 }
-                if (item.path && !canAccessAdminPath(user?.role, item.path)) {
+                if (item.path && !canShowInAdminMenu(user?.role, item.path)) {
                     return null;
                 }
                 return item;
@@ -252,21 +255,22 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed = false, onToggle })
                 }`}
         >
             {/* Brand Header */}
-            <div className="h-16 border-b border-gray-100 flex items-center justify-between px-4">
+            <div className="h-16 border-b border-slate-200 flex items-center justify-between px-4">
                 <div className="flex items-center gap-3 min-w-0">
                     <div className="w-8 h-8 rounded-md bg-blue-600 flex items-center justify-center text-white font-semibold text-xs flex-shrink-0">
                         PC
                     </div>
                     {!collapsed && (
-                        <div className="min-w-0 whitespace-nowrap">
-                            <h2 className="text-sm font-bold text-gray-900 leading-tight">PC Store</h2>
-                            <span className="text-[10px] text-blue-600 font-semibold flex items-center gap-1">
-                                <ShieldCheck className="w-3 h-3 text-blue-600" /> Admin Portal
+                        <div className="min-w-0">
+                            <h2 className="text-sm font-semibold text-slate-900 leading-tight truncate">PC Store</h2>
+                            <span className="text-[11px] text-blue-600 font-medium flex items-center gap-1 truncate">
+                                <ShieldCheck className="w-3 h-3 text-blue-600 shrink-0" />
+                                <span className="truncate">{roleLabel}</span>
                             </span>
                         </div>
                     )}
                 </div>
-                <div className="w-6" />
+                <div className="w-2" />
             </div>
 
             {/* Navigation list */}

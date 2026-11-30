@@ -46,6 +46,9 @@ import {
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
+import { Can } from '../../../components/auth/Can';
+import { usePermission } from '../../../hooks/usePermission';
+import { PERMISSIONS } from '../../../config/rbac';
 import { adminProductService } from '../../../services/adminProductService';
 import { adminCategoryService } from '../../../services/adminCategoryService';
 import { adminBrandService } from '../../../services/adminBrandService';
@@ -157,6 +160,8 @@ export default function WarehouseInventoryList() {
     const { toast } = useToast();
     const location = useLocation();
     const navigate = useNavigate();
+    const { hasPermission } = usePermission();
+    const canChangeProductStatus = hasPermission(PERMISSIONS.PRODUCTS_STATUS);
 
     // Data States
     const [inventoryItems, setInventoryItems] = useState<WarehouseInventoryItemUI[]>([]);
@@ -805,14 +810,18 @@ export default function WarehouseInventoryList() {
                     onView={() => handleOpenDetail(item)}
                     viewLabel="Xem Thẻ kho & Danh sách Serial"
                     actions={[
-                        {
-                            key: 'status-change',
-                            label: 'Đổi trạng thái kinh doanh kho',
-                            description: 'Cập nhật trạng thái mở bán / hết hàng',
-                            icon: SlidersHorizontal,
-                            variant: 'warning',
-                            onClick: () => handleOpenStatusChange(item),
-                        },
+                        ...(canChangeProductStatus
+                            ? [
+                                  {
+                                      key: 'status-change',
+                                      label: 'Đổi trạng thái kinh doanh kho',
+                                      description: 'Cập nhật trạng thái mở bán / hết hàng',
+                                      icon: SlidersHorizontal,
+                                      variant: 'warning' as const,
+                                      onClick: () => handleOpenStatusChange(item),
+                                  },
+                              ]
+                            : []),
                         {
                             key: 'lookup-serials',
                             label: 'Tra cứu Serial sản phẩm',
@@ -868,14 +877,16 @@ export default function WarehouseInventoryList() {
                         <span>Làm mới</span>
                     </button>
 
-                    <button
-                        type="button"
-                        onClick={handleExportInventoryCSV}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                    >
-                        <Download className="w-4 h-4 text-slate-500" />
-                        <span>Xuất CSV</span>
-                    </button>
+                    <Can perform={PERMISSIONS.INVENTORY_EXPORT}>
+                        <button
+                            type="button"
+                            onClick={handleExportInventoryCSV}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                        >
+                            <Download className="w-4 h-4 text-slate-500" />
+                            <span>Xuất CSV</span>
+                        </button>
+                    </Can>
                 </div>
             </div>
 

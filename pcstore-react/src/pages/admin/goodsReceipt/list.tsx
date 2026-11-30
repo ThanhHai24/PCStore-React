@@ -47,6 +47,8 @@ import {
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
+import { usePermission } from '../../../hooks/usePermission';
+import { PERMISSIONS } from '../../../config/rbac';
 import { adminGoodsReceiptService } from '../../../services/adminGoodsReceiptService';
 import { adminPurchaseOrderService } from '../../../services/adminPurchaseOrderService';
 import { adminSupplierService } from '../../../services/adminSupplierService';
@@ -289,6 +291,12 @@ export const SERIAL_STATUS_CONFIG: Record<
 export default function GoodsReceiptList() {
     const { toast } = useToast();
     const location = useLocation();
+    const { hasPermission } = usePermission();
+
+    const isInboundReadOnlyView = location.pathname.toLowerCase().includes('/warehouse/inbound');
+    const canCreateReceipt = !isInboundReadOnlyView && hasPermission(PERMISSIONS.RECEIPTS_CREATE);
+    const canEditReceipt = !isInboundReadOnlyView && hasPermission(PERMISSIONS.RECEIPTS_EDIT);
+    const canDeleteReceipt = !isInboundReadOnlyView && hasPermission(PERMISSIONS.RECEIPTS_DELETE);
 
     // Data State
     const [rawReceipts, setRawReceipts] = useState<GoodsReceiptResponse[]>([]);
@@ -1407,10 +1415,10 @@ export default function GoodsReceiptList() {
                 <AdminActionDropdown
                     onView={() => handleViewDetail(item)}
                     viewLabel="Xem chi tiết phiếu nhập & Serial"
-                    onEdit={item.status === 'DRAFT' ? () => handleOpenEditModal(item) : undefined}
+                    onEdit={canEditReceipt && item.status === 'DRAFT' ? () => handleOpenEditModal(item) : undefined}
                     editLabel="Chỉnh sửa thông tin phiếu nhập"
                     actions={[
-                        ...(item.status === 'DRAFT' || item.status === 'PENDING'
+                        ...(canEditReceipt && (item.status === 'DRAFT' || item.status === 'PENDING')
                             ? [
                                   {
                                       key: 'scan-serial',
@@ -1430,7 +1438,7 @@ export default function GoodsReceiptList() {
                             description: 'Gửi sang trạng thái PENDING',
                             icon: Send,
                             variant: 'primary',
-                            hidden: item.status !== 'DRAFT',
+                            hidden: !canEditReceipt || item.status !== 'DRAFT',
                             onClick: () => handleRequestStatusAction(item, 'PENDING'),
                         },
                         {
@@ -1439,7 +1447,7 @@ export default function GoodsReceiptList() {
                             description: 'Cập nhật tồn kho & Serial (CONFIRMED)',
                             icon: CheckCircle2,
                             variant: 'success',
-                            hidden: item.status !== 'PENDING',
+                            hidden: !canEditReceipt || item.status !== 'PENDING',
                             onClick: () => handleRequestStatusAction(item, 'CONFIRMED'),
                         },
                         {
@@ -1448,13 +1456,13 @@ export default function GoodsReceiptList() {
                             description: 'Từ chối lô hàng này (REJECTED)',
                             icon: XCircle,
                             variant: 'danger',
-                            hidden: item.status !== 'PENDING',
+                            hidden: !canEditReceipt || item.status !== 'PENDING',
                             dividerBefore: true,
                             onClick: () => handleRequestStatusAction(item, 'REJECTED'),
                         },
                     ]}
                     onDelete={
-                        item.status === 'DRAFT' ? () => setDeleteTargetReceipt(item) : undefined
+                        canDeleteReceipt && item.status === 'DRAFT' ? () => setDeleteTargetReceipt(item) : undefined
                     }
                     deleteLabel="Xóa phiếu nhập nháp"
                     deleteDescription="Xóa phiếu nhập đang ở trạng thái nháp"
@@ -1568,14 +1576,16 @@ export default function GoodsReceiptList() {
                 onFilterChange={handleFilterChange}
                 onReset={handleResetFilters}
                 actions={
-                    <button
-                        type="button"
-                        onClick={handleOpenAddModal}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                    >
-                        <Plus className="w-4 h-4" />
-                        <span>Tạo phiếu nhập hàng</span>
-                    </button>
+                    canCreateReceipt ? (
+                        <button
+                            type="button"
+                            onClick={handleOpenAddModal}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                        >
+                            <Plus className="w-4 h-4" />
+                            <span>Tạo phiếu nhập hàng</span>
+                        </button>
+                    ) : undefined
                 }
             />
 

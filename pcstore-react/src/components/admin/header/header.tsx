@@ -8,6 +8,9 @@ import {
     User as UserIcon,
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
+import { usePermission } from '../../../hooks/usePermission';
+import { PERMISSIONS } from '../../../config/rbac';
+import { Can } from '../../auth/Can';
 import { NotificationBell } from './notificationBell';
 
 interface HeaderProps {
@@ -17,6 +20,7 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
     const navigate = useNavigate();
     const { user, logout } = useAuth();
+    const { roleLabel } = usePermission();
     const [showUserMenu, setShowUserMenu] = useState(false);
 
     const handleLogout = () => {
@@ -39,7 +43,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
 
             {/* Right side: Storefront Link & Dropdowns */}
             <div className="flex items-center gap-2 sm:gap-3">
-                {/* Notification Dropdown (Prompt 074) */}
+                {/* Notification Dropdown */}
                 <NotificationBell />
 
                 {/* User Profile Dropdown */}
@@ -59,37 +63,41 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                     </button>
 
                     {showUserMenu && (
-                        <div className="absolute right-0 mt-2 w-56 bg-white text-gray-800 border border-gray-100 rounded-2xl shadow-2xl py-2 z-50 animate-in fade-in slide-in-from-top-2">
-                            <div className="px-4 py-2.5 border-b border-gray-100">
-                                <p className="text-xs font-bold text-gray-900">{user?.fullName || 'Admin PCStore'}</p>
-                                <p className="text-[11px] text-gray-500">{user?.email || 'admin@pcstore.com'}</p>
-                                {user?.role && (
-                                    <span className="inline-block mt-1 text-[9px] font-bold bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">
-                                        {user.role}
+                        <div className="absolute right-0 mt-2 w-60 bg-white text-slate-800 border border-slate-200 rounded-md shadow-sm py-2 z-50">
+                            <div className="px-4 py-2.5 border-b border-slate-200">
+                                <p className="text-xs font-semibold text-slate-900">{user?.fullName || 'Admin PCStore'}</p>
+                                <p className="text-[11px] text-slate-500 truncate">{user?.email || 'admin@pcstore.com'}</p>
+                                {(roleLabel || user?.role) && (
+                                    <span className="inline-block mt-1.5 text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded">
+                                        {roleLabel || user?.role}
                                     </span>
                                 )}
                             </div>
                             <div className="py-1">
                                 <Link
-                                    to="/admin/settings"
-                                    className="flex items-center gap-2.5 px-4 py-2 text-xs text-gray-700 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+                                    to="/account"
+                                    onClick={() => setShowUserMenu(false)}
+                                    className="flex items-center gap-2.5 px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition-colors"
                                 >
-                                    <UserIcon className="w-4 h-4 text-gray-400" />
+                                    <UserIcon className="w-4 h-4 text-slate-400" />
                                     <span>Hồ sơ cá nhân</span>
                                 </Link>
-                                <Link
-                                    to="/admin/settings"
-                                    className="flex items-center gap-2.5 px-4 py-2 text-xs text-gray-700 hover:bg-blue-50 hover:text-blue-600 transition-colors"
-                                >
-                                    <SlidersHorizontal className="w-4 h-4 text-gray-400" />
-                                    <span>Cấu hình hệ thống</span>
-                                </Link>
+                                <Can perform={PERMISSIONS.SYSTEM_LOGS_VIEW}>
+                                    <Link
+                                        to="/admin/logs"
+                                        onClick={() => setShowUserMenu(false)}
+                                        className="flex items-center gap-2.5 px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition-colors"
+                                    >
+                                        <SlidersHorizontal className="w-4 h-4 text-slate-400" />
+                                        <span>Nhật ký hệ thống</span>
+                                    </Link>
+                                </Can>
                             </div>
-                            <div className="border-t border-gray-100 pt-1">
+                            <div className="border-t border-slate-200 pt-1">
                                 <button
                                     type="button"
                                     onClick={handleLogout}
-                                    className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-bold text-red-600 hover:bg-red-50 transition-colors text-left"
+                                    className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors text-left"
                                 >
                                     <LogOut className="w-4 h-4" />
                                     <span>Đăng xuất</span>

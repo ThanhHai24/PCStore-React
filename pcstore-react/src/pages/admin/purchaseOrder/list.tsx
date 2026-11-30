@@ -53,6 +53,9 @@ import {
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
+import { Can } from '../../../components/auth/Can';
+import { usePermission } from '../../../hooks/usePermission';
+import { PERMISSIONS } from '../../../config/rbac';
 import { adminPurchaseOrderService } from '../../../services/adminPurchaseOrderService';
 import { adminSupplierService } from '../../../services/adminSupplierService';
 import { adminProductService } from '../../../services/adminProductService';
@@ -217,6 +220,13 @@ export const STATUS_CONFIG: Record<
 export default function PurchaseOrderList() {
     const { toast } = useToast();
     const navigate = useNavigate();
+    const { hasPermission } = usePermission();
+
+    const canCreatePO = hasPermission(PERMISSIONS.PURCHASE_ORDERS_CREATE);
+    const canEditPO = hasPermission(PERMISSIONS.PURCHASE_ORDERS_EDIT);
+    const canDeletePO = hasPermission(PERMISSIONS.PURCHASE_ORDERS_DELETE);
+    const canChangePOStatus = hasPermission(PERMISSIONS.PURCHASE_ORDERS_STATUS);
+    const canCreateReceipt = hasPermission(PERMISSIONS.RECEIPTS_CREATE);
 
     // Data State
     const [rawOrders, setRawOrders] = useState<PurchaseOrderResponse[]>([]);
@@ -1219,7 +1229,7 @@ export default function PurchaseOrderList() {
                     <AdminActionDropdown
                         onView={() => handleOpenDetail(order)}
                         viewLabel="Xem chi tiết đơn"
-                        onEdit={isDraft ? (e) => handleOpenEdit(order, e) : undefined}
+                        onEdit={canEditPO && isDraft ? (e) => handleOpenEdit(order, e) : undefined}
                         editLabel="Chỉnh sửa đơn nháp"
                         actions={[
                             {
@@ -1238,7 +1248,7 @@ export default function PurchaseOrderList() {
                                 description: 'Tạo phiếu nhập kho từ đơn PO này',
                                 icon: Ticket,
                                 variant: 'success',
-                                hidden: !isApproved,
+                                hidden: !canCreateReceipt || !isApproved,
                                 onClick: () =>
                                     navigate(
                                         `/admin/import-ticket?purchaseOrderId=${order.numericId}`
@@ -1250,12 +1260,12 @@ export default function PurchaseOrderList() {
                                 description: 'Hủy bỏ đơn đặt hàng này',
                                 icon: Ban,
                                 variant: 'danger',
-                                hidden: !(isDraft || isPending || isApproved),
+                                hidden: !canChangePOStatus || !(isDraft || isPending || isApproved),
                                 dividerBefore: true,
                                 onClick: (e) => handlePromptStatusChange(order, 'CANCELLED', e),
                             },
                         ]}
-                        onDelete={isDraft ? (e) => handleOpenDelete(order, e) : undefined}
+                        onDelete={canDeletePO && isDraft ? (e) => handleOpenDelete(order, e) : undefined}
                         deleteLabel="Xóa đơn nháp"
                         deleteDescription="Xóa vĩnh viễn đơn nháp này"
                     />
@@ -1439,14 +1449,16 @@ export default function PurchaseOrderList() {
                 onFilterChange={handleFilterChange}
                 onReset={handleResetFilters}
                 actions={
-                    <button
-                        type="button"
-                        onClick={handleOpenAdd}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                    >
-                        <Plus className="w-4 h-4" />
-                        <span>Tạo đơn nhập hàng</span>
-                    </button>
+                    canCreatePO ? (
+                        <button
+                            type="button"
+                            onClick={handleOpenAdd}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                        >
+                            <Plus className="w-4 h-4" />
+                            <span>Tạo đơn nhập hàng</span>
+                        </button>
+                    ) : undefined
                 }
             />
 
@@ -1522,42 +1534,48 @@ export default function PurchaseOrderList() {
                                 </AdminButton>
                                 {selectedOrder.status === 'DRAFT' && (
                                     <>
-                                        <AdminButton
-                                            type="button"
-                                            variant="danger"
-                                            size="sm"
-                                            onClick={() => handleOpenDelete(selectedOrder)}
-                                        >
-                                            Xóa đơn nháp
-                                        </AdminButton>
-                                        <AdminButton
-                                            type="button"
-                                            variant="secondary"
-                                            size="sm"
-                                            onClick={() => {
-                                                setIsDetailModalOpen(false);
-                                                handleOpenEdit(selectedOrder);
-                                            }}
-                                            icon={Edit}
-                                        >
-                                            Chỉnh sửa
-                                        </AdminButton>
-                                        <AdminButton
-                                            type="button"
-                                            variant="primary"
-                                            size="sm"
-                                            onClick={() =>
-                                                handlePromptStatusChange(selectedOrder, 'PENDING')
-                                            }
-                                            icon={Send}
-                                        >
-                                            Gửi duyệt
-                                        </AdminButton>
+                                        <Can perform={PERMISSIONS.PURCHASE_ORDERS_DELETE}>
+                                            <AdminButton
+                                                type="button"
+                                                variant="danger"
+                                                size="sm"
+                                                onClick={() => handleOpenDelete(selectedOrder)}
+                                            >
+                                                Xóa đơn nháp
+                                            </AdminButton>
+                                        </Can>
+                                        <Can perform={PERMISSIONS.PURCHASE_ORDERS_EDIT}>
+                                            <AdminButton
+                                                type="button"
+                                                variant="secondary"
+                                                size="sm"
+                                                onClick={() => {
+                                                    setIsDetailModalOpen(false);
+                                                    handleOpenEdit(selectedOrder);
+                                                }}
+                                                icon={Edit}
+                                            >
+                                                Chỉnh sửa
+                                            </AdminButton>
+                                        </Can>
+                                        <Can perform={PERMISSIONS.PURCHASE_ORDERS_STATUS}>
+                                            <AdminButton
+                                                type="button"
+                                                variant="primary"
+                                                size="sm"
+                                                onClick={() =>
+                                                    handlePromptStatusChange(selectedOrder, 'PENDING')
+                                                }
+                                                icon={Send}
+                                            >
+                                                Gửi duyệt
+                                            </AdminButton>
+                                        </Can>
                                     </>
                                 )}
 
                                 {selectedOrder.status === 'PENDING' && (
-                                    <>
+                                    <Can perform={PERMISSIONS.PURCHASE_ORDERS_STATUS}>
                                         <AdminButton
                                             type="button"
                                             variant="danger"
@@ -1579,20 +1597,22 @@ export default function PurchaseOrderList() {
                                         >
                                             Phê duyệt đơn
                                         </AdminButton>
-                                    </>
+                                    </Can>
                                 )}
 
                                 {selectedOrder.status === 'APPROVED' && (
-                                    <AdminButton
-                                        type="button"
-                                        variant="danger"
-                                        size="sm"
-                                        onClick={() =>
-                                            handlePromptStatusChange(selectedOrder, 'CANCELLED')
-                                        }
-                                    >
-                                        Hủy đơn
-                                    </AdminButton>
+                                    <Can perform={PERMISSIONS.PURCHASE_ORDERS_STATUS}>
+                                        <AdminButton
+                                            type="button"
+                                            variant="danger"
+                                            size="sm"
+                                            onClick={() =>
+                                                handlePromptStatusChange(selectedOrder, 'CANCELLED')
+                                            }
+                                        >
+                                            Hủy đơn
+                                        </AdminButton>
+                                    </Can>
                                 )}
 
                                 <AdminButton

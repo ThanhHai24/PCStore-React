@@ -47,6 +47,9 @@ import {
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
+import { Can } from '../../../components/auth/Can';
+import { usePermission } from '../../../hooks/usePermission';
+import { PERMISSIONS } from '../../../config/rbac';
 import { adminUserService } from '../../../services/adminUserService';
 import type {
     BackendUserResponse,
@@ -175,7 +178,16 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
     const location = useLocation();
     const [searchParams, setSearchParams] = useSearchParams();
     const { toast } = useToast();
+    const { hasPermission } = usePermission();
     const toastRef = useRef(toast);
+
+    const canViewStaffAccounts = hasPermission(PERMISSIONS.ACCOUNTS_VIEW);
+    const canCreateAccount = hasPermission(PERMISSIONS.ACCOUNTS_CREATE);
+    const canCreateCustomer = hasPermission(PERMISSIONS.CUSTOMERS_CREATE) || canCreateAccount;
+    const canEditAccount = hasPermission(PERMISSIONS.ACCOUNTS_EDIT);
+    const canDeleteAccount = hasPermission(PERMISSIONS.ACCOUNTS_DELETE);
+    const canChangeAccountStatus = hasPermission(PERMISSIONS.ACCOUNTS_STATUS);
+    const canChangeAccountRole = hasPermission(PERMISSIONS.ACCOUNTS_CHANGE_ROLE);
 
     useEffect(() => {
         toastRef.current = toast;
@@ -183,6 +195,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
 
     // Active Account Tab: 'STAFF' | 'CUSTOMER'
     const getInitialTab = (): AccountTabType => {
+        if (!canViewStaffAccounts) return 'CUSTOMER';
         if (defaultTab) return defaultTab;
         const tabParam = searchParams.get('tab');
         if (tabParam === 'customer' || tabParam === 'customers' || location.pathname.includes('customer')) {
@@ -195,6 +208,10 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
 
     // Sync tab when defaultTab or location changes
     useEffect(() => {
+        if (!canViewStaffAccounts) {
+            if (accountTab !== 'CUSTOMER') setAccountTab('CUSTOMER');
+            return;
+        }
         if (defaultTab && defaultTab !== accountTab) {
             setAccountTab(defaultTab);
         } else if (location.pathname.includes('customer') && accountTab !== 'CUSTOMER') {
@@ -1103,30 +1120,38 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 <AdminActionDropdown
                     onView={() => handleOpenDetailModal(user)}
                     viewLabel="Xem chi tiết khách hàng"
-                    onEdit={() => handleOpenEditModal(user)}
+                    onEdit={canEditAccount ? () => handleOpenEditModal(user) : undefined}
                     editLabel="Chỉnh sửa thông tin"
                     moreActions={[
-                        {
-                            key: 'role',
-                            label: 'Nâng quyền nhân viên',
-                            description: 'Chuyển tài khoản khách thành nhân viên',
-                            icon: ShieldCheck,
-                            variant: 'primary',
-                            onClick: () => handleOpenRoleModal(user),
-                        },
-                        {
-                            key: 'toggle-status',
-                            label: user.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản',
-                            description:
-                                user.status === 'ACTIVE'
-                                    ? 'Tạm ngưng quyền đăng nhập'
-                                    : 'Khôi phục quyền đăng nhập',
-                            icon: user.status === 'ACTIVE' ? Lock : Unlock,
-                            variant: user.status === 'ACTIVE' ? 'warning' : 'success',
-                            onClick: () => handleOpenToggleStatusModal(user),
-                        },
+                        ...(canChangeAccountRole
+                            ? [
+                                  {
+                                      key: 'role',
+                                      label: 'Nâng quyền nhân viên',
+                                      description: 'Chuyển tài khoản khách thành nhân viên',
+                                      icon: ShieldCheck,
+                                      variant: 'primary' as const,
+                                      onClick: () => handleOpenRoleModal(user),
+                                  },
+                              ]
+                            : []),
+                        ...(canChangeAccountStatus
+                            ? [
+                                  {
+                                      key: 'toggle-status',
+                                      label: user.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản',
+                                      description:
+                                          user.status === 'ACTIVE'
+                                              ? 'Tạm ngưng quyền đăng nhập'
+                                              : 'Khôi phục quyền đăng nhập',
+                                      icon: user.status === 'ACTIVE' ? Lock : Unlock,
+                                      variant: (user.status === 'ACTIVE' ? 'warning' : 'success') as 'warning' | 'success',
+                                      onClick: () => handleOpenToggleStatusModal(user),
+                                  },
+                              ]
+                            : []),
                     ]}
-                    onDelete={() => handleOpenDeleteModal(user)}
+                    onDelete={canDeleteAccount ? () => handleOpenDeleteModal(user) : undefined}
                     deleteLabel="Xóa tài khoản"
                     deleteDescription="Xóa khách hàng khỏi hệ thống"
                 />
@@ -1238,56 +1263,58 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 </div>
             )}
 
-            {/* Segmented Tab Switcher (Staff / Customer) */}
-            <div
-                role="tablist"
-                aria-label="Phân loại tài khoản"
-                className="inline-flex items-center p-1 bg-slate-100 rounded-md border border-slate-200"
-            >
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={isStaffTab}
-                    onClick={() => handleTabChange('STAFF')}
-                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
-                        isStaffTab
-                            ? 'bg-white text-slate-900 font-semibold border border-slate-200'
-                            : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent'
-                    }`}
+            {/* Segmented Tab Switcher (Staff / Customer) — only visible for roles with ACCOUNTS_VIEW */}
+            {canViewStaffAccounts && (
+                <div
+                    role="tablist"
+                    aria-label="Phân loại tài khoản"
+                    className="inline-flex items-center p-1 bg-slate-100 rounded-md border border-slate-200"
                 >
-                    <ShieldCheck className={`w-3.5 h-3.5 ${isStaffTab ? 'text-blue-600' : 'text-slate-400'}`} />
-                    <span>Nhân viên</span>
-                    <span
-                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${
-                            isStaffTab ? 'bg-slate-100 text-slate-800' : 'bg-slate-200/70 text-slate-600'
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={isStaffTab}
+                        onClick={() => handleTabChange('STAFF')}
+                        className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
+                            isStaffTab
+                                ? 'bg-white text-slate-900 font-semibold border border-slate-200'
+                                : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent'
                         }`}
                     >
-                        {staffTotalCount}
-                    </span>
-                </button>
+                        <ShieldCheck className={`w-3.5 h-3.5 ${isStaffTab ? 'text-blue-600' : 'text-slate-400'}`} />
+                        <span>Nhân viên</span>
+                        <span
+                            className={`px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${
+                                isStaffTab ? 'bg-slate-100 text-slate-800' : 'bg-slate-200/70 text-slate-600'
+                            }`}
+                        >
+                            {staffTotalCount}
+                        </span>
+                    </button>
 
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={!isStaffTab}
-                    onClick={() => handleTabChange('CUSTOMER')}
-                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
-                        !isStaffTab
-                            ? 'bg-white text-slate-900 font-semibold border border-slate-200'
-                            : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent'
-                    }`}
-                >
-                    <Users className={`w-3.5 h-3.5 ${!isStaffTab ? 'text-blue-600' : 'text-slate-400'}`} />
-                    <span>Khách hàng</span>
-                    <span
-                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${
-                            !isStaffTab ? 'bg-slate-100 text-slate-800' : 'bg-slate-200/70 text-slate-600'
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={!isStaffTab}
+                        onClick={() => handleTabChange('CUSTOMER')}
+                        className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
+                            !isStaffTab
+                                ? 'bg-white text-slate-900 font-semibold border border-slate-200'
+                                : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent'
                         }`}
                     >
-                        {customerTotalCount}
-                    </span>
-                </button>
-            </div>
+                        <Users className={`w-3.5 h-3.5 ${!isStaffTab ? 'text-blue-600' : 'text-slate-400'}`} />
+                        <span>Khách hàng</span>
+                        <span
+                            className={`px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${
+                                !isStaffTab ? 'bg-slate-100 text-slate-800' : 'bg-slate-200/70 text-slate-600'
+                            }`}
+                        >
+                            {customerTotalCount}
+                        </span>
+                    </button>
+                </div>
+            )}
 
             {/* Unified Toolbar: Search + Filter (Status & Staff Role) + Add Button */}
             <AdminFilter
@@ -1302,14 +1329,16 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 values={filterValues}
                 onChange={handleFilterChange}
                 actions={
-                    <button
-                        type="button"
-                        onClick={handleOpenAddUserModal}
-                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
-                    >
-                        <Plus className="w-3.5 h-3.5 text-white" />
-                        <span>{isStaffTab ? 'Thêm nhân viên' : 'Thêm khách hàng'}</span>
-                    </button>
+                    (isStaffTab ? canCreateAccount : canCreateCustomer) ? (
+                        <button
+                            type="button"
+                            onClick={handleOpenAddUserModal}
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                        >
+                            <Plus className="w-3.5 h-3.5 text-white" />
+                            <span>{isStaffTab ? 'Thêm nhân viên' : 'Thêm khách hàng'}</span>
+                        </button>
+                    ) : undefined
                 }
             />
 
@@ -1568,27 +1597,31 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                 >
                                     Đóng
                                 </AdminButton>
-                                <AdminButton
-                                    type="button"
-                                    variant="danger"
-                                    size="sm"
-                                    onClick={() => handleOpenDeleteModal(detailUser)}
-                                    icon={Trash2}
-                                >
-                                    Xóa tài khoản
-                                </AdminButton>
-                                <AdminButton
-                                    type="button"
-                                    variant="primary"
-                                    size="sm"
-                                    onClick={() => {
-                                        setIsDetailModalOpen(false);
-                                        handleOpenEditModal(detailUser);
-                                    }}
-                                    icon={Edit}
-                                >
-                                    Chỉnh sửa tài khoản
-                                </AdminButton>
+                                <Can perform={PERMISSIONS.ACCOUNTS_DELETE}>
+                                    <AdminButton
+                                        type="button"
+                                        variant="danger"
+                                        size="sm"
+                                        onClick={() => handleOpenDeleteModal(detailUser)}
+                                        icon={Trash2}
+                                    >
+                                        Xóa tài khoản
+                                    </AdminButton>
+                                </Can>
+                                <Can perform={PERMISSIONS.ACCOUNTS_EDIT}>
+                                    <AdminButton
+                                        type="button"
+                                        variant="primary"
+                                        size="sm"
+                                        onClick={() => {
+                                            setIsDetailModalOpen(false);
+                                            handleOpenEditModal(detailUser);
+                                        }}
+                                        icon={Edit}
+                                    >
+                                        Chỉnh sửa tài khoản
+                                    </AdminButton>
+                                </Can>
                             </div>
                         </AdminModalFooter>
                     )

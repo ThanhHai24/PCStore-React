@@ -350,6 +350,51 @@ export const adminWarrantyService = {
     return await res.json();
   },
 
+  /**
+   * Thủ kho quét serial gán cho linh kiện bảo hành/nâng cấp
+   * PUT /api/admin/warranty-requests/{requestId}/parts/{partId}/assign-serials
+   */
+  async assignSerialsToPart(
+    requestId: number,
+    partId: number,
+    serialNumbers: string[]
+  ): Promise<WarrantyRequestItem> {
+    const res = await fetchWithAuth(
+      API_ENDPOINTS.ADMIN.WARRANTY_REQUEST_PART_ASSIGN_SERIALS(requestId, partId),
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ serialNumbers }),
+      }
+    );
+    if (!res.ok) {
+      return handleApiError(res, `Không thể gán serial cho linh kiện #${partId}`);
+    }
+    return await res.json();
+  },
+
+  /**
+   * Tháo gỡ serial đã gán khỏi linh kiện (hoàn trả về kho)
+   * DELETE /api/admin/warranty-requests/{requestId}/parts/{partId}/serials/{serialId}
+   */
+  async removeSerialFromPart(
+    requestId: number,
+    partId: number,
+    serialId: number
+  ): Promise<WarrantyRequestItem> {
+    const res = await fetchWithAuth(
+      API_ENDPOINTS.ADMIN.WARRANTY_REQUEST_PART_REMOVE_SERIAL(requestId, partId, serialId),
+      {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+    if (!res.ok) {
+      return handleApiError(res, `Không thể gỡ serial #${serialId} khỏi linh kiện #${partId}`);
+    }
+    return await res.json();
+  },
+
   // ==================== 4. SPARE PARTS ====================
 
   async getSparePartsPage(

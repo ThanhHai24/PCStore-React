@@ -16,6 +16,7 @@ export interface ProductResponse {
   primaryCategoryId?: number | null;
   price?: number | null;
   priceId?: number | null;
+  availableStock?: number | null;
   createdDate?: string | null;
   createdBy?: number | null;
   lastModifiedDate?: string | null;

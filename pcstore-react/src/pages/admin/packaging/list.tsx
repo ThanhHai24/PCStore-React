@@ -541,56 +541,52 @@ export default function PackagingList() {
             (s) => s.serialNumber.toUpperCase() === code
         );
 
-        // Cách 2.2: Nếu chưa tìm thấy, tra cứu trực tiếp qua API backend
+        // Cách 2.2: Nếu chưa có trong danh sách FIFO đã tải, bắt buộc tra cứu trực tiếp qua API backend
         if (!matchedItem) {
             try {
                 const serialDetail = await adminGoodsReceiptService.getSerialByNumber(code);
-                if (serialDetail && serialDetail.productId) {
-                    matchedItem = targetOrder.items.find((it) => it.productId === serialDetail.productId);
-                    if (matchedItem) {
-                        matchedStock = {
-                            serialNumber: serialDetail.serialNumber,
-                            serialId: Number(serialDetail.id),
-                            receiptCode: (serialDetail as any).goodsReceiptCode || 'GR-KHO',
-                            receiptDate: serialDetail.createdDate
-                                ? new Date(serialDetail.createdDate).toLocaleDateString('vi-VN')
-                                : 'Mới nhập',
-                            warehouseLocation: (serialDetail as any).warehouseLocation || 'Kho PCStore',
-                            isFifoRecommended: true,
-                            productId: matchedItem.productId,
-                            productName: matchedItem.productName,
-                            productCode: matchedItem.productCode,
-                        };
-                    } else {
-                        toast.error(
-                            `Mã serial "${code}" thuộc sản phẩm khác (Product ID: ${serialDetail.productId}), không có trong đơn hàng này!`
-                        );
-                        return;
-                    }
+                if (!serialDetail || !serialDetail.productId) {
+                    toast.error(`Mã serial "${code}" không tồn tại trong hệ thống!`);
+                    return;
                 }
-            } catch {
-                // Tiếp tục nhận diện fallback
-            }
-        }
+                if (serialDetail.isTerminated || serialDetail.terminated) {
+                    toast.error(`Mã serial "${code}" đã bị kết thúc/hủy, không thể xuất kho!`);
+                    return;
+                }
+                if (serialDetail.status !== 'IN_STOCK') {
+                    toast.error(
+                        `Mã serial "${code}" không còn khả dụng trong kho (trạng thái hiện tại: ${serialDetail.status})!`
+                    );
+                    return;
+                }
 
-        // Cách 2.3: Nhận diện theo chuỗi SKU / Mã định danh có trong số serial
-        if (!matchedItem) {
-            matchedItem = targetOrder.items.find((it) => {
-                const skuClean = it.productCode.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-                const codeClean = code.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-                return codeClean.includes(skuClean) || (skuClean.length > 5 && codeClean.includes(skuClean.slice(0, 8)));
-            });
-        }
+                matchedItem = targetOrder.items.find((it) => it.productId === serialDetail.productId);
+                if (!matchedItem) {
+                    toast.error(
+                        `Mã serial "${code}" thuộc sản phẩm khác (Product ID: ${serialDetail.productId}), không có trong đơn hàng này!`
+                    );
+                    return;
+                }
 
-        // Cách 2.4: Nếu đơn hàng chỉ có 1 loại sản phẩm còn thiếu serial, tự động gán cho sản phẩm đó
-        if (!matchedItem) {
-            const pendingItems = targetOrder.items.filter((it) => {
-                const count = activeSerials.filter((s) => s.productId === it.productId).length;
-                return count < it.quantity;
-            });
-
-            if (pendingItems.length === 1) {
-                matchedItem = pendingItems[0];
+                matchedStock = {
+                    serialNumber: serialDetail.serialNumber,
+                    serialId: Number(serialDetail.id),
+                    receiptCode: (serialDetail as any).goodsReceiptCode || 'Kho chính',
+                    receiptDate: serialDetail.createdDate
+                        ? new Date(serialDetail.createdDate).toLocaleDateString('vi-VN')
+                        : '---',
+                    warehouseLocation: (serialDetail as any).warehouseLocation || 'Kho chính',
+                    isFifoRecommended: false,
+                    productId: matchedItem.productId,
+                    productName: matchedItem.productName,
+                    productCode: matchedItem.productCode,
+                };
+            } catch (err: any) {
+                toast.error(
+                    err?.message ||
+                        `Không tìm thấy mã serial "${code}" trong hệ thống kho. Vui lòng kiểm tra lại!`
+                );
+                return;
             }
         }
 

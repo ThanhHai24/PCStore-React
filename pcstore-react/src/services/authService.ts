@@ -1,4 +1,5 @@
 import { API_ENDPOINTS } from '../config/api';
+import { fetchWithAuth } from './apiClient';
 import type { LoginPayload, AuthResponse, RegisterPayload, User } from '../types/auth';
 
 /**
@@ -158,5 +159,120 @@ export const authService = {
     }
 
     return await response.json();
+  },
+
+  /**
+   * Đăng xuất toàn bộ thiết bị (POST /api/auth/logout-all)
+   */
+  async logoutAll(): Promise<void> {
+    const response = await fetchWithAuth(API_ENDPOINTS.AUTH.LOGOUT_ALL, {
+      method: 'POST',
+    });
+    if (!response.ok && response.status !== 204) {
+      const data = await response.json().catch(() => null);
+      throw new Error(data?.detail || data?.message || 'Không thể đăng xuất tất cả thiết bị.');
+    }
+  },
+
+  /**
+   * Gửi OTP xác thực email (POST /api/auth/email-verification/request)
+   */
+  async requestEmailVerification(): Promise<void> {
+    const response = await fetchWithAuth(API_ENDPOINTS.AUTH.EMAIL_VERIFICATION_REQUEST, {
+      method: 'POST',
+    });
+    if (!response.ok && response.status !== 204) {
+      const data = await response.json().catch(() => null);
+      throw new Error(data?.detail || data?.message || 'Không thể gửi mã OTP xác thực email.');
+    }
+  },
+
+  /**
+   * Xác thực email bằng OTP 6 chữ số (POST /api/auth/email-verification/confirm)
+   */
+  async confirmEmailVerification(code: string): Promise<void> {
+    const response = await fetchWithAuth(API_ENDPOINTS.AUTH.EMAIL_VERIFICATION_CONFIRM, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: code.trim() }),
+    });
+    if (!response.ok && response.status !== 204) {
+      const data = await response.json().catch(() => null);
+      throw new Error(data?.detail || data?.message || 'Mã OTP xác thực email không đúng hoặc đã hết hạn.');
+    }
+  },
+
+  /**
+   * Gửi OTP khôi phục mật khẩu qua email (POST /api/auth/forgot-password)
+   */
+  async forgotPassword(identifier: string): Promise<void> {
+    const response = await fetch(API_ENDPOINTS.AUTH.FORGOT_PASSWORD, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: identifier.trim() }),
+    });
+    if (!response.ok && response.status !== 202 && response.status !== 204) {
+      const data = await response.json().catch(() => null);
+      throw new Error(data?.detail || data?.message || 'Không thể gửi yêu cầu khôi phục mật khẩu.');
+    }
+  },
+
+  /**
+   * Đặt lại mật khẩu mới bằng OTP 6 chữ số (POST /api/auth/reset-password)
+   */
+  async resetPassword(identifier: string, code: string, newPassword: string): Promise<void> {
+    const response = await fetch(API_ENDPOINTS.AUTH.RESET_PASSWORD, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        account: { identifier: identifier.trim() },
+        code: code.trim(),
+        newPassword,
+      }),
+    });
+    if (!response.ok && response.status !== 204) {
+      const data = await response.json().catch(() => null);
+      throw new Error(data?.detail || data?.message || 'Không thể đặt lại mật khẩu. Vui lòng kiểm tra mã OTP.');
+    }
+  },
+
+  /**
+   * Gửi OTP đổi mật khẩu tới email tài khoản hiện tại (POST /api/auth/change-password/request)
+   */
+  async requestChangePasswordOtp(identifier: string): Promise<void> {
+    const response = await fetchWithAuth(API_ENDPOINTS.AUTH.CHANGE_PASSWORD_REQUEST, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: identifier.trim() }),
+    });
+    if (!response.ok && response.status !== 204) {
+      const data = await response.json().catch(() => null);
+      throw new Error(data?.detail || data?.message || 'Không thể gửi mã OTP đổi mật khẩu.');
+    }
+  },
+
+  /**
+   * Đổi mật khẩu bằng mật khẩu hiện tại và OTP 6 chữ số (POST /api/auth/change-password)
+   */
+  async changePassword(
+    identifier: string,
+    currentPassword: string,
+    code: string,
+    newPassword: string
+  ): Promise<void> {
+    const response = await fetchWithAuth(API_ENDPOINTS.AUTH.CHANGE_PASSWORD, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        account: { identifier: identifier.trim() },
+        currentPassword,
+        code: code.trim(),
+        newPassword,
+      }),
+    });
+    if (!response.ok && response.status !== 204) {
+      const data = await response.json().catch(() => null);
+      throw new Error(data?.detail || data?.message || 'Không thể đổi mật khẩu. Vui lòng kiểm tra mật khẩu hiện tại và mã OTP.');
+    }
   },
 };

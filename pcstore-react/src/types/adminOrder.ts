@@ -27,6 +27,7 @@ export interface OrderItemResponse {
   unitPrice: number;
   discountAmount: number;
   subtotal: number;
+  serialNumbers?: string[];
   createdDate?: string | null;
   lastModifiedDate?: string | null;
 }
@@ -48,6 +49,11 @@ export interface OrderResponse {
   discountAmount: number;
   finalAmount: number;
   status: OrderStatus;
+  paymentMethod?: string | null;
+  paymentMethodName?: string | null;
+  paymentStatus?: 'PENDING' | 'SUCCESS' | 'FAILED' | string | null;
+  transactionCode?: string | null;
+  paidAt?: string | null;
   items: OrderItemResponse[];
   createdDate?: string | null;
   createdBy?: number | null;

@@ -2,7 +2,8 @@ import React, { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { KeyRound, Mail, ArrowLeft, CheckCircle2, AlertCircle, Loader2, Lock, Eye, EyeOff } from 'lucide-react';
 import { FormField, getFieldBorderClass } from '../../components/common/FormField';
-import { useFormValidation, isBlank } from '../../hooks/useFormValidation';
+import { useFormValidation, isBlank, isValidEmail } from '../../hooks/useFormValidation';
+import { authService } from '../../services/authService';
 
 export const ForgotPassword: React.FC = () => {
     const navigate = useNavigate();
@@ -24,7 +25,11 @@ export const ForgotPassword: React.FC = () => {
     const step1Validation = useFormValidation<{ email: string }>({
         containerRef: step1FormRef,
         rules: {
-            email: (val) => (isBlank(val) ? 'Vui lòng nhập email hoặc tên đăng nhập' : undefined),
+            email: (val) => {
+                if (isBlank(val)) return 'Vui lòng nhập email đăng ký';
+                if (!isValidEmail(val)) return 'Định dạng email không hợp lệ';
+                return undefined;
+            },
         },
     });
 
@@ -32,10 +37,14 @@ export const ForgotPassword: React.FC = () => {
     const step2Validation = useFormValidation<typeof step2Values>({
         containerRef: step2FormRef,
         rules: {
-            otp: (val) => (isBlank(val) ? 'Vui lòng nhập mã xác nhận OTP' : undefined),
+            otp: (val) => {
+                if (isBlank(val)) return 'Vui lòng nhập mã xác nhận OTP';
+                if (!/^\d{6}$/.test(val.trim())) return 'Mã OTP phải gồm đúng 6 chữ số';
+                return undefined;
+            },
             newPassword: (val) => {
                 if (isBlank(val)) return 'Vui lòng nhập mật khẩu mới';
-                if (val.length < 6) return 'Mật khẩu mới phải có ít nhất 6 ký tự';
+                if (val.length < 8) return 'Mật khẩu mới phải có ít nhất 8 ký tự';
                 return undefined;
             },
             confirmPassword: (val, values) => {
@@ -46,33 +55,41 @@ export const ForgotPassword: React.FC = () => {
         },
     });
 
-    // Handle Step 1: Send Request
-    const handleSendResetEmail = (e: React.FormEvent) => {
+    // Handle Step 1: Send Request via POST /api/auth/forgot-password
+    const handleSendResetEmail = async (e: React.FormEvent) => {
         e.preventDefault();
         setErrorMsg('');
         setSuccessMsg('');
         if (!step1Validation.validateAll({ email })) return;
 
         setLoading(true);
-        setTimeout(() => {
-            setLoading(false);
-            setSuccessMsg('Mã xác nhận (OTP) đã được gửi tới Email của bạn.');
+        try {
+            await authService.forgotPassword(email.trim());
+            setSuccessMsg('Nếu email tồn tại trong hệ thống, mã OTP 6 chữ số đã được gửi tới hộp thư của bạn.');
             step2Validation.resetErrors();
             setStep(2);
-        }, 600);
+        } catch (err: any) {
+            setErrorMsg(err?.message || 'Không thể gửi yêu cầu khôi phục mật khẩu. Vui lòng thử lại.');
+        } finally {
+            setLoading(false);
+        }
     };
 
-    // Handle Step 2: Reset Password
-    const handleResetPassword = (e: React.FormEvent) => {
+    // Handle Step 2: Reset Password via POST /api/auth/reset-password
+    const handleResetPassword = async (e: React.FormEvent) => {
         e.preventDefault();
         setErrorMsg('');
         if (!step2Validation.validateAll(step2Values)) return;
 
         setLoading(true);
-        setTimeout(() => {
-            setLoading(false);
+        try {
+            await authService.resetPassword(email.trim(), otp.trim(), newPassword);
             setStep(3);
-        }, 600);
+        } catch (err: any) {
+            setErrorMsg(err?.message || 'Không thể đặt lại mật khẩu. Vui lòng kiểm tra mã OTP.');
+        } finally {
+            setLoading(false);
+        }
     };
 
     return (

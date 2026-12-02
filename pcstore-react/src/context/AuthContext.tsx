@@ -311,8 +311,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return updatedUser;
   };
 
-  const changePassword = async (_payload: ChangePasswordPayload): Promise<void> => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
+  const changePassword = async (payload: ChangePasswordPayload): Promise<void> => {
+    const identifier = (payload.identifier || user?.email || '').trim();
+    if (!identifier) {
+      throw new Error('Không tìm thấy email tài khoản để xác thực đổi mật khẩu.');
+    }
+    if (!payload.code || !/^\d{6}$/.test(payload.code.trim())) {
+      throw new Error('Vui lòng nhập mã OTP gồm 6 chữ số đã gửi về email của bạn.');
+    }
+    await authService.changePassword(
+      identifier,
+      payload.currentPassword,
+      payload.code.trim(),
+      payload.newPassword
+    );
   };
 
   const refreshSession = async (): Promise<string | null> => {

@@ -1,6 +1,37 @@
 import { API_ENDPOINTS } from '../config/api';
+import { fetchWithAuth } from './apiClient';
 import { getDefaultImageForProduct } from './productService';
 import type { Product } from '../types/product';
+
+/**
+ * Raw DTO trả về từ BE RecommendedProductResponse
+ */
+interface BackendRecommendedProductResponse {
+  id?: number;
+  productId?: number;
+  name?: string;
+  productName?: string;
+  code?: string | null;
+  productCode?: string | null;
+  slug?: string | null;
+  price?: number | null;
+  imageUrl?: string | null;
+  brandId?: number | null;
+  brandName?: string | null;
+  primaryCategoryId?: number | null;
+  primaryCategoryName?: string | null;
+  productType?: string | null;
+  availableStock?: number | null;
+  inStock?: boolean | null;
+  averageRating?: number | null;
+  reviewCount?: number | null;
+  soldCount?: number | null;
+  score?: number | null;
+  strategy?: string | null;
+  reason?: string | null;
+  recommendationReason?: string | null;
+  fallback?: boolean | null;
+}
 
 export interface ProductRecommendationDto {
   productId: number;
@@ -9,8 +40,13 @@ export interface ProductRecommendationDto {
   price: number;
   imageUrl?: string | null;
   recommendationReason?: string | null;
+  strategy?: string | null;
   score?: number | null;
+  availableStock?: number | null;
   inStock?: boolean | null;
+  averageRating?: number | null;
+  reviewCount?: number | null;
+  soldCount?: number | null;
   fallback?: boolean | null;
 }
 
@@ -30,6 +66,14 @@ export interface RecommendedProduct extends Product {
   isFallback?: boolean;
 }
 
+export interface RecommendationModelInfoResponse {
+  totalProducts?: number;
+  vocabularySize?: number;
+  coPurchasePairs?: number;
+  lastRefreshedAt?: string | null;
+  [key: string]: unknown;
+}
+
 function getOptionalAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -45,6 +89,35 @@ function getOptionalAuthHeaders(): Record<string, string> {
   return headers;
 }
 
+function normalizeBackendRecommendation(raw: BackendRecommendedProductResponse): ProductRecommendationDto {
+  const productId = Number(raw.id ?? raw.productId ?? 0);
+  const availableStock =
+    typeof raw.availableStock === 'number' ? Math.max(0, raw.availableStock) : null;
+  const inStock =
+    typeof raw.inStock === 'boolean'
+      ? raw.inStock
+      : availableStock !== null
+      ? availableStock > 0
+      : true;
+
+  return {
+    productId,
+    productCode: raw.code ?? raw.productCode ?? null,
+    productName: raw.name ?? raw.productName ?? `Sản phẩm #${productId}`,
+    price: Number(raw.price ?? 0),
+    imageUrl: raw.imageUrl ?? null,
+    recommendationReason: raw.reason ?? raw.recommendationReason ?? null,
+    strategy: raw.strategy ?? null,
+    score: raw.score ?? null,
+    availableStock,
+    inStock,
+    averageRating: raw.averageRating ?? null,
+    reviewCount: raw.reviewCount ?? null,
+    soldCount: raw.soldCount ?? null,
+    fallback: raw.fallback ?? (raw.strategy === 'TRENDING_FALLBACK' || raw.strategy === 'COLD_START'),
+  };
+}
+
 export function mapRecommendationToProduct(dto: ProductRecommendationDto): RecommendedProduct {
   const priceNum = dto.price != null ? Number(dto.price) : 0;
   const priceStr = priceNum > 0 ? `${priceNum.toLocaleString('vi-VN')}đ` : 'Liên hệ';
@@ -52,7 +125,7 @@ export function mapRecommendationToProduct(dto: ProductRecommendationDto): Recom
   const marketPriceStr = marketPriceNum ? `${marketPriceNum.toLocaleString('vi-VN')}đ` : undefined;
   const discountStr = priceNum > 0 ? '-13%' : undefined;
 
-  const firstUrl = dto.imageUrl?.split(';')[0]?.trim();
+  const firstUrl = dto.imageUrl?.split(/[;,\n]/)[0]?.trim();
   const image =
     firstUrl && !firstUrl.includes('example.com')
       ? firstUrl
@@ -69,12 +142,13 @@ export function mapRecommendationToProduct(dto: ProductRecommendationDto): Recom
     discountPercent: discountStr,
     badge: dto.fallback ? undefined : 'GỢI Ý',
     inStock: dto.inStock ?? true,
+    stockQuantity: typeof dto.availableStock === 'number' ? dto.availableStock : undefined,
     warrantyInfo: 'Bảo hành chính hãng',
-    rating: 5,
-    reviewCount: 0,
+    rating: dto.averageRating ?? 5,
+    reviewCount: dto.reviewCount ?? 0,
     viewCount: 0,
     commentCount: 0,
-    purchaseCount: 0,
+    purchaseCount: dto.soldCount ?? 0,
     promotions: dto.recommendationReason ? [dto.recommendationReason] : [],
     specsTable: [],
     recommendationReason: dto.recommendationReason || undefined,
@@ -85,13 +159,13 @@ export function mapRecommendationToProduct(dto: ProductRecommendationDto): Recom
 
 export const recommendationService = {
   /**
-   * GET /api/recommendations/products/{id}/similar
+   * GET /api/recommendations/similar/{productId}
    */
   async getSimilarProducts(
     productId: string | number,
     limit: number = 8
   ): Promise<ProductRecommendationDto[]> {
-    const safeLimit = Math.min(10, Math.max(1, limit));
+    const safeLimit = Math.min(24, Math.max(1, limit));
     const response = await fetch(API_ENDPOINTS.RECOMMENDATIONS.SIMILAR(productId, safeLimit), {
       method: 'GET',
       headers: getOptionalAuthHeaders(),
@@ -102,17 +176,22 @@ export const recommendationService = {
     }
 
     const data = await response.json();
-    return Array.isArray(data) ? data : [];
+    const list: BackendRecommendedProductResponse[] = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.products)
+      ? data.products
+      : [];
+    return list.map(normalizeBackendRecommendation);
   },
 
   /**
-   * GET /api/recommendations/products/{id}/frequently-bought-together
+   * GET /api/recommendations/bought-together/{productId}
    */
   async getFrequentlyBoughtTogether(
     productId: string | number,
-    limit: number = 8
+    limit: number = 6
   ): Promise<ProductRecommendationDto[]> {
-    const safeLimit = Math.min(10, Math.max(1, limit));
+    const safeLimit = Math.min(24, Math.max(1, limit));
     const response = await fetch(
       API_ENDPOINTS.RECOMMENDATIONS.FREQUENTLY_BOUGHT_TOGETHER(productId, safeLimit),
       {
@@ -126,16 +205,21 @@ export const recommendationService = {
     }
 
     const data = await response.json();
-    return Array.isArray(data) ? data : [];
+    const list: BackendRecommendedProductResponse[] = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.products)
+      ? data.products
+      : [];
+    return list.map(normalizeBackendRecommendation);
   },
 
   /**
-   * GET /api/recommendations/personalized
+   * GET /api/recommendations/for-you
    */
   async getPersonalizedRecommendations(
-    limit: number = 8
+    limit: number = 12
   ): Promise<PersonalizedRecommendationResponse> {
-    const safeLimit = Math.min(20, Math.max(1, limit));
+    const safeLimit = Math.min(24, Math.max(1, limit));
     const response = await fetch(API_ENDPOINTS.RECOMMENDATIONS.PERSONALIZED(safeLimit), {
       method: 'GET',
       headers: getOptionalAuthHeaders(),
@@ -146,9 +230,76 @@ export const recommendationService = {
     }
 
     const data = await response.json();
+    // BE trả về mảng List<RecommendedProductResponse> trực tiếp
+    if (Array.isArray(data)) {
+      const products = (data as BackendRecommendedProductResponse[]).map(
+        normalizeBackendRecommendation
+      );
+      const firstStrategy = products[0]?.strategy ?? null;
+      return {
+        strategy: firstStrategy,
+        isFallback: products.every((p) => Boolean(p.fallback)),
+        products,
+      };
+    }
+
+    const rawProducts: BackendRecommendedProductResponse[] = Array.isArray(data?.products)
+      ? data.products
+      : [];
     return {
       ...data,
-      products: Array.isArray(data?.products) ? data.products : [],
+      products: rawProducts.map(normalizeBackendRecommendation),
     };
+  },
+
+  /**
+   * GET /api/recommendations/trending
+   */
+  async getTrendingProducts(
+    categoryId?: string | number,
+    limit: number = 12
+  ): Promise<ProductRecommendationDto[]> {
+    const safeLimit = Math.min(24, Math.max(1, limit));
+    const response = await fetch(API_ENDPOINTS.RECOMMENDATIONS.TRENDING(categoryId, safeLimit), {
+      method: 'GET',
+      headers: getOptionalAuthHeaders(),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Không thể tải sản phẩm nổi bật (${response.status})`);
+    }
+
+    const data = await response.json();
+    return Array.isArray(data)
+      ? (data as BackendRecommendedProductResponse[]).map(normalizeBackendRecommendation)
+      : [];
+  },
+
+  /**
+   * GET /api/admin/recommendations/status
+   */
+  async getModelStatus(): Promise<RecommendationModelInfoResponse> {
+    const response = await fetchWithAuth(API_ENDPOINTS.RECOMMENDATIONS.ADMIN_STATUS, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) {
+      throw new Error(`Không thể tải trạng thái mô hình gợi ý (${response.status})`);
+    }
+    return response.json();
+  },
+
+  /**
+   * POST /api/admin/recommendations/refresh
+   */
+  async refreshModel(): Promise<RecommendationModelInfoResponse> {
+    const response = await fetchWithAuth(API_ENDPOINTS.RECOMMENDATIONS.ADMIN_REFRESH, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) {
+      throw new Error(`Không thể làm mới mô hình gợi ý (${response.status})`);
+    }
+    return response.json();
   },
 };

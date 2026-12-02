@@ -57,6 +57,17 @@ export function formatProductToCardProps(product: ProductResponse): ProductCardP
   const isHot = product.id % 2 === 0;
   const isNew = product.id % 2 === 1;
 
+  const hasStockField = typeof product.availableStock === 'number';
+  const stockQuantity = hasStockField
+    ? Math.max(0, product.availableStock!)
+    : product.status === 'OUT_OF_STOCK' || product.status === 'INACTIVE'
+      ? 0
+      : undefined;
+  const inStock =
+    product.status !== 'OUT_OF_STOCK' &&
+    product.status !== 'INACTIVE' &&
+    (stockQuantity === undefined || stockQuantity > 0);
+
   return {
     id: product.id,
     title: product.name,
@@ -72,7 +83,8 @@ export function formatProductToCardProps(product: ProductResponse): ProductCardP
           ? { type: 'sale', title: 'GIÁ SỐC', badgeText: 'GIÁ' }
           : undefined,
     promotion: 'Tặng bảo hành chính hãng VIP 1 đổi 1 tận nơi',
-    inStock: product.status !== 'OUT_OF_STOCK',
+    inStock,
+    stockQuantity,
     link: `/product/${product.id}`,
   };
 }
@@ -312,8 +324,16 @@ export function formatProductToDetail(
   const defaultImg = getDefaultImageForProduct(product);
   const images = rawUrls.length > 0 ? rawUrls : [defaultImg];
 
-  const inStock = product.status !== 'OUT_OF_STOCK' && product.status !== 'INACTIVE';
-  const stockQuantity = inStock ? 15 : 0;
+  const hasStockField = typeof product.availableStock === 'number';
+  const stockQuantity = hasStockField
+    ? Math.max(0, product.availableStock!)
+    : product.status === 'OUT_OF_STOCK' || product.status === 'INACTIVE'
+    ? 0
+    : 99;
+  const inStock =
+    product.status !== 'OUT_OF_STOCK' &&
+    product.status !== 'INACTIVE' &&
+    stockQuantity > 0;
 
   const idNum = Number(product.id) || 1;
   const rating = 5.0;

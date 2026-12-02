@@ -33,8 +33,15 @@ import type { ProvinceResponse, WardResponse } from '../../../types/province';
 
 export const Cart: React.FC = () => {
     const navigate = useNavigate();
-    const { items, updateQuantity, removeFromCart, clearCart, totalPrice, totalItems } = useCart();
+    const { items, updateQuantity, removeFromCart, clearCart, refreshCart, totalPrice, totalItems } = useCart();
     const { user } = useAuth();
+
+    // Kiểm tra lại tồn kho & giá bán thực tế từ Backend mỗi khi mở trang giỏ hàng
+    useEffect(() => {
+        refreshCart().catch(() => {
+            // ignore background refresh error
+        });
+    }, [refreshCart, user?.id]);
 
     const [customerInfo, setCustomerInfo] = useState<CustomerInfo>({
         fullName: '',
@@ -159,6 +166,8 @@ export const Cart: React.FC = () => {
     }, []);
 
     const handleProvinceChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
+        checkoutValidation.clearFieldError('city');
+        checkoutValidation.clearFieldError('ward');
         const code = Number(e.target.value);
         if (!code) {
             setSelectedProvinceCode('');
@@ -192,6 +201,7 @@ export const Cart: React.FC = () => {
     };
 
     const handleWardChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+        checkoutValidation.clearFieldError('ward');
         const wardName = e.target.value;
         setCustomerInfo((prev) => ({
             ...prev,
@@ -289,6 +299,8 @@ export const Cart: React.FC = () => {
                 return undefined;
             },
             address: (val) => (isBlank(val) ? 'Vui lòng nhập địa chỉ nhận hàng' : undefined),
+            city: (val) => (isBlank(val) ? 'Vui lòng chọn Tỉnh / Thành phố' : undefined),
+            ward: (val) => (isBlank(val) ? 'Vui lòng chọn Phường / Xã' : undefined),
         },
     });
 
@@ -304,64 +316,100 @@ export const Cart: React.FC = () => {
             return;
         }
 
-        // 2. Validate họ tên, số điện thoại, địa chỉ
+        // 2. Validate họ tên, số điện thoại, địa chỉ, Tỉnh/Thành, Phường/Xã
         if (!checkoutValidation.validateAll(customerInfo)) return;
-
-        const trimmedName = customerInfo.fullName.trim();
-        const trimmedPhone = customerInfo.phone.trim();
-        const trimmedAddress = customerInfo.address.trim();
-        const cleanPhone = trimmedPhone.replace(/[\s.-]/g, '');
-
-        // Ghép địa chỉ đầy đủ
-        const fullShippingAddress = [
-            trimmedAddress,
-            customerInfo.ward ? `Phường/Xã ${customerInfo.ward}` : '',
-            customerInfo.city,
-        ]
-            .filter(Boolean)
-            .join(', ');
-
-        // Ghi chú đơn hàng (nối thêm thông tin xuất VAT hoặc phân loại nếu có)
-        const variantNotes = items
-            .filter((it) => it.selectedVariant)
-            .map((it) => `${it.product.title}: ${it.selectedVariant}`)
-            .join('; ');
-
-        const noteParts = [
-            customerInfo.note?.trim(),
-            customerInfo.invoiceRequired ? '[Yêu cầu xuất hóa đơn VAT công ty]' : '',
-            variantNotes ? `[Phân loại: ${variantNotes}]` : '',
-        ].filter(Boolean);
-
-        const finalNote = noteParts.length > 0 ? noteParts.join(' | ') : undefined;
-
-        // Chuẩn bị danh sách sản phẩm
-        const orderItemsPayload: OrderItemRequest[] = items.map((item) => {
-            const parsedId = Number(item.product.id);
-            const productId = isNaN(parsedId) || parsedId <= 0 ? 1 : parsedId;
-            const unitPrice = getItemPrice(item);
-
-            return {
-                productId,
-                quantity: Math.max(1, item.quantity),
-                unitPrice: unitPrice > 0 ? unitPrice : undefined,
-                discountAmount: 0,
-            };
-        });
-
-        const orderPayload: OrderCreateRequest = {
-            type: 'ONLINE',
-            recipientName: trimmedName,
-            recipientPhone: cleanPhone,
-            address: fullShippingAddress,
-            note: finalNote,
-            discountAmount: appliedVoucher ? appliedVoucher.discountAmount : 0,
-            items: orderItemsPayload,
-        };
 
         setIsSubmitting(true);
 
         try {
+            // 3. Re-validate tồn kho & giá live từ Backend trước khi khởi tạo đơn
+            const freshItems = await refreshCart();
+            const itemsToOrder = freshItems.length > 0 ? freshItems : items;
+            const invalidItems = itemsToOrder.filter(
+                (it) =>
+                    it.checkoutEligible === false ||
+                    it.availabilityStatus === 'SOLD_OUT' ||
+                    it.availabilityStatus === 'UNAVAILABLE' ||
+                    it.availabilityStatus === 'INSUFFICIENT_STOCK' ||
+                    (typeof it.product.stockQuantity === 'number' &&
+                        (it.product.stockQuantity <= 0 || it.quantity > it.product.stockQuantity))
+            );
+            if (invalidItems.length > 0) {
+                const detailMsg = invalidItems
+                    .map(
+                        (it) =>
+                            `• ${it.product.title}: ${
+                                it.availabilityMessage ||
+                                (typeof it.product.stockQuantity === 'number' && it.product.stockQuantity > 0
+                                    ? `Kho chỉ còn ${it.product.stockQuantity} sản phẩm khả dụng`
+                                    : 'Sản phẩm hiện đã hết hàng hoặc ngừng kinh doanh')
+                            }`
+                    )
+                    .join('\n');
+                const errMsg = `Một số sản phẩm trong giỏ hàng không đủ tồn kho khả dụng:\n${detailMsg}`;
+                setFormError(errMsg);
+                setNotificationMessage({
+                    title: 'Không đủ tồn kho khả dụng',
+                    message: errMsg,
+                    type: 'error',
+                });
+                return;
+            }
+
+            const trimmedName = customerInfo.fullName.trim();
+            const trimmedPhone = customerInfo.phone.trim();
+            const trimmedAddress = customerInfo.address.trim();
+            const cleanPhone = trimmedPhone.replace(/[\s.-]/g, '');
+
+            // Ghép địa chỉ đầy đủ
+            const fullShippingAddress = [
+                trimmedAddress,
+                customerInfo.ward ? `Phường/Xã ${customerInfo.ward}` : '',
+                customerInfo.city,
+            ]
+                .filter(Boolean)
+                .join(', ');
+
+            // Ghi chú đơn hàng (nối thêm thông tin xuất VAT hoặc phân loại nếu có)
+            const variantNotes = itemsToOrder
+                .filter((it) => it.selectedVariant)
+                .map((it) => `${it.product.title}: ${it.selectedVariant}`)
+                .join('; ');
+
+            const noteParts = [
+                customerInfo.note?.trim(),
+                customerInfo.invoiceRequired ? '[Yêu cầu xuất hóa đơn VAT công ty]' : '',
+                variantNotes ? `[Phân loại: ${variantNotes}]` : '',
+            ].filter(Boolean);
+
+            const finalNote = noteParts.length > 0 ? noteParts.join(' | ') : undefined;
+
+            // Chuẩn bị danh sách sản phẩm (không fallback về ID 1 nếu ID lỗi)
+            const orderItemsPayload: OrderItemRequest[] = itemsToOrder.map((item) => {
+                const parsedId = Number(item.product.id);
+                if (isNaN(parsedId) || parsedId <= 0) {
+                    throw new Error(`Sản phẩm "${item.product.title}" có mã định danh không hợp lệ.`);
+                }
+                const unitPrice = getItemPrice(item);
+
+                return {
+                    productId: parsedId,
+                    quantity: Math.max(1, item.quantity),
+                    unitPrice: unitPrice > 0 ? unitPrice : undefined,
+                    discountAmount: 0,
+                };
+            });
+
+            const orderPayload: OrderCreateRequest = {
+                type: 'ONLINE',
+                recipientName: trimmedName,
+                recipientPhone: cleanPhone,
+                address: fullShippingAddress,
+                note: finalNote,
+                discountAmount: appliedVoucher ? appliedVoucher.discountAmount : 0,
+                items: orderItemsPayload,
+            };
+
             // 1. Tạo đơn hàng trên Backend
             const createdOrder = await orderService.createOrder(orderPayload);
             setCreatedOrderData(createdOrder);
@@ -528,7 +576,15 @@ export const Cart: React.FC = () => {
                         {items.map((item) => {
                             const unitPrice = getItemPrice(item);
                             const itemKey = `${item.product.id}_${item.selectedVariant || 'default'}`;
-                            const maxStock = item.product.stockQuantity ?? 15;
+                            const maxStock =
+                                typeof item.product.stockQuantity === 'number'
+                                    ? item.product.stockQuantity
+                                    : Number.MAX_SAFE_INTEGER;
+                            const hasStockIssue =
+                                item.checkoutEligible === false ||
+                                item.availabilityStatus === 'SOLD_OUT' ||
+                                item.availabilityStatus === 'UNAVAILABLE' ||
+                                item.availabilityStatus === 'INSUFFICIENT_STOCK';
 
                             return (
                                 <div
@@ -564,7 +620,23 @@ export const Cart: React.FC = () => {
                                                 <span className="text-[11px] text-gray-400">
                                                     Đơn giá: {formatVND(unitPrice)}
                                                 </span>
+                                                {typeof item.product.stockQuantity === 'number' && !hasStockIssue && (
+                                                    <span className="text-[11px] text-emerald-600 font-medium">
+                                                        (Còn {item.product.stockQuantity} SP)
+                                                    </span>
+                                                )}
                                             </div>
+                                            {hasStockIssue && (
+                                                <div className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">
+                                                    <AlertTriangle className="w-3 h-3 shrink-0" />
+                                                    <span>
+                                                        {item.availabilityMessage ||
+                                                            (maxStock <= 0
+                                                                ? 'Sản phẩm hiện đã hết hàng'
+                                                                : `Kho chỉ còn ${maxStock} sản phẩm khả dụng`)}
+                                                    </span>
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
 
@@ -802,18 +874,26 @@ export const Cart: React.FC = () => {
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 {/* Tỉnh / Thành phố */}
-                                <div>
-                                    <label className="block text-[11px] font-medium text-gray-700 mb-1">
-                                        Tỉnh / Thành phố
-                                    </label>
+                                <FormField
+                                    label="Tỉnh / Thành phố"
+                                    required
+                                    htmlFor="cart-city"
+                                    error={checkoutValidation.errors.city}
+                                >
                                     <select
+                                        id="cart-city"
                                         name="city"
+                                        aria-invalid={Boolean(checkoutValidation.errors.city)}
                                         value={selectedProvinceCode ?? ''}
+                                        onBlur={() => checkoutValidation.handleBlur('city', customerInfo)}
                                         onChange={handleProvinceChange}
                                         disabled={isLoadingProvinces}
-                                        className={`w-full border border-slate-300 rounded-md p-2.5 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600/20 bg-white text-xs cursor-pointer transition-colors disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed ${
-                                            selectedProvinceCode ? 'text-slate-900' : 'text-slate-400'
-                                        }`}
+                                        className={getFieldControlClass(
+                                            Boolean(checkoutValidation.errors.city),
+                                            `cursor-pointer disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed ${
+                                                selectedProvinceCode ? 'text-slate-900' : 'text-slate-400'
+                                            }`
+                                        )}
                                     >
                                         {isLoadingProvinces ? (
                                             <option value="" className="text-slate-400">Đang tải danh sách tỉnh/thành...</option>
@@ -828,21 +908,29 @@ export const Cart: React.FC = () => {
                                             </>
                                         )}
                                     </select>
-                                </div>
+                                </FormField>
 
                                 {/* Phường / Xã */}
-                                <div>
-                                    <label className="block text-[11px] font-medium text-gray-700 mb-1">
-                                        Phường / Xã
-                                    </label>
+                                <FormField
+                                    label="Phường / Xã"
+                                    required
+                                    htmlFor="cart-ward"
+                                    error={checkoutValidation.errors.ward}
+                                >
                                     <select
+                                        id="cart-ward"
                                         name="ward"
+                                        aria-invalid={Boolean(checkoutValidation.errors.ward)}
                                         value={customerInfo.ward ?? ''}
+                                        onBlur={() => checkoutValidation.handleBlur('ward', customerInfo)}
                                         onChange={handleWardChange}
                                         disabled={isLoadingWards || !selectedProvinceCode || wards.length === 0}
-                                        className={`w-full border border-slate-300 rounded-md p-2.5 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600/20 bg-white text-xs cursor-pointer transition-colors disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed ${
-                                            customerInfo.ward ? 'text-slate-900' : 'text-slate-400'
-                                        }`}
+                                        className={getFieldControlClass(
+                                            Boolean(checkoutValidation.errors.ward),
+                                            `cursor-pointer disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed ${
+                                                customerInfo.ward ? 'text-slate-900' : 'text-slate-400'
+                                            }`
+                                        )}
                                     >
                                         <option value="" className="text-slate-400">
                                             {isLoadingWards
@@ -859,7 +947,7 @@ export const Cart: React.FC = () => {
                                             </option>
                                         ))}
                                     </select>
-                                </div>
+                                </FormField>
                             </div>
 
                             <div>

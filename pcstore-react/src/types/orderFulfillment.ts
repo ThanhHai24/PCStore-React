@@ -55,7 +55,7 @@ export interface CarrierTrackingEvent {
   statusTitle: string;
   description: string;
   location?: string;
-  actorRole: 'NHÂN VIÊN KHO' | 'ĐƠN VỊ VẬN CHUYỂN' | 'KHÁCH HÀNG';
+  actorRole: 'NHÂN VIÊN BÁN HÀNG' | 'NHÂN VIÊN KHO' | 'ĐƠN VỊ VẬN CHUYỂN' | 'KHÁCH HÀNG';
   actorName?: string;
 }
 

@@ -1,9 +1,18 @@
 import type { Product } from './product';
 
+export type CartItemAvailabilityStatus =
+  | 'AVAILABLE'
+  | 'INSUFFICIENT_STOCK'
+  | 'SOLD_OUT'
+  | 'UNAVAILABLE';
+
 export interface CartItem {
   product: Product;
   quantity: number;
   selectedVariant?: string;
+  availabilityStatus?: CartItemAvailabilityStatus;
+  availabilityMessage?: string | null;
+  checkoutEligible?: boolean;
 }
 
 export interface CustomerInfo {
@@ -35,6 +44,8 @@ export interface CartContextType {
   removeFromCart: (productId: string | number, selectedVariant?: string) => void;
   updateQuantity: (productId: string | number, quantity: number, selectedVariant?: string) => void;
   clearCart: () => void;
+  refreshCart: () => Promise<CartItem[]>;
+  isSyncing: boolean;
   totalItems: number;
   totalPrice: number;
   cartToast: CartToastInfo | null;

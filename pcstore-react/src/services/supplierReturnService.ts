@@ -3,7 +3,7 @@ import { fetchWithAuth } from './apiClient';
 import { adminSupplierService } from './adminSupplierService';
 import { productService } from './productService';
 import { deliveryService } from './deliveryService';
-import type { ProductSerialResponse } from '../types/adminGoodsReceipt';
+import type { ProductSerialResponse, ProductSerialStatus } from '../types/adminGoodsReceipt';
 import type {
   SupplierReturnOrder,
   SupplierReturnStatus,
@@ -51,7 +51,7 @@ interface BackendAvailableSerialResponse {
   productId: number;
   productCode: string;
   productName: string;
-  status: string;
+  status: ProductSerialStatus;
   unitCost: number;
   receiptCode?: string | null;
   receiptDate?: string | null;
@@ -120,16 +120,38 @@ async function parseErrorMessage(res: Response, fallback: string): Promise<strin
 
 export const supplierReturnService = {
   /**
-   * Lấy danh sách phiếu hoàn hàng từ Backend GET /api/purchase-returns
+   * Lấy danh sách phiếu hoàn hàng từ Backend GET /api/purchase-returns kèm thông tin vận đơn /api/deliveries
    */
   async getOrders(): Promise<SupplierReturnOrder[]> {
-    const res = await fetchWithAuth(`${API_ENDPOINTS.ADMIN.PURCHASE_RETURNS}?page=0&size=100&sort=createdDate,DESC`);
+    const [res, deliveryPage] = await Promise.all([
+      fetchWithAuth(`${API_ENDPOINTS.ADMIN.PURCHASE_RETURNS}?page=0&size=100&sort=createdDate,DESC`),
+      deliveryService
+        .getDeliveries({ resourceType: 'PURCHASE_RETURN', page: 0, size: 100 })
+        .catch(() => null),
+    ]);
     if (!res.ok) {
       throw new Error(await parseErrorMessage(res, 'Không thể tải danh sách phiếu hoàn trả'));
     }
     const pageData = await res.json();
     const list: BackendPurchaseReturnResponse[] = pageData?.content || [];
-    return list.map(mapBackendToUI);
+
+    const deliveryByReturnId = new Map<number, { carrierName?: string | null; trackingCode?: string | null }>();
+    (deliveryPage?.content || []).forEach((d) => {
+      deliveryByReturnId.set(d.resourceId, {
+        carrierName: d.carrierName,
+        trackingCode: d.trackingCode,
+      });
+    });
+
+    return list.map((raw) => {
+      const uiOrder = mapBackendToUI(raw);
+      const deliv = deliveryByReturnId.get(raw.id);
+      if (deliv) {
+        uiOrder.carrierName = deliv.carrierName || uiOrder.carrierName;
+        uiOrder.trackingNumber = deliv.trackingCode || uiOrder.trackingNumber;
+      }
+      return uiOrder;
+    });
   },
 
   /**
@@ -186,21 +208,32 @@ export const supplierReturnService = {
   },
 
   /**
-   * GIAI ĐOẠN 2: Xác nhận đóng gói (giữ trạng thái PENDING ở BE hoặc chuẩn bị bàn giao)
+   * GIAI ĐOẠN 2: Xác nhận đóng gói (chuyển sang sẵn sàng bàn giao ĐVVC)
    */
   async confirmPacking(
     orderId: string,
-    _input: { warehouseStaff: string; warehouseNotes?: string; packedItemIds: string[] }
+    input: { warehouseStaff: string; warehouseNotes?: string; packedItemIds: string[] }
   ): Promise<SupplierReturnOrder> {
-    return this.getOrderById(orderId);
+    const order = await this.getOrderById(orderId);
+    if (order.status === 'WAITING_PACK') {
+      return {
+        ...order,
+        status: 'WAITING_HANDOVER',
+        warehouseStaff: input.warehouseStaff,
+        warehouseNotes: input.warehouseNotes,
+        items: order.items.map((it) => ({ ...it, isPacked: true })),
+      };
+    }
+    return order;
   },
 
   /**
-   * GIAI ĐOẠN 2 -> 3: Bàn giao cho ĐVVC (PATCH /api/purchase-returns/{id}/status -> DELIVERING)
+   * GIAI ĐOẠN 2 -> 3: Bàn giao cho ĐVVC
+   * Tạo/cập nhật vận đơn trên /api/deliveries (BE tự chuyển phiếu hoàn trả PENDING -> DELIVERING và serial -> RETURNING)
    */
   async handoverToCarrier(
     orderId: string,
-    _input: {
+    input: {
       carrierName: string;
       trackingNumber: string;
       carrierPhone?: string;
@@ -208,60 +241,64 @@ export const supplierReturnService = {
       staffName: string;
     }
   ): Promise<SupplierReturnOrder> {
-    const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.PURCHASE_RETURN_STATUS(orderId), {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'DELIVERING' }),
-    });
-    if (!res.ok) {
-      throw new Error(await parseErrorMessage(res, 'Không thể cập nhật bàn giao ĐVVC'));
-    }
-
-    // Đồng bộ tạo/cập nhật vận đơn cho phiếu hoàn trả NCC qua /api/deliveries
-    try {
-      const returnId = Number(orderId);
-      const existing = await deliveryService.getDeliveryByResource('PURCHASE_RETURN', returnId);
-      if (existing) {
-        await deliveryService.updateDeliveryMetadata(existing.id, {
-          carrierName: _input.carrierName,
-          trackingCode: _input.trackingNumber,
-        });
-      } else {
-        await deliveryService.createDelivery({
-          resourceType: 'PURCHASE_RETURN',
-          resourceId: returnId,
-          carrierName: _input.carrierName,
-          trackingCode: _input.trackingNumber,
-          shippingFee: 0,
-        });
+    const returnId = Number(orderId);
+    const existing = await deliveryService.getDeliveryByResource('PURCHASE_RETURN', returnId);
+    if (existing) {
+      await deliveryService.updateDeliveryMetadata(existing.id, {
+        carrierName: input.carrierName,
+        trackingCode: input.trackingNumber,
+      });
+      // Đảm bảo trạng thái phiếu hoàn trả đã ở DELIVERING
+      const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.PURCHASE_RETURN_STATUS(orderId), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'DELIVERING' }),
+      });
+      if (!res.ok) {
+        throw new Error(await parseErrorMessage(res, 'Không thể cập nhật bàn giao ĐVVC'));
       }
-    } catch (e) {
-      console.warn('Backend sync delivery for PURCHASE_RETURN warning:', e);
+      const mapped = mapBackendToUI(await res.json());
+      mapped.carrierName = input.carrierName;
+      mapped.trackingNumber = input.trackingNumber;
+      return mapped;
     }
 
-    return mapBackendToUI(await res.json());
+    // Tạo vận đơn mới — BE PurchaseReturnDeliveryHandler.startDelivery tự chuyển phiếu sang DELIVERING
+    await deliveryService.createDelivery({
+      resourceType: 'PURCHASE_RETURN',
+      resourceId: returnId,
+      carrierName: input.carrierName,
+      trackingCode: input.trackingNumber,
+      shippingFee: 0,
+    });
+
+    const refreshed = await this.getOrderById(orderId);
+    refreshed.carrierName = input.carrierName;
+    refreshed.trackingNumber = input.trackingNumber;
+    return refreshed;
   },
 
   /**
-   * GIAI ĐOẠN 3 -> 4: Xác nhận đã giao tới NCC (PATCH /api/purchase-returns/{id}/status -> RETURNED)
+   * GIAI ĐOẠN 3 -> 4: Xác nhận đã giao tới NCC
+   * Khi có vận đơn: cập nhật vận đơn -> DELIVERED (BE tự đồng bộ phiếu sang COMPLETED & serial sang RETURNED)
+   * Khi không có vận đơn: cập nhật trực tiếp phiếu sang COMPLETED
    */
   async confirmDeliveredToSupplier(
     orderId: string,
     _input: { receivedByAtSupplier: string; deliveryNotes?: string }
   ): Promise<SupplierReturnOrder> {
-    try {
-      const existing = await deliveryService.getDeliveryByResource('PURCHASE_RETURN', Number(orderId));
-      if (existing && existing.status !== 'DELIVERED') {
+    const existing = await deliveryService.getDeliveryByResource('PURCHASE_RETURN', Number(orderId));
+    if (existing) {
+      if (existing.status !== 'DELIVERED') {
         await deliveryService.updateDeliveryStatus(existing.id, 'DELIVERED');
       }
-    } catch (e) {
-      console.warn('Backend sync delivery DELIVERED for PURCHASE_RETURN warning:', e);
+      return this.getOrderById(orderId);
     }
 
     const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.PURCHASE_RETURN_STATUS(orderId), {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'RETURNED' }),
+      body: JSON.stringify({ status: 'COMPLETED' }),
     });
     if (!res.ok) {
       throw new Error(await parseErrorMessage(res, 'Không thể cập nhật trạng thái đã giao NCC'));
@@ -361,9 +398,55 @@ export const supplierReturnService = {
   },
 
   /**
+   * Lấy danh sách serial đủ điều kiện hoàn trả theo đúng Nhà cung cấp từ BE
+   * GET /api/purchase-returns/available-serials?supplierId=...
+   */
+  async getAvailableSerialsForSupplier(
+    supplierId: number,
+    supplierInfo?: { name?: string; code?: string },
+    keyword?: string
+  ): Promise<DefectiveSerialCandidate[]> {
+    const query = new URLSearchParams();
+    query.set('supplierId', String(supplierId));
+    if (keyword && keyword.trim()) {
+      query.set('keyword', keyword.trim());
+    }
+
+    const res = await fetchWithAuth(
+      `${API_ENDPOINTS.ADMIN.PURCHASE_RETURN_AVAILABLE_SERIALS}?${query.toString()}`
+    );
+    if (!res.ok) {
+      throw new Error(
+        await parseErrorMessage(res, 'Không thể tải danh sách serial lỗi đủ điều kiện hoàn trả')
+      );
+    }
+
+    const data: BackendAvailableSerialResponse[] = await res.json();
+    return (data || []).map((ser) => ({
+      serialId: ser.productSerialId,
+      serialNumber: ser.serialNumber,
+      productId: ser.productId,
+      productName: ser.productName || `Sản phẩm #${ser.productId}`,
+      productCode: ser.productCode || `SP-${ser.productId}`,
+      productPrice: ser.unitCost || 0,
+      supplierId,
+      supplierName: supplierInfo?.name || `NCC #${supplierId}`,
+      supplierCode: supplierInfo?.code || `NCC-${supplierId}`,
+      goodsReceiptCode: ser.receiptCode || undefined,
+      receiptDate: ser.receiptDate || undefined,
+      defectReason: `Trạng thái kho: ${ser.status}`,
+      status: ser.status,
+      isInActiveReturnOrder: false,
+    }));
+  },
+
+  /**
    * Lấy danh sách serial chờ hoàn trả (dùng cho modal tạo phiếu hoàn hàng)
    */
   async getDefectiveSerialsCandidates(supplierId?: string | number): Promise<DefectiveSerialCandidate[]> {
+    if (supplierId && supplierId !== 'ALL' && Number(supplierId) > 0) {
+      return this.getAvailableSerialsForSupplier(Number(supplierId));
+    }
     const res = await this.getPendingReturnSerials({
       page: 0,
       size: 100,

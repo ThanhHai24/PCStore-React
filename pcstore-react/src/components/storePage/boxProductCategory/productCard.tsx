@@ -28,6 +28,7 @@ export interface ProductCardProps {
     };
     promotion?: string | PromotionInfo;
     inStock?: boolean;
+    stockQuantity?: number;
     link?: string;
 }
 
@@ -43,15 +44,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     banner,
     promotion,
     inStock = true,
+    stockQuantity,
     link,
 }) => {
     const { addToCart } = useCart();
     const targetLink = link && link !== "#" ? link : `/product/${id || "pc-miku-ryzen7"}`;
+    const effectiveInStock = inStock && (stockQuantity === undefined || stockQuantity > 0);
 
     const handleQuickAddToCart = (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
-        if (!inStock) return;
+        if (!effectiveInStock) return;
 
         const numericPrice = Number(String(price).replace(/[^\d]/g, '')) || 0;
         const productObj: Product = {
@@ -63,8 +66,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             marketPrice,
             discountPercent,
             badge,
-            inStock: inStock ?? true,
-            stockQuantity: 15,
+            inStock: effectiveInStock,
+            stockQuantity: typeof stockQuantity === 'number' ? stockQuantity : undefined,
             warrantyInfo: '36 Tháng',
             rating: 5,
             reviewCount: 10,
@@ -176,17 +179,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
                 {/* Stock Status & Quick Add Button */}
                 <div className="mt-2 pt-2 border-t border-gray-100 flex items-center justify-between text-[12px]">
-                    <div className={`flex items-center gap-1 font-medium ${inStock ? 'text-emerald-600' : 'text-gray-400'}`}>
+                    <div className={`flex items-center gap-1 font-medium ${effectiveInStock ? 'text-emerald-600' : 'text-gray-400'}`}>
                         <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                        <span>{inStock ? "Còn hàng" : "Hết hàng"}</span>
+                        <span>{effectiveInStock ? "Còn hàng" : "Hết hàng"}</span>
                     </div>
 
                     <button
                         type="button"
                         onClick={handleQuickAddToCart}
-                        disabled={!inStock}
-                        title={inStock ? "Thêm vào giỏ hàng" : "Hết hàng"}
-                        className={`p-1.5 rounded-lg flex items-center justify-center transition-all ${inStock
+                        disabled={!effectiveInStock}
+                        title={effectiveInStock ? "Thêm vào giỏ hàng" : "Hết hàng"}
+                        className={`p-1.5 rounded-lg flex items-center justify-center transition-all ${effectiveInStock
                             ? 'bg-red-50 text-red-600 hover:bg-red-600 hover:text-white shadow-sm active:scale-90 cursor-pointer'
                             : 'bg-gray-100 text-gray-400 cursor-not-allowed'
                             }`}

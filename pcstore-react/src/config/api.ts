@@ -28,8 +28,15 @@ export const API_ENDPOINTS = {
     LOGIN: `${API_BASE_URL}/api/auth/login`,
     REGISTER: `${API_BASE_URL}/api/auth/register`,
     LOGOUT: `${API_BASE_URL}/api/auth/logout`,
+    LOGOUT_ALL: `${API_BASE_URL}/api/auth/logout-all`,
     REFRESH: `${API_BASE_URL}/api/auth/refresh`,
     ME: `${API_BASE_URL}/api/auth/me`,
+    EMAIL_VERIFICATION_REQUEST: `${API_BASE_URL}/api/auth/email-verification/request`,
+    EMAIL_VERIFICATION_CONFIRM: `${API_BASE_URL}/api/auth/email-verification/confirm`,
+    FORGOT_PASSWORD: `${API_BASE_URL}/api/auth/forgot-password`,
+    RESET_PASSWORD: `${API_BASE_URL}/api/auth/reset-password`,
+    CHANGE_PASSWORD_REQUEST: `${API_BASE_URL}/api/auth/change-password/request`,
+    CHANGE_PASSWORD: `${API_BASE_URL}/api/auth/change-password`,
   },
   ADMIN: {
     USERS: `${API_BASE_URL}/api/admin/users`,
@@ -90,6 +97,13 @@ export const API_ENDPOINTS = {
     WARRANTY_REQUEST_DETAIL: (id: string | number) => `${API_BASE_URL}/api/admin/warranty-requests/${id}`,
     WARRANTY_REQUEST_TECHNICAL: (id: string | number) => `${API_BASE_URL}/api/admin/warranty-requests/${id}/technical`,
     WARRANTY_REQUEST_PARTS: (id: string | number) => `${API_BASE_URL}/api/admin/warranty-requests/${id}/parts`,
+    WARRANTY_REQUEST_PART_ASSIGN_SERIALS: (requestId: string | number, partId: string | number) =>
+      `${API_BASE_URL}/api/admin/warranty-requests/${requestId}/parts/${partId}/assign-serials`,
+    WARRANTY_REQUEST_PART_REMOVE_SERIAL: (
+      requestId: string | number,
+      partId: string | number,
+      serialId: string | number
+    ) => `${API_BASE_URL}/api/admin/warranty-requests/${requestId}/parts/${partId}/serials/${serialId}`,
     WARRANTY_PARTS: `${API_BASE_URL}/api/admin/warranty-parts`,
     WARRANTY_PART_STATUS: (id: string | number) => `${API_BASE_URL}/api/admin/warranty-parts/${id}/status`,
     SYSTEM_LOGS: `${API_BASE_URL}/api/admin/system-logs`,
@@ -181,21 +195,41 @@ export const API_ENDPOINTS = {
   },
   RECOMMENDATIONS: {
     SIMILAR: (productId: string | number, limit: number = 8) =>
-      `${API_BASE_URL}/api/recommendations/products/${productId}/similar?limit=${limit}`,
+      `${API_BASE_URL}/api/recommendations/similar/${productId}?limit=${limit}`,
     FREQUENTLY_BOUGHT_TOGETHER: (productId: string | number, limit: number = 8) =>
-      `${API_BASE_URL}/api/recommendations/products/${productId}/frequently-bought-together?limit=${limit}`,
+      `${API_BASE_URL}/api/recommendations/bought-together/${productId}?limit=${limit}`,
     PERSONALIZED: (limit: number = 8) =>
-      `${API_BASE_URL}/api/recommendations/personalized?limit=${limit}`,
+      `${API_BASE_URL}/api/recommendations/for-you?limit=${limit}`,
+    TRENDING: (categoryId?: string | number, limit: number = 12) => {
+      const params = new URLSearchParams();
+      if (categoryId !== undefined && categoryId !== '') params.set('categoryId', String(categoryId));
+      params.set('limit', String(limit));
+      return `${API_BASE_URL}/api/recommendations/trending?${params.toString()}`;
+    },
+    ADMIN_STATUS: `${API_BASE_URL}/api/admin/recommendations/status`,
+    ADMIN_REFRESH: `${API_BASE_URL}/api/admin/recommendations/refresh`,
   },
   FAVORITES: {
     LIST: `${API_BASE_URL}/api/favorites`,
     ITEM: (productId: string | number) => `${API_BASE_URL}/api/favorites/${productId}`,
   },
+  CART: {
+    GET: `${API_BASE_URL}/api/cart`,
+    ADD_ITEM: `${API_BASE_URL}/api/cart/items`,
+    UPDATE_ITEM: (productId: string | number) => `${API_BASE_URL}/api/cart/items/${productId}`,
+    REMOVE_ITEM: (productId: string | number) => `${API_BASE_URL}/api/cart/items/${productId}`,
+    REMOVE_UNAVAILABLE: `${API_BASE_URL}/api/cart/items/unavailable`,
+    CLEAR: `${API_BASE_URL}/api/cart`,
+    CHECKOUT: `${API_BASE_URL}/api/cart/checkout`,
+  },
   WARRANTIES: {
+    LOOKUP: (serialNumber: string) =>
+      `${API_BASE_URL}/api/warranties/lookup?serialNumber=${encodeURIComponent(serialNumber)}`,
+    LOOKUP_BY_PATH: (serialNumber: string) =>
+      `${API_BASE_URL}/api/warranties/lookup/${encodeURIComponent(serialNumber)}`,
     BY_SERIAL: (serialNumber: string) =>
-      `${API_BASE_URL}/api/admin/warranties/by-serial/${encodeURIComponent(serialNumber)}`,
-    HISTORY: (serialNumber: string) =>
-      `${API_BASE_URL}/api/admin/warranties/history/${encodeURIComponent(serialNumber)}`,
+      `${API_BASE_URL}/api/warranties/by-serial/${encodeURIComponent(serialNumber)}`,
+    MY: `${API_BASE_URL}/api/warranties/my`,
     BY_ORDER: (orderId: string | number) => `${API_BASE_URL}/api/warranties?orderId=${orderId}`,
     REQUESTS: `${API_BASE_URL}/api/warranty-requests`,
   },

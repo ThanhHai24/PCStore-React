@@ -35,7 +35,7 @@ import { uploadImage, validateImageFile } from '../../services/imgbbService';
 import { DragAndDropUpload } from '../../components/admin/common/dragAndDropUpload';
 import { ConfirmModal, useConfirmModal } from '../../components/admin/common/confirmModal';
 import { orderService } from '../../services/orderService';
-import { orderFulfillmentService } from '../../services/orderFulfillmentService';
+import { authService } from '../../services/authService';
 import { reviewCommentService } from '../../services/reviewCommentService';
 import type { OrderResponse, OrderStatus } from '../../types/order';
 import type { ReviewItem } from '../../types/review';
@@ -288,6 +288,8 @@ export const Account: React.FC = () => {
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmNewPassword, setConfirmNewPassword] = useState('');
+    const [passwordOtp, setPasswordOtp] = useState('');
+    const [isSendingPassOtp, setIsSendingPassOtp] = useState(false);
     const [showCurrentPassword, setShowCurrentPassword] = useState(false);
     const [showNewPassword, setShowNewPassword] = useState(false);
     const [passMsg, setPassMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -349,14 +351,14 @@ export const Account: React.FC = () => {
     };
 
     const passFormRef = useRef<HTMLFormElement>(null);
-    const passValues = { currentPassword, newPassword, confirmNewPassword };
+    const passValues = { currentPassword, newPassword, confirmNewPassword, passwordOtp };
     const passValidation = useFormValidation<typeof passValues>({
         containerRef: passFormRef,
         rules: {
             currentPassword: (val) => (isBlank(val) ? 'Vui lòng nhập mật khẩu hiện tại' : undefined),
             newPassword: (val) => {
                 if (isBlank(val)) return 'Vui lòng nhập mật khẩu mới';
-                if (val.length < 6) return 'Mật khẩu mới phải có ít nhất 6 ký tự';
+                if (val.length < 8) return 'Mật khẩu mới phải có ít nhất 8 ký tự';
                 return undefined;
             },
             confirmNewPassword: (val, values) => {
@@ -364,8 +366,34 @@ export const Account: React.FC = () => {
                 if (val !== values.newPassword) return 'Xác nhận mật khẩu mới không khớp';
                 return undefined;
             },
+            passwordOtp: (val) => {
+                if (isBlank(val)) return 'Vui lòng nhập mã OTP 6 chữ số';
+                if (!/^\d{6}$/.test(val.trim())) return 'Mã OTP phải gồm đúng 6 chữ số';
+                return undefined;
+            },
         },
     });
+
+    const handleRequestChangePasswordOtp = async () => {
+        setPassMsg(null);
+        const emailTarget = (user?.email || '').trim();
+        if (!emailTarget) {
+            setPassMsg({ type: 'error', text: 'Tài khoản của bạn chưa có email để nhận mã OTP.' });
+            return;
+        }
+        setIsSendingPassOtp(true);
+        try {
+            await authService.requestChangePasswordOtp(emailTarget);
+            setPassMsg({
+                type: 'success',
+                text: `Đã gửi mã OTP 6 chữ số tới email ${emailTarget}. Vui lòng kiểm tra hộp thư.`,
+            });
+        } catch (err: any) {
+            setPassMsg({ type: 'error', text: err?.message || 'Không thể gửi mã OTP đổi mật khẩu.' });
+        } finally {
+            setIsSendingPassOtp(false);
+        }
+    };
 
     const handleChangePassword = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -374,11 +402,20 @@ export const Account: React.FC = () => {
 
         setIsChangingPass(true);
         try {
-            await changePassword({ currentPassword, newPassword });
-            setPassMsg({ type: 'success', text: 'Đổi mật khẩu thành công!' });
+            await changePassword({
+                identifier: user?.email,
+                currentPassword,
+                code: passwordOtp.trim(),
+                newPassword,
+            });
+            setPassMsg({
+                type: 'success',
+                text: 'Đổi mật khẩu thành công! Vui lòng đăng nhập lại bằng mật khẩu mới.',
+            });
             setCurrentPassword('');
             setNewPassword('');
             setConfirmNewPassword('');
+            setPasswordOtp('');
         } catch (err: any) {
             setPassMsg({ type: 'error', text: err.message || 'Đổi mật khẩu thất bại' });
         } finally {
@@ -429,18 +466,32 @@ export const Account: React.FC = () => {
         }
     };
 
+    const getPaymentMethodShortLabel = (ord: OrderResponse): string => {
+        const method = String(ord.paymentMethod || '').toUpperCase();
+        if (method === 'ZALOPAY') return 'ZaloPay';
+        if (method === 'COD') return 'COD';
+        if (ord.paymentMethodName) return ord.paymentMethodName;
+        return 'COD';
+    };
+
     const renderOrderStatusBadge = (status: OrderStatus) => {
         switch (status) {
             case 'PENDING':
                 return (
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                        Chờ xác nhận (COD)
+                        Chờ xác nhận
                     </span>
                 );
             case 'CONFIRMED':
                 return (
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
                         Đã xác nhận
+                    </span>
+                );
+            case 'REJECTED':
+                return (
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                        Đã từ chối
                     </span>
                 );
             case 'DELIVERING':
@@ -785,16 +836,21 @@ export const Account: React.FC = () => {
                                             </div>
 
                                             <div className="flex flex-wrap items-center justify-between pt-2 border-t border-gray-100 gap-2">
-                                                <div>
+                                                <div className="flex flex-wrap items-center gap-1.5">
                                                     <span className="text-[11px] text-gray-500">
-                                                        Tổng thanh toán (COD):{' '}
+                                                        Tổng thanh toán ({getPaymentMethodShortLabel(ord)}):{' '}
                                                     </span>
                                                     <span className="text-sm font-black text-red-600">
                                                         {formatVND(ord.finalAmount)}
                                                     </span>
-                                                    <span className="text-[11px] text-gray-400 ml-1.5">
+                                                    <span className="text-[11px] text-gray-400">
                                                         ({ord.items?.length || 0} món)
                                                     </span>
+                                                    {ord.paymentStatus === 'SUCCESS' && (
+                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                            Đã thanh toán
+                                                        </span>
+                                                    )}
                                                 </div>
 
                                                 <div className="flex items-center space-x-2">
@@ -833,20 +889,21 @@ export const Account: React.FC = () => {
                                                                         variant: 'info',
                                                                     },
                                                                     async () => {
-                                                                        await orderFulfillmentService.confirmCustomerDelivery(
-                                                                            ord.id,
-                                                                            {
-                                                                                customerName: ord.recipientName,
-                                                                                inspectionPassed: true,
-                                                                                customerNotes:
-                                                                                    'Khách hàng tự xác nhận nhận hàng thành công qua tài khoản cá nhân.',
-                                                                            }
-                                                                        );
-                                                                        setOrderActionMsg({
-                                                                            type: 'success',
-                                                                            text: `Đã xác nhận nhận hàng thành công cho đơn ${ord.code}. Cảm ơn bạn đã mua sắm tại PCStore!`,
-                                                                        });
-                                                                        fetchCustomerOrders();
+                                                                        try {
+                                                                            await orderService.confirmDelivery(ord.id);
+                                                                            setOrderActionMsg({
+                                                                                type: 'success',
+                                                                                text: `Đã xác nhận nhận hàng thành công cho đơn ${ord.code}. Cảm ơn bạn đã mua sắm tại PCStore!`,
+                                                                            });
+                                                                            fetchCustomerOrders();
+                                                                        } catch (err: any) {
+                                                                            setOrderActionMsg({
+                                                                                type: 'error',
+                                                                                text:
+                                                                                    err?.message ||
+                                                                                    `Không thể xác nhận nhận hàng cho đơn ${ord.code}. Vui lòng thử lại sau.`,
+                                                                            });
+                                                                        }
                                                                     }
                                                                 );
                                                             }}
@@ -1185,7 +1242,7 @@ export const Account: React.FC = () => {
                                 </FormField>
 
                                 <FormField
-                                    label="Mật khẩu mới (Tối thiểu 6 ký tự)"
+                                    label="Mật khẩu mới (Tối thiểu 8 ký tự)"
                                     required
                                     htmlFor="acc-new-password"
                                     error={passValidation.errors.newPassword}
@@ -1238,6 +1295,45 @@ export const Account: React.FC = () => {
                                                 Boolean(passValidation.errors.confirmNewPassword)
                                             )}`}
                                         />
+                                    </div>
+                                </FormField>
+
+                                <FormField
+                                    label="Mã xác thực OTP (6 chữ số gửi về Email)"
+                                    required
+                                    htmlFor="acc-password-otp"
+                                    error={passValidation.errors.passwordOtp}
+                                >
+                                    <div className="flex items-center gap-2">
+                                        <div className="relative flex-1">
+                                            <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                                            <input
+                                                id="acc-password-otp"
+                                                type="text"
+                                                inputMode="numeric"
+                                                maxLength={6}
+                                                placeholder="Nhập mã OTP 6 chữ số"
+                                                value={passwordOtp}
+                                                aria-invalid={Boolean(passValidation.errors.passwordOtp)}
+                                                onBlur={() => passValidation.handleBlur('passwordOtp', passValues)}
+                                                onChange={(e) => {
+                                                    passValidation.clearFieldError('passwordOtp');
+                                                    setPasswordOtp(e.target.value.replace(/\D/g, '').slice(0, 6));
+                                                }}
+                                                className={`w-full text-sm pl-9 pr-3 py-2 border bg-white rounded-md font-mono tracking-widest text-slate-900 focus:outline-none transition-colors ${getFieldBorderClass(
+                                                    Boolean(passValidation.errors.passwordOtp)
+                                                )}`}
+                                            />
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={handleRequestChangePasswordOtp}
+                                            disabled={isSendingPassOtp}
+                                            className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 font-bold text-xs rounded-md border border-slate-300 transition-colors cursor-pointer shrink-0 flex items-center gap-1.5"
+                                        >
+                                            {isSendingPassOtp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                            <span>Gửi mã OTP</span>
+                                        </button>
                                     </div>
                                 </FormField>
 
@@ -1343,6 +1439,22 @@ export const Account: React.FC = () => {
                                                 <span>•</span>
                                                 <span>SL: x{it.quantity}</span>
                                             </div>
+                                            {it.serialNumbers && it.serialNumbers.length > 0 && (
+                                                <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                                    <span className="text-[10px] font-semibold text-gray-500">Serial:</span>
+                                                    {it.serialNumbers.map((sn) => (
+                                                        <Link
+                                                            key={sn}
+                                                            to={`/warranty-lookup?serial=${encodeURIComponent(sn)}`}
+                                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 font-mono text-[10px] font-semibold transition-colors"
+                                                            title="Tra cứu bảo hành theo mã Serial"
+                                                        >
+                                                            <span>{sn}</span>
+                                                            <Shield className="w-2.5 h-2.5" />
+                                                        </Link>
+                                                    ))}
+                                                </div>
+                                            )}
                                         </div>
                                         <div className="text-right shrink-0 space-y-1">
                                             <div className="font-black text-gray-900">
@@ -1398,8 +1510,19 @@ export const Account: React.FC = () => {
                                 <span>Phí vận chuyển:</span>
                                 <span className="text-emerald-600 font-bold">Miễn phí toàn quốc</span>
                             </div>
+                            <div className="flex justify-between text-gray-500">
+                                <span>Phương thức thanh toán:</span>
+                                <span className="font-semibold text-gray-800">
+                                    {selectedOrderDetail.paymentMethodName || getPaymentMethodShortLabel(selectedOrderDetail)}
+                                    {selectedOrderDetail.paymentStatus === 'SUCCESS'
+                                        ? ' (Đã thanh toán)'
+                                        : selectedOrderDetail.paymentStatus === 'FAILED'
+                                            ? ' (Thanh toán thất bại)'
+                                            : ''}
+                                </span>
+                            </div>
                             <div className="flex justify-between text-sm font-black text-gray-900 pt-2 border-t border-gray-100">
-                                <span>Tổng tiền COD thanh toán:</span>
+                                <span>Tổng thanh toán ({getPaymentMethodShortLabel(selectedOrderDetail)}):</span>
                                 <span className="text-red-600 text-base">{formatVND(selectedOrderDetail.finalAmount)}</span>
                             </div>
                         </div>

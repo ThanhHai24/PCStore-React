@@ -515,12 +515,46 @@ export default function SupplierReturnList() {
 
     /**
      * Danh sách serial lỗi khả dụng cho NCC đang chọn trong modal tạo đơn
+     * Gọi trực tiếp GET /api/purchase-returns/available-serials?supplierId=...
      */
+    const [supplierModalSerials, setSupplierModalSerials] = useState<DefectiveSerialCandidate[]>([]);
+
+    useEffect(() => {
+        if (!isCreateModalOpen || !createSupplierId || createSupplierId <= 0) {
+            setSupplierModalSerials([]);
+            return;
+        }
+        let cancelled = false;
+        const sup = suppliers.find((s) => s.id === createSupplierId);
+        supplierReturnService
+            .getAvailableSerialsForSupplier(createSupplierId, {
+                name: sup?.name,
+                code: sup?.code,
+            })
+            .then((list) => {
+                if (!cancelled) {
+                    setSupplierModalSerials(list);
+                }
+            })
+            .catch((err: any) => {
+                if (!cancelled) {
+                    setSupplierModalSerials([]);
+                    toast.error(err?.message || 'Không thể tải danh sách serial lỗi của nhà cung cấp.');
+                }
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [isCreateModalOpen, createSupplierId, suppliers]);
+
     const availableSerialsForSelectedSupplier = useMemo(() => {
+        if (supplierModalSerials.length > 0) {
+            return supplierModalSerials.filter((c) => !c.isInActiveReturnOrder);
+        }
         return defectiveCandidates.filter(
             (c) => c.supplierId === createSupplierId && !c.isInActiveReturnOrder
         );
-    }, [defectiveCandidates, createSupplierId]);
+    }, [supplierModalSerials, defectiveCandidates, createSupplierId]);
 
     const handleToggleSerialCandidate = (serialNumber: string) => {
         setSelectedCandidateSerials((prev) =>
@@ -547,7 +581,9 @@ export default function SupplierReturnList() {
         const sup = suppliers.find((s) => s.id === createSupplierId);
         if (!sup) return;
 
-        const chosenSerials = defectiveCandidates.filter((c) => selectedCandidateSerials.includes(c.serialNumber));
+        const chosenSerials = availableSerialsForSelectedSupplier.filter((c) =>
+            selectedCandidateSerials.includes(c.serialNumber)
+        );
 
         setIsSubmittingCreate(true);
         try {
@@ -1012,7 +1048,7 @@ export default function SupplierReturnList() {
                                 icon: Truck,
                                 variant: 'primary',
                                 highlight: true,
-                                hidden: order.status !== 'WAITING_HANDOVER',
+                                hidden: order.status !== 'WAITING_PACK' && order.status !== 'WAITING_HANDOVER',
                                 onClick: () => handleOpenHandoverModal(order),
                             },
                             {
@@ -1936,7 +1972,8 @@ export default function SupplierReturnList() {
                                         Kho đóng gói
                                     </AdminButton>
                                 )}
-                                {selectedOrder.status === 'WAITING_HANDOVER' && (
+                                {(selectedOrder.status === 'WAITING_PACK' ||
+                                    selectedOrder.status === 'WAITING_HANDOVER') && (
                                     <AdminButton
                                         type="button"
                                         size="sm"

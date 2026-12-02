@@ -356,8 +356,9 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     PERMISSIONS.PACKAGING_VIEW,
     PERMISSIONS.PACKAGING_STATUS,
 
-    // Bàn giao ĐVVC: Xem & Đổi trạng thái (Ẩn Thêm, Sửa)
+    // Bàn giao ĐVVC: Xem, Tạo bàn giao & Đổi trạng thái
     PERMISSIONS.HANDOVERS_VIEW,
+    PERMISSIONS.HANDOVERS_CREATE,
     PERMISSIONS.HANDOVERS_STATUS,
 
     // Linh kiện thay thế: Xem & Yêu cầu

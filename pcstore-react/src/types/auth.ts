@@ -34,6 +34,8 @@ export interface UpdateProfilePayload {
 export interface ChangePasswordPayload {
   currentPassword: string;
   newPassword: string;
+  code?: string;
+  identifier?: string;
 }
 
 export interface AuthResponse {

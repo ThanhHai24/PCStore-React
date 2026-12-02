@@ -1,88 +1,103 @@
 import { API_ENDPOINTS } from '../config/api';
 import { fetchWithAuth } from './apiClient';
 import { productService, getDefaultImageForProduct, parseSpecsTable } from './productService';
-import { brandService } from './brandService';
-import { categoryService } from './categoryService';
 import type { ProductWarrantyStatus, WarrantyTimelineEvent } from '../types/adminWarranty';
 import type { ProductResponse } from '../types/adminProduct';
 import type { SpecItem } from '../types/product';
 
 /**
- * Schema AdminWarrantyResponse từ BE (GET /api/admin/warranties/by-serial/{serialNumber})
+ * Schema PolicyItem từ BE (GET /api/warranties/lookup?serialNumber=...)
  */
-interface BackendWarrantyResponse {
-  id: number;
-  orderItemId?: number;
-  orderId?: number;
-  orderCode?: string | null;
-  productSerialId?: number;
-  serialNumber: string;
-  productId?: number;
-  productName?: string | null;
-  productCode?: string | null;
-  brandName?: string | null;
-  categoryName?: string | null;
-  customerId?: number;
-  customerName?: string | null;
-  customerPhone?: string | null;
-  customerEmail?: string | null;
-  warrantyPolicyId?: number;
+export interface BackendWarrantyPolicyItem {
+  warrantyId?: number;
+  policyId?: number;
   policyName?: string | null;
+  policyDescription?: string | null;
   durationDays?: number;
   startDate?: string | null;
   endDate?: string | null;
   active?: boolean;
   status?: string | null;
   remainingDays?: number;
-  note?: string | null;
-  requestsCount?: number;
 }
 
 /**
- * Schema TimelineEvent & WarrantyHistoryResponse từ BE (GET /api/admin/warranties/history/{serialNumber})
+ * Schema TimelineItem từ BE (GET /api/warranties/lookup?serialNumber=...)
  */
-interface BackendTimelineEvent {
+export interface BackendWarrantyTimelineItem {
   id?: string;
-  timestamp?: string;
-  title?: string;
-  description?: string;
-  actor?: string;
-  type?: string;
-  badgeColor?: string;
+  timestamp?: string | null;
+  title?: string | null;
+  description?: string | null;
+  actor?: string | null;
+  type?: string | null;
+  badgeColor?: string | null;
 }
 
-interface BackendWarrantyHistoryResponse {
-  serialNumber?: string;
+/**
+ * Schema CustomerWarrantyLookupResponse từ BE (GET /api/warranties/lookup?serialNumber=...)
+ */
+export interface CustomerWarrantyLookupResponse {
+  serialNumber: string;
+  replacementSerial?: boolean;
+  originalSerialNumber?: string | null;
+  replacedInRequestCode?: string | null;
+  productId?: number;
   productName?: string | null;
   productCode?: string | null;
-  customerName?: string | null;
-  customerPhone?: string | null;
-  orderCode?: string | null;
+  productImageUrl?: string | null;
+  brandName?: string | null;
+  categoryName?: string | null;
+  maskedOrderCode?: string | null;
+  maskedCustomerName?: string | null;
+  maskedCustomerPhone?: string | null;
   purchaseDate?: string | null;
   warrantyStartDate?: string | null;
   warrantyEndDate?: string | null;
   policyName?: string | null;
+  durationDays?: number;
+  active?: boolean;
   status?: string | null;
+  remainingDays?: number;
   totalRequests?: number;
-  timeline?: BackendTimelineEvent[];
+  policies?: BackendWarrantyPolicyItem[];
+  timeline?: BackendWarrantyTimelineItem[];
+}
+
+export type WarrantyLookupStatus = ProductWarrantyStatus | 'VOIDED';
+
+export interface WarrantyPolicyDetail {
+  warrantyId?: number;
+  policyId?: number;
+  policyName: string;
+  policyDescription?: string;
+  durationDays: number;
+  durationMonths: number;
+  startDate?: string | null;
+  endDate?: string | null;
+  active: boolean;
+  status: WarrantyLookupStatus;
+  remainingDays: number;
 }
 
 export interface WarrantyLookupResult {
   serialNumber: string;
-  serialStatus: string;
-  warrantyId?: number;
-  warrantyStatus: ProductWarrantyStatus | 'VOID';
+  replacementSerial: boolean;
+  originalSerialNumber?: string;
+  replacedInRequestCode?: string;
+  warrantyStatus: WarrantyLookupStatus;
   active: boolean;
   // Warranty dates & duration
-  startDate: string;
-  endDate: string;
+  startDate?: string | null;
+  endDate?: string | null;
   durationDays: number;
   durationMonths: number;
   remainingDays: number;
   usedDays: number;
   progressPercent: number;
   policyName: string;
-  policyDescription: string;
+  policyDescription?: string;
+  policies: WarrantyPolicyDetail[];
   // Product details
   productId?: number;
   productName: string;
@@ -92,96 +107,96 @@ export interface WarrantyLookupResult {
   categoryName: string;
   productPrice?: number;
   specifications: SpecItem[];
-  // Order & ownership info
-  orderCode?: string;
-  purchaseDate?: string;
-  customerName?: string;
-  customerPhoneMasked?: string;
-  goodsReceiptCode?: string;
-  note?: string;
+  // Masked order & ownership info (từ BE)
+  maskedOrderCode?: string;
+  purchaseDate?: string | null;
+  maskedCustomerName?: string;
+  maskedCustomerPhone?: string;
   // Service history
-  requestsCount: number;
+  totalRequests: number;
   timeline: WarrantyTimelineEvent[];
 }
 
-export interface SuggestedSerialItem {
-  serialNumber: string;
-  productName: string;
-  statusLabel: string;
-  statusType: 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED';
+export type WarrantyLookupErrorKind = 'VALIDATION' | 'NOT_FOUND' | 'SERVER' | 'NETWORK';
+
+export class WarrantyLookupError extends Error {
+  readonly kind: WarrantyLookupErrorKind;
+  readonly status?: number;
+
+  constructor(kind: WarrantyLookupErrorKind, message: string, status?: number) {
+    super(message);
+    this.name = 'WarrantyLookupError';
+    this.kind = kind;
+    this.status = status;
+  }
 }
 
-function maskPhone(phone?: string | null): string | undefined {
-  if (!phone || !phone.trim()) return undefined;
-  const cleaned = phone.trim();
-  if (cleaned.length <= 6) return cleaned;
-  return `${cleaned.slice(0, 4)}.***.${cleaned.slice(-3)}`;
+function normalizeWarrantyStatus(
+  rawStatus?: string | null,
+  active?: boolean,
+  remainingDays?: number
+): WarrantyLookupStatus {
+  const upper = (rawStatus || '').trim().toUpperCase();
+  if (upper === 'VOIDED' || upper === 'VOID') return 'VOIDED';
+  if (upper === 'EXPIRED') return 'EXPIRED';
+  if (upper === 'EXPIRING_SOON') return 'EXPIRING_SOON';
+  if (upper === 'ACTIVE') return 'ACTIVE';
+
+  if (active === false) return 'VOIDED';
+  if (typeof remainingDays === 'number') {
+    if (remainingDays <= 0) return 'EXPIRED';
+    if (remainingDays <= 30) return 'EXPIRING_SOON';
+  }
+  return 'ACTIVE';
 }
 
-function computeWarrantyDatesAndStatus(
-  startDateIso: string,
-  durationDays: number,
+function computeDateMetrics(
+  startDateIso?: string | null,
   endDateIso?: string | null,
-  isVoid?: boolean
+  durationDaysInput?: number,
+  remainingDaysInput?: number
 ): {
-  startDate: string;
-  endDate: string;
   durationDays: number;
   durationMonths: number;
   remainingDays: number;
   usedDays: number;
   progressPercent: number;
-  warrantyStatus: ProductWarrantyStatus | 'VOID';
 } {
-  const now = new Date();
-  let start = new Date(startDateIso);
-  if (isNaN(start.getTime())) {
-    start = new Date();
+  const start = startDateIso ? new Date(startDateIso) : null;
+  const end = endDateIso ? new Date(endDateIso) : null;
+  const hasValidRange = Boolean(
+    start && end && !isNaN(start.getTime()) && !isNaN(end.getTime())
+  );
+
+  let durationDays = durationDaysInput && durationDaysInput > 0 ? durationDaysInput : 0;
+  if (!durationDays && hasValidRange && start && end) {
+    const totalMs = Math.max(1, end.getTime() - start.getTime());
+    durationDays = Math.max(1, Math.round(totalMs / (1000 * 60 * 60 * 24)));
   }
 
-  const validDuration = durationDays > 0 ? durationDays : 1095;
-  let end: Date;
-  if (endDateIso) {
-    end = new Date(endDateIso);
-    if (isNaN(end.getTime())) {
-      end = new Date(start.getTime() + validDuration * 24 * 60 * 60 * 1000);
-    }
-  } else {
-    end = new Date(start.getTime() + validDuration * 24 * 60 * 60 * 1000);
+  let remainingDays =
+    typeof remainingDaysInput === 'number' ? Math.max(0, remainingDaysInput) : 0;
+  if (typeof remainingDaysInput !== 'number' && end && !isNaN(end.getTime())) {
+    const remainingMs = end.getTime() - Date.now();
+    remainingDays = Math.max(0, Math.ceil(remainingMs / (1000 * 60 * 60 * 24)));
   }
 
-  const totalMs = Math.max(1, end.getTime() - start.getTime());
-  const totalDays = Math.max(1, Math.round(totalMs / (1000 * 60 * 60 * 24)));
-  const remainingMs = end.getTime() - now.getTime();
-  const remainingDays = Math.max(0, Math.ceil(remainingMs / (1000 * 60 * 60 * 24)));
-  const usedDays = Math.max(0, Math.min(totalDays, totalDays - remainingDays));
-  const progressPercent = Math.min(100, Math.max(0, Math.round((remainingDays / totalDays) * 100)));
-
-  let warrantyStatus: ProductWarrantyStatus | 'VOID' = 'ACTIVE';
-  if (isVoid) {
-    warrantyStatus = 'VOID';
-  } else if (remainingMs <= 0) {
-    warrantyStatus = 'EXPIRED';
-  } else if (remainingDays <= 30) {
-    warrantyStatus = 'EXPIRING_SOON';
-  } else {
-    warrantyStatus = 'ACTIVE';
-  }
+  const safeTotal = Math.max(1, durationDays || remainingDays || 1);
+  const usedDays = Math.max(0, Math.min(safeTotal, safeTotal - remainingDays));
+  const progressPercent = Math.min(100, Math.max(0, Math.round((remainingDays / safeTotal) * 100)));
+  const durationMonths = durationDays > 0 ? Math.max(1, Math.round(durationDays / 30)) : 0;
 
   return {
-    startDate: start.toISOString(),
-    endDate: end.toISOString(),
-    durationDays: totalDays,
-    durationMonths: Math.max(1, Math.round(totalDays / 30)),
+    durationDays,
+    durationMonths,
     remainingDays,
     usedDays,
     progressPercent,
-    warrantyStatus,
   };
 }
 
-function mapTimelineType(rawType?: string): WarrantyTimelineEvent['type'] {
-  const upper = (rawType || '').toUpperCase();
+function mapTimelineType(rawType?: string | null): WarrantyTimelineEvent['type'] {
+  const upper = (rawType || '').trim().toUpperCase();
   if (
     upper === 'SALE' ||
     upper === 'WARRANTY_ACTIVE' ||
@@ -194,218 +209,221 @@ function mapTimelineType(rawType?: string): WarrantyTimelineEvent['type'] {
   ) {
     return upper;
   }
-  if (upper === 'REQUEST_CREATE') return 'INTAKE';
+  if (upper === 'REQUEST_CREATE' || upper === 'REQUEST_CREATED') return 'INTAKE';
   if (upper === 'DIAGNOSIS') return 'INSPECTION';
-  if (upper === 'PART_REPLACE') return 'PARTS';
-  if (upper === 'VOID') return 'REJECT';
+  if (upper === 'PART_REPLACE' || upper === 'SERIAL_REPLACED') return 'PARTS';
+  if (upper === 'VOID' || upper === 'VOIDED') return 'REJECT';
   return 'WARRANTY_ACTIVE';
 }
 
-async function enrichProductInfo(
-  productId?: number,
-  productCode?: string | null,
-  productName?: string | null,
-  hasBrandName?: boolean,
-  hasCategoryName?: boolean
-): Promise<{
-  product?: ProductResponse;
-  brandName?: string;
-  categoryName?: string;
-}> {
-  let prod: ProductResponse | undefined;
+function pickFirstValidImage(url?: string | null): string | null {
+  if (!url) return null;
+  const first = url.split(/[;,\n]/)[0]?.trim();
+  if (!first || first.includes('example.com')) return null;
+  return first;
+}
 
-  if (productId) {
-    try {
-      prod = await productService.getProductById(productId);
-    } catch {
-      // ignore
-    }
+async function enrichPublicProductInfo(productId?: number): Promise<ProductResponse | undefined> {
+  if (!productId) return undefined;
+  try {
+    return await productService.getProductById(productId);
+  } catch {
+    return undefined;
   }
-
-  if (!prod && (productCode || productName)) {
-    try {
-      const searchRes = await productService.getProducts({
-        keyword: (productCode || productName || '').trim(),
-        size: 5,
-      });
-      if (searchRes?.content && searchRes.content.length > 0) {
-        prod =
-          searchRes.content.find(
-            (p) =>
-              (productCode && p.code?.toLowerCase() === productCode.toLowerCase()) ||
-              (productName && p.name?.toLowerCase() === productName.toLowerCase())
-          ) || searchRes.content[0];
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  let brandName: string | undefined;
-  let categoryName: string | undefined;
-
-  if (!hasBrandName && prod?.brandId) {
-    try {
-      const b = await brandService.getBrandById(prod.brandId);
-      brandName = b?.name;
-    } catch {
-      // ignore
-    }
-  }
-
-  const catId = prod?.primaryCategoryId || prod?.categoryIds?.[0];
-  if (!hasCategoryName && catId) {
-    try {
-      const c = await categoryService.getCategoryById(catId);
-      categoryName = c?.name;
-    } catch {
-      // ignore
-    }
-  }
-
-  return { product: prod, brandName, categoryName };
 }
 
 export const warrantyLookupService = {
   /**
-   * Tra cứu thông tin & lịch sử bảo hành theo mã Serial (S/N) từ BE:
-   * - GET /api/admin/warranties/by-serial/{serialNumber}
-   * - GET /api/admin/warranties/history/{serialNumber}
+   * Tra cứu bảo hành công khai theo mã Serial (S/N) qua Swagger endpoint:
+   * GET /api/warranties/lookup?serialNumber={serialNumber}
+   * Không yêu cầu đăng nhập (public endpoint, không gửi auth token).
    */
-  async lookupBySerial(serialInput: string): Promise<WarrantyLookupResult | null> {
+  async lookupBySerial(serialInput: string): Promise<WarrantyLookupResult> {
     const cleanSerial = serialInput.trim();
-    if (!cleanSerial) return null;
-
-    const [warrantyRes, historyRes] = await Promise.all([
-      fetchWithAuth(API_ENDPOINTS.WARRANTIES.BY_SERIAL(cleanSerial), { method: 'GET' }),
-      fetchWithAuth(API_ENDPOINTS.WARRANTIES.HISTORY(cleanSerial), { method: 'GET' }).catch(() => null),
-    ]);
-
-    if (warrantyRes.status === 404) {
-      return null;
+    if (!cleanSerial) {
+      throw new WarrantyLookupError('VALIDATION', 'Vui lòng nhập mã số Serial (S/N) để tra cứu.');
     }
 
-    if (warrantyRes.status === 401 || warrantyRes.status === 403) {
-      throw new Error(
-        'Vui lòng đăng nhập tài khoản có quyền truy cập để tra cứu thông tin bảo hành từ hệ thống.'
+    let res: Response;
+    try {
+      res = await fetch(API_ENDPOINTS.WARRANTIES.LOOKUP(cleanSerial), {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+        },
+      });
+    } catch {
+      throw new WarrantyLookupError(
+        'NETWORK',
+        'Không thể kết nối đến máy chủ tra cứu bảo hành. Vui lòng kiểm tra kết nối mạng và thử lại.'
       );
     }
 
-    if (!warrantyRes.ok) {
-      const errData = await warrantyRes.json().catch(() => null);
-      const errMsg =
+    if (res.status === 404) {
+      const errData = await res.json().catch(() => null);
+      throw new WarrantyLookupError(
+        'NOT_FOUND',
         errData?.detail ||
-        errData?.message ||
-        `Không thể tra cứu thông tin bảo hành (mã lỗi ${warrantyRes.status}).`;
-      throw new Error(errMsg);
+          errData?.message ||
+          `Không tìm thấy dữ liệu bảo hành cho mã Serial "${cleanSerial}".`,
+        404
+      );
     }
 
-    const w: BackendWarrantyResponse = await warrantyRes.json();
-    const history: BackendWarrantyHistoryResponse | null =
-      historyRes && historyRes.ok ? await historyRes.json().catch(() => null) : null;
+    if (res.status === 400 || res.status === 422) {
+      const errData = await res.json().catch(() => null);
+      throw new WarrantyLookupError(
+        'VALIDATION',
+        errData?.detail ||
+          errData?.message ||
+          'Mã Serial không hợp lệ. Vui lòng kiểm tra lại định dạng mã.',
+        res.status
+      );
+    }
 
-    const pId = w.productId;
-    const pCode = w.productCode || history?.productCode || 'SP-CHINH-HANG';
-    const pName =
-      w.productName || history?.productName || `Sản phẩm chính hãng (${w.serialNumber || cleanSerial})`;
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      throw new WarrantyLookupError(
+        'SERVER',
+        errData?.detail ||
+          errData?.message ||
+          'Hệ thống tra cứu đang gặp sự cố. Vui lòng thử lại sau ít phút.',
+        res.status
+      );
+    }
 
-    const enriched = await enrichProductInfo(
-      pId,
-      pCode,
-      pName,
-      Boolean(w.brandName),
-      Boolean(w.categoryName)
-    );
-    const prod = enriched.product;
+    const data: CustomerWarrantyLookupResponse = await res.json();
 
-    const firstImgUrl = (prod?.imageUrl || '').split(/[;,\n]/)[0]?.trim();
+    const prod = await enrichPublicProductInfo(data.productId);
+    const productName =
+      data.productName?.trim() || prod?.name || `Sản phẩm (${data.serialNumber || cleanSerial})`;
+    const productCode = data.productCode?.trim() || prod?.code || '—';
+
     const image =
-      firstImgUrl && !firstImgUrl.includes('example.com')
-        ? firstImgUrl
-        : getDefaultImageForProduct(prod || { name: pName });
+      pickFirstValidImage(data.productImageUrl) ||
+      pickFirstValidImage(prod?.imageUrl) ||
+      getDefaultImageForProduct(prod || { name: productName });
 
-    const startIso = w.startDate || history?.warrantyStartDate || new Date().toISOString();
-    const endIso = w.endDate || history?.warrantyEndDate;
-    const durationDays = w.durationDays || 1095;
-    const upperStatus = (w.status || history?.status || '').toUpperCase();
-    const isVoid = upperStatus === 'VOID' || (w.active === false && upperStatus !== 'EXPIRED');
+    const metrics = computeDateMetrics(
+      data.warrantyStartDate,
+      data.warrantyEndDate,
+      data.durationDays,
+      data.remainingDays
+    );
 
-    const computed = computeWarrantyDatesAndStatus(startIso, durationDays, endIso, isVoid);
-    const remainingDays =
-      typeof w.remainingDays === 'number' ? Math.max(0, w.remainingDays) : computed.remainingDays;
+    const warrantyStatus = normalizeWarrantyStatus(
+      data.status,
+      data.active,
+      metrics.remainingDays
+    );
 
-    const warrantyStatus: ProductWarrantyStatus | 'VOID' =
-      upperStatus === 'VOID'
-        ? 'VOID'
-        : upperStatus === 'EXPIRED'
-          ? 'EXPIRED'
-          : upperStatus === 'EXPIRING_SOON'
-            ? 'EXPIRING_SOON'
-            : upperStatus === 'ACTIVE'
-              ? 'ACTIVE'
-              : computed.warrantyStatus;
+    const policies: WarrantyPolicyDetail[] = (data.policies || []).map((p) => {
+      const pMetrics = computeDateMetrics(p.startDate, p.endDate, p.durationDays, p.remainingDays);
+      const pStatus = normalizeWarrantyStatus(p.status, p.active, pMetrics.remainingDays);
+      return {
+        warrantyId: p.warrantyId,
+        policyId: p.policyId,
+        policyName: p.policyName?.trim() || 'Chính sách bảo hành chính hãng',
+        policyDescription: p.policyDescription?.trim() || undefined,
+        durationDays: pMetrics.durationDays,
+        durationMonths: pMetrics.durationMonths,
+        startDate: p.startDate || null,
+        endDate: p.endDate || null,
+        active: p.active ?? (pStatus === 'ACTIVE' || pStatus === 'EXPIRING_SOON'),
+        status: pStatus,
+        remainingDays: pMetrics.remainingDays,
+      };
+    });
 
-    const specs = parseSpecsTable(prod?.specification, prod?.name || pName);
-
+    const primaryPolicy = policies[0];
     const policyName =
-      w.policyName || history?.policyName || `Bảo hành chính hãng ${computed.durationMonths} tháng`;
+      data.policyName?.trim() ||
+      primaryPolicy?.policyName ||
+      (metrics.durationMonths > 0
+        ? `Bảo hành chính hãng ${metrics.durationMonths} tháng`
+        : 'Bảo hành chính hãng');
+    const policyDescription = primaryPolicy?.policyDescription;
 
-    const backendTimeline: WarrantyTimelineEvent[] = (history?.timeline || []).map((ev, idx) => ({
+    const timeline: WarrantyTimelineEvent[] = (data.timeline || []).map((ev, idx) => ({
       id: ev.id || `evt-${idx}`,
-      timestamp: ev.timestamp || computed.startDate,
-      title: ev.title || 'Sự kiện bảo hành',
-      description: ev.description || '',
-      actor: ev.actor || 'Hệ thống',
+      timestamp: ev.timestamp || data.warrantyStartDate || '',
+      title: ev.title?.trim() || 'Cập nhật bảo hành',
+      description: ev.description?.trim() || '',
+      actor: ev.actor?.trim() || 'Hệ thống',
       type: mapTimelineType(ev.type),
-      badgeColor: ev.badgeColor,
+      badgeColor: ev.badgeColor || undefined,
     }));
 
-    const timeline: WarrantyTimelineEvent[] =
-      backendTimeline.length > 0
-        ? backendTimeline
-        : [
-            {
-              id: 'evt-init-warranty',
-              timestamp: computed.startDate,
-              title: 'Kích hoạt bảo hành điện tử chính hãng',
-              description: `Thiết bị mang mã Serial ${w.serialNumber || cleanSerial} đã được kích hoạt gói "${policyName}".`,
-              actor: 'Hệ thống Bảo hành PCStore',
-              type: 'WARRANTY_ACTIVE',
-            },
-          ];
+    const specifications = parseSpecsTable(prod?.specification, prod?.name || productName);
 
     return {
-      serialNumber: w.serialNumber || cleanSerial,
-      serialStatus: 'SOLD',
-      warrantyId: w.id,
+      serialNumber: data.serialNumber || cleanSerial,
+      replacementSerial: Boolean(data.replacementSerial),
+      originalSerialNumber: data.originalSerialNumber?.trim() || undefined,
+      replacedInRequestCode: data.replacedInRequestCode?.trim() || undefined,
       warrantyStatus,
-      active: w.active !== false && warrantyStatus !== 'EXPIRED' && warrantyStatus !== 'VOID',
-      startDate: computed.startDate,
-      endDate: computed.endDate,
-      durationDays: computed.durationDays,
-      durationMonths: computed.durationMonths,
-      remainingDays,
-      usedDays: computed.usedDays,
-      progressPercent: computed.progressPercent,
+      active:
+        data.active ?? (warrantyStatus === 'ACTIVE' || warrantyStatus === 'EXPIRING_SOON'),
+      startDate: data.warrantyStartDate || null,
+      endDate: data.warrantyEndDate || null,
+      durationDays: metrics.durationDays,
+      durationMonths: metrics.durationMonths,
+      remainingDays: metrics.remainingDays,
+      usedDays: metrics.usedDays,
+      progressPercent: metrics.progressPercent,
       policyName,
-      policyDescription:
-        'Sản phẩm được hưởng đầy đủ chế độ bảo hành chính hãng tại tất cả trung tâm bảo hành PCStore trên toàn quốc.',
-      productId: prod?.id || w.productId,
-      productName: prod?.name || pName,
-      productCode: prod?.code || pCode,
+      policyDescription,
+      policies,
+      productId: data.productId || prod?.id,
+      productName,
+      productCode,
       productImage: image,
-      brandName: w.brandName || enriched.brandName || 'Chính hãng',
-      categoryName: w.categoryName || enriched.categoryName || 'Linh kiện & Thiết bị PC',
+      brandName: data.brandName?.trim() || 'Chính hãng',
+      categoryName: data.categoryName?.trim() || 'Linh kiện & Thiết bị PC',
       productPrice: prod?.price ?? undefined,
-      specifications: specs,
-      orderCode: w.orderCode || history?.orderCode || undefined,
-      purchaseDate: history?.purchaseDate || computed.startDate,
-      customerName: w.customerName || history?.customerName || undefined,
-      customerPhoneMasked: maskPhone(w.customerPhone || history?.customerPhone),
-      note: w.note || undefined,
-      requestsCount: w.requestsCount ?? history?.totalRequests ?? 0,
+      specifications,
+      maskedOrderCode: data.maskedOrderCode?.trim() || undefined,
+      purchaseDate: data.purchaseDate || null,
+      maskedCustomerName: data.maskedCustomerName?.trim() || undefined,
+      maskedCustomerPhone: data.maskedCustomerPhone?.trim() || undefined,
+      totalRequests: data.totalRequests ?? 0,
       timeline,
     };
+  },
+
+  /**
+   * Danh sách bảo hành của khách hàng đang đăng nhập (GET /api/warranties/my)
+   */
+  async getMyWarranties(params: {
+    keyword?: string;
+    status?: string;
+    page?: number;
+    size?: number;
+  } = {}): Promise<{
+    content: Record<string, unknown>[];
+    totalElements: number;
+    totalPages: number;
+    pageNumber: number;
+    pageSize: number;
+  }> {
+    const query = new URLSearchParams();
+    if (params.keyword?.trim()) query.set('keyword', params.keyword.trim());
+    if (params.status && params.status !== 'ALL') query.set('status', params.status);
+    if (params.page !== undefined) query.set('page', String(params.page));
+    if (params.size !== undefined) query.set('size', String(params.size));
+
+    const qs = query.toString();
+    const res = await fetchWithAuth(`${API_ENDPOINTS.WARRANTIES.MY}${qs ? `?${qs}` : ''}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      throw new Error(
+        errData?.detail || errData?.message || `Không thể tải danh sách bảo hành (${res.status})`
+      );
+    }
+    return res.json();
   },
 };
 

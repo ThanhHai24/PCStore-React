@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import {
     FileCheck,
     Plus,
@@ -145,7 +146,24 @@ export default function WarrantyPolicyList() {
         targetId: '',
         status: 1,
     });
-    const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+    const policyFormRef = useRef<HTMLFormElement>(null);
+    const policyValidation = useFormValidation<typeof formData>({
+        containerRef: policyFormRef,
+        rules: {
+            name: (val) => {
+                if (isBlank(val)) return 'Vui lòng nhập tên chính sách bảo hành';
+                if (val.trim().length > 255) return 'Tên chính sách không vượt quá 255 ký tự';
+                return undefined;
+            },
+            durationDays: (val) =>
+                !val || Number(val) <= 0 ? 'Thời hạn bảo hành phải lớn hơn 0 ngày' : undefined,
+            targetId: (val, values) =>
+                values.targetType !== 'ALL' && isBlank(val)
+                    ? 'Vui lòng chọn đối tượng áp dụng cụ thể'
+                    : undefined,
+        },
+    });
+    const formErrors = policyValidation.errors;
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
     // Load reference catalog data
@@ -312,25 +330,7 @@ export default function WarrantyPolicyList() {
     }, [policies, totalElements]);
 
     // Validation
-    const validateForm = () => {
-        const errors: Record<string, string> = {};
-        if (!formData.name.trim()) {
-            errors.name = 'Vui lòng nhập tên chính sách bảo hành';
-        } else if (formData.name.trim().length > 255) {
-            errors.name = 'Tên chính sách không vượt quá 255 ký tự';
-        }
-
-        if (!formData.durationDays || formData.durationDays <= 0) {
-            errors.durationDays = 'Thời hạn bảo hành phải lớn hơn 0 ngày';
-        }
-
-        if (formData.targetType !== 'ALL' && !formData.targetId) {
-            errors.targetId = 'Vui lòng chọn đối tượng áp dụng cụ thể';
-        }
-
-        setFormErrors(errors);
-        return Object.keys(errors).length === 0;
-    };
+    const validateForm = () => policyValidation.validateAll(formData);
 
     // Open Create Modal
     const handleOpenCreate = () => {
@@ -342,7 +342,7 @@ export default function WarrantyPolicyList() {
             targetId: '',
             status: 1,
         });
-        setFormErrors({});
+        policyValidation.resetErrors();
         setIsCreateOpen(true);
     };
 
@@ -364,7 +364,7 @@ export default function WarrantyPolicyList() {
             targetId: p.targetId ? String(p.targetId) : '',
             status: p.status,
         });
-        setFormErrors({});
+        policyValidation.resetErrors();
         setIsEditOpen(true);
     };
 
@@ -844,7 +844,11 @@ export default function WarrantyPolicyList() {
                         <AdminInput
                             placeholder="Ví dụ: Bảo hành Tiêu chuẩn VGA 36 Tháng..."
                             value={formData.name}
-                            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                            onBlur={() => policyValidation.handleBlur('name', formData)}
+                            onChange={(e) => {
+                                policyValidation.clearFieldError('name');
+                                setFormData({ ...formData, name: e.target.value });
+                            }}
                             error={formErrors.name}
                         />
                     </div>
@@ -856,7 +860,11 @@ export default function WarrantyPolicyList() {
                             min="1"
                             placeholder="365"
                             value={formData.durationDays}
-                            onChange={(e) => setFormData({ ...formData, durationDays: Number(e.target.value) })}
+                            onBlur={() => policyValidation.handleBlur('durationDays', formData)}
+                            onChange={(e) => {
+                                policyValidation.clearFieldError('durationDays');
+                                setFormData({ ...formData, durationDays: Number(e.target.value) });
+                            }}
                             error={formErrors.durationDays}
                             className="font-mono tabular-nums"
                         />
@@ -903,19 +911,30 @@ export default function WarrantyPolicyList() {
                                         : 'Chọn thương hiệu mục tiêu áp dụng'}
                             </AdminLabel>
                             <AdminSelect
+                                required
+                                placeholder={
+                                    formData.targetType === '0'
+                                        ? 'Chọn danh mục...'
+                                        : formData.targetType === '1'
+                                            ? 'Chọn sản phẩm...'
+                                            : 'Chọn thương hiệu...'
+                                }
                                 value={formData.targetId}
-                                onChange={(e) => setFormData({ ...formData, targetId: e.target.value })}
-                                options={[
-                                    { label: '-- Vui lòng chọn đối tượng mục tiêu --', value: '' },
-                                    ...(formData.targetType === '0'
+                                onBlur={() => policyValidation.handleBlur('targetId', formData)}
+                                onChange={(e) => {
+                                    policyValidation.clearFieldError('targetId');
+                                    setFormData({ ...formData, targetId: e.target.value });
+                                }}
+                                options={
+                                    formData.targetType === '0'
                                         ? categories.map((c) => ({ label: `Danh mục: ${c.name}`, value: String(c.id) }))
                                         : formData.targetType === '1'
                                             ? products.map((p) => ({
                                                 label: `${p.name} (${p.code || p.id})`,
                                                 value: String(p.id),
                                             }))
-                                            : brands.map((b) => ({ label: `Thương hiệu: ${b.name}`, value: String(b.id) }))),
-                                ]}
+                                            : brands.map((b) => ({ label: `Thương hiệu: ${b.name}`, value: String(b.id) }))
+                                }
                                 error={formErrors.targetId}
                             />
                         </div>
@@ -954,7 +973,11 @@ export default function WarrantyPolicyList() {
                         <AdminLabel required>Tên chính sách bảo hành</AdminLabel>
                         <AdminInput
                             value={formData.name}
-                            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                            onBlur={() => policyValidation.handleBlur('name', formData)}
+                            onChange={(e) => {
+                                policyValidation.clearFieldError('name');
+                                setFormData({ ...formData, name: e.target.value });
+                            }}
                             error={formErrors.name}
                         />
                     </div>
@@ -965,7 +988,11 @@ export default function WarrantyPolicyList() {
                             type="number"
                             min="1"
                             value={formData.durationDays}
-                            onChange={(e) => setFormData({ ...formData, durationDays: Number(e.target.value) })}
+                            onBlur={() => policyValidation.handleBlur('durationDays', formData)}
+                            onChange={(e) => {
+                                policyValidation.clearFieldError('durationDays');
+                                setFormData({ ...formData, durationDays: Number(e.target.value) });
+                            }}
                             error={formErrors.durationDays}
                             className="font-mono tabular-nums"
                         />
@@ -1012,19 +1039,30 @@ export default function WarrantyPolicyList() {
                                         : 'Chọn thương hiệu mục tiêu áp dụng'}
                             </AdminLabel>
                             <AdminSelect
+                                required
+                                placeholder={
+                                    formData.targetType === '0'
+                                        ? 'Chọn danh mục...'
+                                        : formData.targetType === '1'
+                                            ? 'Chọn sản phẩm...'
+                                            : 'Chọn thương hiệu...'
+                                }
                                 value={formData.targetId}
-                                onChange={(e) => setFormData({ ...formData, targetId: e.target.value })}
-                                options={[
-                                    { label: '-- Vui lòng chọn đối tượng mục tiêu --', value: '' },
-                                    ...(formData.targetType === '0'
+                                onBlur={() => policyValidation.handleBlur('targetId', formData)}
+                                onChange={(e) => {
+                                    policyValidation.clearFieldError('targetId');
+                                    setFormData({ ...formData, targetId: e.target.value });
+                                }}
+                                options={
+                                    formData.targetType === '0'
                                         ? categories.map((c) => ({ label: `Danh mục: ${c.name}`, value: String(c.id) }))
                                         : formData.targetType === '1'
                                             ? products.map((p) => ({
                                                 label: `${p.name} (${p.code || p.id})`,
                                                 value: String(p.id),
                                             }))
-                                            : brands.map((b) => ({ label: `Thương hiệu: ${b.name}`, value: String(b.id) }))),
-                                ]}
+                                            : brands.map((b) => ({ label: `Thương hiệu: ${b.name}`, value: String(b.id) }))
+                                }
                                 error={formErrors.targetId}
                             />
                         </div>

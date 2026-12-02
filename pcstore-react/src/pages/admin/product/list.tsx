@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { createPortal } from 'react-dom';
 import { sanitizeHtml } from '../../../utils/sanitize';
 import {
     Package,
@@ -42,10 +41,12 @@ import {
     AdminButton,
     AdminLabel,
     AdminModalFooter,
+    CategoryMultiSelect,
     type ModalTab,
 } from '../../../components/admin/common/modal';
 import { SunEditorField } from '../../../components/admin/common/SunEditorField';
 import { useToast } from '../../../components/admin/common/toast';
+import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import { ConfirmModal, useConfirmModal } from '../../../components/admin/common/confirmModal';
 import { uploadImage, validateImageFile } from '../../../services/imgbbService';
 import { adminProductService } from '../../../services/adminProductService';
@@ -424,406 +425,6 @@ function ProductMediaTab({
     );
 }
 
-// =============================================================================
-// CATEGORY MULTI-SELECT COMPONENT (Chọn nhiều danh mục + chỉ định danh mục chính)
-// =============================================================================
-interface CategoryMultiSelectProps {
-    label?: React.ReactNode;
-    categories: CategoryResponse[];
-    selectedIds: number[];
-    primaryCategoryId: number | null;
-    onChange: (nextCategoryIds: number[], nextPrimaryCategoryId: number | null) => void;
-    placeholder?: string;
-    helperText?: string;
-    disabled?: boolean;
-}
-
-function CategoryMultiSelect({
-    label,
-    categories,
-    selectedIds,
-    primaryCategoryId,
-    onChange,
-    placeholder = '-- Chọn một hoặc nhiều danh mục --',
-    helperText,
-    disabled = false,
-}: CategoryMultiSelectProps) {
-    const [isOpen, setIsOpen] = useState(false);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [position, setPosition] = useState<{
-        top?: number;
-        bottom?: number;
-        left: number;
-        width: number;
-        maxHeight: number;
-    } | null>(null);
-
-    const triggerRef = useRef<HTMLDivElement>(null);
-    const menuRef = useRef<HTMLDivElement>(null);
-    const searchInputRef = useRef<HTMLInputElement>(null);
-
-    const normalizedSelectedIds = useMemo(
-        () => Array.from(new Set(selectedIds.map(Number).filter((id) => !Number.isNaN(id) && id > 0))),
-        [selectedIds]
-    );
-
-    const effectivePrimaryId = useMemo(() => {
-        if (primaryCategoryId && normalizedSelectedIds.includes(Number(primaryCategoryId))) {
-            return Number(primaryCategoryId);
-        }
-        return normalizedSelectedIds[0] ?? null;
-    }, [primaryCategoryId, normalizedSelectedIds]);
-
-    const filteredCategories = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
-        if (!q) return categories;
-        return categories.filter((c) => c.name.toLowerCase().includes(q));
-    }, [categories, searchQuery]);
-
-    const updatePosition = useCallback(() => {
-        const triggerEl = triggerRef.current;
-        if (!triggerEl) return;
-
-        const rect = triggerEl.getBoundingClientRect();
-        const viewportHeight = window.innerHeight;
-        const viewportWidth = window.innerWidth;
-        const spaceBelow = viewportHeight - rect.bottom;
-        const spaceAbove = rect.top;
-        const estimatedHeight = 280;
-        const placement = spaceBelow < estimatedHeight && spaceAbove > spaceBelow ? 'top' : 'bottom';
-        const width = Math.max(rect.width, 240);
-        const left = Math.min(Math.max(8, rect.left), Math.max(8, viewportWidth - width - 8));
-
-        if (placement === 'bottom') {
-            setPosition({
-                top: rect.bottom + 6,
-                left,
-                width,
-                maxHeight: Math.min(280, Math.max(150, spaceBelow - 16)),
-            });
-        } else {
-            setPosition({
-                bottom: viewportHeight - rect.top + 6,
-                left,
-                width,
-                maxHeight: Math.min(280, Math.max(150, spaceAbove - 16)),
-            });
-        }
-    }, []);
-
-    useEffect(() => {
-        if (isOpen) {
-            setSearchQuery('');
-            updatePosition();
-            requestAnimationFrame(() => {
-                searchInputRef.current?.focus();
-            });
-        } else {
-            setPosition(null);
-        }
-    }, [isOpen, updatePosition]);
-
-    useEffect(() => {
-        if (!isOpen) return;
-        const handleScrollOrResize = () => updatePosition();
-        window.addEventListener('resize', handleScrollOrResize);
-        window.addEventListener('scroll', handleScrollOrResize, true);
-        return () => {
-            window.removeEventListener('resize', handleScrollOrResize);
-            window.removeEventListener('scroll', handleScrollOrResize, true);
-        };
-    }, [isOpen, updatePosition]);
-
-    useEffect(() => {
-        if (!isOpen) return;
-        const handleMouseDown = (event: MouseEvent) => {
-            const target = event.target as Node;
-            if (
-                triggerRef.current &&
-                !triggerRef.current.contains(target) &&
-                menuRef.current &&
-                !menuRef.current.contains(target)
-            ) {
-                setIsOpen(false);
-            }
-        };
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                event.stopPropagation();
-                event.stopImmediatePropagation();
-                setIsOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleMouseDown);
-        window.addEventListener('keydown', handleKeyDown, true);
-        return () => {
-            document.removeEventListener('mousedown', handleMouseDown);
-            window.removeEventListener('keydown', handleKeyDown, true);
-        };
-    }, [isOpen]);
-
-    const handleToggleCategory = (catId: number) => {
-        if (normalizedSelectedIds.includes(catId)) {
-            const nextIds = normalizedSelectedIds.filter((id) => id !== catId);
-            const nextPrimary = effectivePrimaryId === catId ? (nextIds[0] ?? null) : effectivePrimaryId;
-            onChange(nextIds, nextPrimary);
-        } else {
-            const nextIds = [...normalizedSelectedIds, catId];
-            const nextPrimary = effectivePrimaryId ?? catId;
-            onChange(nextIds, nextPrimary);
-        }
-    };
-
-    const handleSetPrimary = (catId: number, e: React.MouseEvent) => {
-        e.stopPropagation();
-        const nextIds = normalizedSelectedIds.includes(catId)
-            ? normalizedSelectedIds
-            : [...normalizedSelectedIds, catId];
-        onChange(nextIds, catId);
-    };
-
-    const handleRemoveChip = (catId: number, e: React.MouseEvent) => {
-        e.stopPropagation();
-        const nextIds = normalizedSelectedIds.filter((id) => id !== catId);
-        const nextPrimary = effectivePrimaryId === catId ? (nextIds[0] ?? null) : effectivePrimaryId;
-        onChange(nextIds, nextPrimary);
-    };
-
-    const handleClearAll = (e: React.MouseEvent) => {
-        e.stopPropagation();
-        onChange([], null);
-    };
-
-    return (
-        <div>
-            {label && (
-                <AdminLabel
-                    action={
-                        normalizedSelectedIds.length > 0 ? (
-                            <span className="text-xs font-medium text-blue-600">
-                                Đã chọn {normalizedSelectedIds.length} danh mục
-                            </span>
-                        ) : undefined
-                    }
-                >
-                    {label}
-                </AdminLabel>
-            )}
-
-            <div
-                ref={triggerRef}
-                role="button"
-                tabIndex={disabled ? -1 : 0}
-                aria-expanded={isOpen}
-                onClick={() => !disabled && setIsOpen((prev) => !prev)}
-                onKeyDown={(e) => {
-                    if (disabled) return;
-                    if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setIsOpen((prev) => !prev);
-                    }
-                }}
-                className={`min-h-[38px] w-full px-3 py-1 rounded-md border bg-white flex items-center justify-between gap-2 transition-colors cursor-pointer select-none ${disabled
-                    ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
-                    : isOpen
-                        ? 'border-blue-600 ring-1 ring-blue-600'
-                        : 'border-slate-300 hover:border-slate-400'
-                    }`}
-            >
-                <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0 py-0.5">
-                    {normalizedSelectedIds.length === 0 ? (
-                        <span className="text-sm text-slate-400">{placeholder}</span>
-                    ) : (
-                        normalizedSelectedIds.map((catId) => {
-                            const cat = categories.find((c) => c.id === catId);
-                            const catName = cat?.name || `Danh mục #${catId}`;
-                            const isPrimary = catId === effectivePrimaryId;
-
-                            return (
-                                <span
-                                    key={catId}
-                                    className="inline-flex items-center gap-1 pl-1.5 pr-1 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-800 border border-slate-200 transition-colors"
-                                >
-                                    <button
-                                        type="button"
-                                        onClick={(e) => handleSetPrimary(catId, e)}
-                                        title={isPrimary ? 'Danh mục chính' : 'Đặt làm danh mục chính'}
-                                        className={`p-0.5 rounded-md transition-colors cursor-pointer ${isPrimary
-                                            ? 'text-amber-500'
-                                            : 'text-slate-400 hover:text-amber-500'
-                                            }`}
-                                    >
-                                        <Star className={`w-3 h-3 ${isPrimary ? 'fill-amber-500' : ''}`} />
-                                    </button>
-                                    <span className="max-w-[180px] truncate">{catName}</span>
-                                    {!disabled && (
-                                        <button
-                                            type="button"
-                                            onClick={(e) => handleRemoveChip(catId, e)}
-                                            title="Bỏ chọn danh mục này"
-                                            className="p-0.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
-                                        >
-                                            <X className="w-3 h-3" />
-                                        </button>
-                                    )}
-                                </span>
-                            );
-                        })
-                    )}
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                    {normalizedSelectedIds.length > 0 && !disabled && (
-                        <button
-                            type="button"
-                            onClick={handleClearAll}
-                            title="Bỏ chọn tất cả"
-                            className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-                        >
-                            <X className="w-3.5 h-3.5" />
-                        </button>
-                    )}
-                    <ChevronDown
-                        className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180 text-blue-600' : ''
-                            }`}
-                    />
-                </div>
-            </div>
-
-            {helperText && <p className="text-xs text-slate-500 mt-1">{helperText}</p>}
-
-            {isOpen &&
-                position &&
-                typeof document !== 'undefined' &&
-                createPortal(
-                    <div
-                        ref={menuRef}
-                        data-admin-select-portal="true"
-                        onClick={(e) => e.stopPropagation()}
-                        style={{
-                            position: 'fixed',
-                            top: position.top,
-                            bottom: position.bottom,
-                            left: position.left,
-                            width: position.width,
-                            zIndex: 9999,
-                        }}
-                        className="bg-white border border-slate-200 rounded-md shadow-sm overflow-hidden flex flex-col font-sans"
-                    >
-                        {/* Search bar */}
-                        <div className="p-2 border-b border-slate-100 bg-slate-50/60 shrink-0">
-                            <div className="relative flex items-center">
-                                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
-                                <input
-                                    ref={searchInputRef}
-                                    type="text"
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                    placeholder="Tìm kiếm danh mục..."
-                                    className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
-                                />
-                                {searchQuery && (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setSearchQuery('');
-                                            searchInputRef.current?.focus();
-                                        }}
-                                        className="absolute right-2 text-slate-400 hover:text-slate-600 p-0.5 rounded cursor-pointer"
-                                    >
-                                        <X className="w-3 h-3" />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Options list */}
-                        <div
-                            style={{ maxHeight: Math.max(110, position.maxHeight - 88) }}
-                            className="overflow-y-auto p-1.5 space-y-0.5"
-                        >
-                            {filteredCategories.length === 0 ? (
-                                <div className="py-6 text-center text-xs text-slate-400">
-                                    Không tìm thấy danh mục phù hợp
-                                </div>
-                            ) : (
-                                filteredCategories.map((cat) => {
-                                    const isSelected = normalizedSelectedIds.includes(cat.id);
-                                    const isPrimary = cat.id === effectivePrimaryId;
-
-                                    return (
-                                        <div
-                                            key={cat.id}
-                                            onClick={() => handleToggleCategory(cat.id)}
-                                            className={`w-full px-2.5 py-2 rounded-md flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer ${isSelected
-                                                ? 'bg-blue-50/90 text-blue-700 font-semibold'
-                                                : 'text-slate-700 font-medium hover:bg-slate-50'
-                                                }`}
-                                        >
-                                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                                <span
-                                                    className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${isSelected
-                                                        ? 'bg-blue-600 border-blue-600 text-white'
-                                                        : 'border-slate-300 bg-white'
-                                                        }`}
-                                                >
-                                                    {isSelected && <Check className="w-3 h-3 stroke-[2.5]" />}
-                                                </span>
-                                                <span className="truncate">{cat.name}</span>
-                                            </div>
-
-                                            {isSelected && (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => handleSetPrimary(cat.id, e)}
-                                                    title={isPrimary ? 'Đang là danh mục chính' : 'Đặt làm danh mục chính'}
-                                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 transition-colors cursor-pointer ${isPrimary
-                                                        ? 'bg-amber-100 text-amber-700 border border-amber-200'
-                                                        : 'bg-white text-slate-500 border border-slate-200 hover:border-amber-300 hover:text-amber-600'
-                                                        }`}
-                                                >
-                                                    <Star className={`w-2.5 h-2.5 ${isPrimary ? 'fill-amber-500 text-amber-500' : ''}`} />
-                                                    {isPrimary ? 'Chính' : 'Đặt chính'}
-                                                </button>
-                                            )}
-                                        </div>
-                                    );
-                                })
-                            )}
-                        </div>
-
-                        {/* Footer */}
-                        <div className="px-2.5 py-2 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between text-[11px] shrink-0">
-                            <span className="text-slate-500">
-                                {normalizedSelectedIds.length > 0
-                                    ? `Đã chọn ${normalizedSelectedIds.length} danh mục`
-                                    : 'Chưa chọn danh mục'}
-                            </span>
-                            <div className="flex items-center gap-2">
-                                {normalizedSelectedIds.length > 0 && (
-                                    <button
-                                        type="button"
-                                        onClick={handleClearAll}
-                                        className="text-rose-600 hover:text-rose-700 font-medium cursor-pointer"
-                                    >
-                                        Bỏ chọn hết
-                                    </button>
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={() => setIsOpen(false)}
-                                    className="px-2.5 py-1 rounded-md bg-blue-600 text-white font-semibold hover:bg-blue-700 transition-colors cursor-pointer"
-                                >
-                                    Xong
-                                </button>
-                            </div>
-                        </div>
-                    </div>,
-                    document.body
-                )}
-        </div>
-    );
-}
 
 export default function ProductList() {
     const { showToast } = useToast();
@@ -874,6 +475,47 @@ export default function ProductList() {
 
     // Edit Form State
     const [editForm, setEditForm] = useState<AdminProductItem | null>(null);
+
+    const addFormRef = useRef<HTMLFormElement>(null);
+    const editFormRef = useRef<HTMLFormElement>(null);
+
+    const addValidation = useFormValidation<typeof addForm>({
+        containerRef: addFormRef,
+        fieldTabMap: {
+            name: 'basic',
+            slug: 'basic',
+            sku: 'basic',
+            categoryIds: 'basic',
+            price: 'pricing',
+        },
+        onSwitchTab: setActiveAddTab,
+        rules: {
+            name: (val) => (isBlank(val) ? 'Vui lòng nhập tên sản phẩm' : undefined),
+            slug: (val) => (isBlank(val) ? 'Vui lòng nhập đường dẫn tĩnh' : undefined),
+            sku: (val) => (isBlank(val) ? 'Vui lòng nhập mã SKU sản phẩm' : undefined),
+            categoryIds: (val) => (!val || val.length === 0 ? 'Vui lòng chọn danh mục' : undefined),
+            price: (val) => (Number(val) <= 0 ? 'Giá bán phải lớn hơn 0' : undefined),
+        },
+    });
+
+    const editValidation = useFormValidation<AdminProductItem>({
+        containerRef: editFormRef,
+        fieldTabMap: {
+            name: 'basic',
+            slug: 'basic',
+            sku: 'basic',
+            categoryIds: 'basic',
+            price: 'pricing',
+        },
+        onSwitchTab: setActiveEditTab,
+        rules: {
+            name: (val) => (isBlank(val) ? 'Vui lòng nhập tên sản phẩm' : undefined),
+            slug: (val) => (isBlank(val) ? 'Vui lòng nhập đường dẫn tĩnh' : undefined),
+            sku: (val) => (isBlank(val) ? 'Vui lòng nhập mã SKU sản phẩm' : undefined),
+            categoryIds: (val) => (!val || val.length === 0 ? 'Vui lòng chọn danh mục' : undefined),
+            price: (val) => (Number(val) <= 0 ? 'Giá bán phải lớn hơn 0' : undefined),
+        },
+    });
 
     // Image Input references & upload states
     const [addGallery, setAddGallery] = useState<ProductImageItem[]>([]);
@@ -1246,6 +888,7 @@ export default function ProductList() {
             }))
         );
         setActiveEditTab('basic');
+        editValidation.resetErrors();
         setIsEditModalOpen(true);
     };
 
@@ -1339,16 +982,10 @@ export default function ProductList() {
     };
 
     // Save Edit via API
-    const handleSaveEdit = async () => {
+    const handleSaveEdit = async (e?: React.FormEvent) => {
+        e?.preventDefault();
         if (!editForm) return;
-        if (!editForm.name.trim()) {
-            showToast('Tên sản phẩm không được để trống', 'error');
-            return;
-        }
-        if (!editForm.sku.trim()) {
-            showToast('Mã SKU không được để trống', 'error');
-            return;
-        }
+        if (!editValidation.validateAll(editForm)) return;
 
         setIsSubmitting(true);
         let finalAvatarUrl = editForm.image;
@@ -1445,14 +1082,7 @@ export default function ProductList() {
     // Add Product Submit via API
     const handleAddSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!addForm.name.trim()) {
-            showToast('Vui lòng nhập tên sản phẩm', 'error');
-            return;
-        }
-        if (!addForm.sku.trim()) {
-            showToast('Vui lòng nhập mã SKU sản phẩm', 'error');
-            return;
-        }
+        if (!addValidation.validateAll(addForm)) return;
 
         setIsSubmitting(true);
         let finalAvatarUrl = addForm.image;
@@ -1549,7 +1179,7 @@ export default function ProductList() {
                 name: '',
                 sku: '',
                 slug: '',
-                brandId: brands[0]?.id || '',
+                brandId: '',
                 categoryIds: resetCat ? [resetCat.id] : [],
                 primaryCategoryId: resetCat?.id ?? null,
                 productType: 'OTHER',
@@ -1792,7 +1422,7 @@ export default function ProductList() {
             name: '',
             sku: `SP-${Date.now().toString(36).slice(-5).toUpperCase()}`,
             slug: '',
-            brandId: brands[0]?.id || '',
+            brandId: '',
             categoryIds: defaultCat ? [defaultCat.id] : [],
             primaryCategoryId: defaultCat?.id ?? null,
             productType: 'OTHER',
@@ -1805,6 +1435,7 @@ export default function ProductList() {
         setAddSelectedFile(null);
         setAddGallery([]);
         setActiveAddTab('basic');
+        addValidation.resetErrors();
         setIsAddModalOpen(true);
     };
 
@@ -1912,10 +1543,13 @@ export default function ProductList() {
                 tabs={addModalTabs}
                 activeTab={activeAddTab}
                 onTabChange={setActiveAddTab}
+                formRef={addFormRef}
+                onSubmit={handleAddSubmit}
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsAddModalOpen(false)}
-                        onSubmit={handleAddSubmit}
+                        onSubmit={() => {}}
+                        submitType="submit"
                         isSubmitting={isSubmitting || isUploadingProductImage}
                         submittingText={isUploadingProductImage ? "Đang tải ảnh lên..." : "Đang lưu sản phẩm..."}
                         submitText="Lưu sản phẩm"
@@ -1933,12 +1567,17 @@ export default function ProductList() {
                                 required
                                 placeholder="Nhập tên sản phẩm..."
                                 value={addForm.name}
+                                error={addValidation.errors.name}
+                                onBlur={() => addValidation.handleBlur('name', addForm)}
                                 onChange={(e) => {
                                     const newName = e.target.value;
+                                    const nextSlug = generateSlug(newName);
+                                    addValidation.clearFieldError('name');
+                                    if (nextSlug) addValidation.clearFieldError('slug');
                                     setAddForm((prev) => ({
                                         ...prev,
                                         name: newName,
-                                        slug: generateSlug(newName),
+                                        slug: nextSlug,
                                     }));
                                 }}
                             />
@@ -1953,7 +1592,11 @@ export default function ProductList() {
                                         type="button"
                                         variant="ghost"
                                         size="sm"
-                                        onClick={() => setAddForm((prev) => ({ ...prev, slug: generateSlug(prev.name) }))}
+                                        onClick={() => {
+                                            const nextSlug = generateSlug(addForm.name);
+                                            if (nextSlug) addValidation.clearFieldError('slug');
+                                            setAddForm((prev) => ({ ...prev, slug: nextSlug }));
+                                        }}
                                         icon={RefreshCw}
                                     >
                                         Tạo lại slug
@@ -1961,7 +1604,12 @@ export default function ProductList() {
                                 }
                                 prefixText="/product/"
                                 value={addForm.slug}
-                                onChange={(e) => setAddForm({ ...addForm, slug: e.target.value })}
+                                error={addValidation.errors.slug}
+                                onBlur={() => addValidation.handleBlur('slug', addForm)}
+                                onChange={(e) => {
+                                    addValidation.clearFieldError('slug');
+                                    setAddForm({ ...addForm, slug: e.target.value });
+                                }}
                                 className="font-mono"
                             />
 
@@ -1971,7 +1619,12 @@ export default function ProductList() {
                                 required
                                 placeholder="Mã sản phẩm"
                                 value={addForm.sku}
-                                onChange={(e) => setAddForm({ ...addForm, sku: e.target.value.toUpperCase() })}
+                                error={addValidation.errors.sku}
+                                onBlur={() => addValidation.handleBlur('sku', addForm)}
+                                onChange={(e) => {
+                                    addValidation.clearFieldError('sku');
+                                    setAddForm({ ...addForm, sku: e.target.value.toUpperCase() });
+                                }}
                                 className="font-mono uppercase"
                             />
 
@@ -1979,11 +1632,15 @@ export default function ProductList() {
                             <div className="md:col-span-7">
                                 <CategoryMultiSelect
                                     label="Danh mục sản phẩm"
+                                    required
                                     categories={categories}
                                     selectedIds={addForm.categoryIds}
                                     primaryCategoryId={addForm.primaryCategoryId}
+                                    error={addValidation.errors.categoryIds}
+                                    onBlur={() => addValidation.handleBlur('categoryIds', addForm)}
                                     helperText="Có thể chọn nhiều danh mục cho 1 sản phẩm. Nhấn biểu tượng ngôi sao (★) để chọn danh mục chính."
                                     onChange={(nextIds, nextPrimaryId) => {
+                                        if (nextIds.length > 0) addValidation.clearFieldError('categoryIds');
                                         const primaryCat = categories.find((c) => c.id === nextPrimaryId);
                                         const catName = primaryCat?.name || '';
                                         setAddForm((prev) => {
@@ -2008,10 +1665,10 @@ export default function ProductList() {
                             <AdminSelect
                                 containerClassName="md:col-span-5"
                                 label="Thương hiệu"
+                                placeholder="Chọn thương hiệu..."
                                 value={addForm.brandId}
                                 onChange={(e) => setAddForm({ ...addForm, brandId: e.target.value })}
                             >
-                                <option value="">-- Chọn thương hiệu --</option>
                                 {brands.map((b) => (
                                     <option key={b.id} value={b.id}>
                                         {b.name}
@@ -2033,7 +1690,12 @@ export default function ProductList() {
                                     step="10000"
                                     suffixText="VNĐ"
                                     value={addForm.price}
-                                    onChange={(e) => setAddForm({ ...addForm, price: Number(e.target.value) || 0 })}
+                                    error={addValidation.errors.price}
+                                    onBlur={() => addValidation.handleBlur('price', addForm)}
+                                    onChange={(e) => {
+                                        addValidation.clearFieldError('price');
+                                        setAddForm({ ...addForm, price: Number(e.target.value) || 0 });
+                                    }}
                                     helperText={`Hiển thị: ${formatVND(addForm.price)}`}
                                     inputClassName="font-semibold text-slate-900 tabular-nums"
                                 />
@@ -2106,10 +1768,13 @@ export default function ProductList() {
                     tabs={addModalTabs}
                     activeTab={activeEditTab}
                     onTabChange={setActiveEditTab}
+                    formRef={editFormRef}
+                    onSubmit={handleSaveEdit}
                     footer={
                         <AdminModalFooter
                             onCancel={() => setIsEditModalOpen(false)}
-                            onSubmit={handleSaveEdit}
+                            onSubmit={() => {}}
+                            submitType="submit"
                             isSubmitting={isSubmitting || isUploadingProductImage}
                             submittingText={isUploadingProductImage ? "Đang tải ảnh lên..." : "Đang lưu thay đổi..."}
                             submitText="Lưu sản phẩm"
@@ -2127,19 +1792,29 @@ export default function ProductList() {
                                     label="Tên sản phẩm"
                                     required
                                     value={editForm.name}
-                                    onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                                    error={editValidation.errors.name}
+                                    onBlur={() => editValidation.handleBlur('name', editForm)}
+                                    onChange={(e) => {
+                                        editValidation.clearFieldError('name');
+                                        setEditForm({ ...editForm, name: e.target.value });
+                                    }}
                                 />
 
                                 {/* Row 2: Đường dẫn tĩnh + Mã SKU */}
                                 <AdminInput
                                     containerClassName="md:col-span-7"
                                     label="Đường dẫn tĩnh"
+                                    required
                                     action={
                                         <AdminButton
                                             type="button"
                                             variant="ghost"
                                             size="sm"
-                                            onClick={() => setEditForm((prev) => (prev ? { ...prev, slug: generateSlug(prev.name) } : null))}
+                                            onClick={() => {
+                                                const nextSlug = generateSlug(editForm.name);
+                                                if (nextSlug) editValidation.clearFieldError('slug');
+                                                setEditForm((prev) => (prev ? { ...prev, slug: nextSlug } : null));
+                                            }}
                                             icon={RefreshCw}
                                         >
                                             Tạo lại slug
@@ -2147,7 +1822,12 @@ export default function ProductList() {
                                     }
                                     prefixText="/product/"
                                     value={editForm.slug}
-                                    onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })}
+                                    error={editValidation.errors.slug}
+                                    onBlur={() => editValidation.handleBlur('slug', editForm)}
+                                    onChange={(e) => {
+                                        editValidation.clearFieldError('slug');
+                                        setEditForm({ ...editForm, slug: e.target.value });
+                                    }}
                                     className="font-mono"
                                 />
 
@@ -2156,7 +1836,12 @@ export default function ProductList() {
                                     label="Mã SKU sản phẩm"
                                     required
                                     value={editForm.sku}
-                                    onChange={(e) => setEditForm({ ...editForm, sku: e.target.value.toUpperCase() })}
+                                    error={editValidation.errors.sku}
+                                    onBlur={() => editValidation.handleBlur('sku', editForm)}
+                                    onChange={(e) => {
+                                        editValidation.clearFieldError('sku');
+                                        setEditForm({ ...editForm, sku: e.target.value.toUpperCase() });
+                                    }}
                                     className="font-mono uppercase"
                                 />
 
@@ -2164,11 +1849,15 @@ export default function ProductList() {
                                 <div className="md:col-span-7">
                                     <CategoryMultiSelect
                                         label="Danh mục sản phẩm"
+                                        required
                                         categories={categories}
                                         selectedIds={editForm.categoryIds || []}
                                         primaryCategoryId={editForm.primaryCategoryId ?? null}
+                                        error={editValidation.errors.categoryIds}
+                                        onBlur={() => editValidation.handleBlur('categoryIds', editForm)}
                                         helperText="Có thể chọn nhiều danh mục cho 1 sản phẩm. Nhấn biểu tượng ngôi sao (★) để chọn danh mục chính."
                                         onChange={(nextIds, nextPrimaryId) => {
+                                            if (nextIds.length > 0) editValidation.clearFieldError('categoryIds');
                                             const primaryCat = categories.find((c) => c.id === nextPrimaryId);
                                             const catName = primaryCat?.name || '';
                                             const catNames = nextIds.map(
@@ -2200,10 +1889,10 @@ export default function ProductList() {
                                 <AdminSelect
                                     containerClassName="md:col-span-5"
                                     label="Thương hiệu"
+                                    placeholder="Chọn thương hiệu..."
                                     value={editForm.brandId ?? ''}
                                     onChange={(e) => setEditForm({ ...editForm, brandId: e.target.value ? Number(e.target.value) : null })}
                                 >
-                                    <option value="">-- Chọn thương hiệu --</option>
                                     {brands.map((b) => (
                                         <option key={b.id} value={b.id}>
                                             {b.name}
@@ -2219,10 +1908,16 @@ export default function ProductList() {
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <AdminInput
                                         label="Giá bán niêm yết (VNĐ)"
+                                        required
                                         type="number"
                                         suffixText="VNĐ"
                                         value={editForm.price}
-                                        onChange={(e) => setEditForm({ ...editForm, price: Number(e.target.value) || 0 })}
+                                        error={editValidation.errors.price}
+                                        onBlur={() => editValidation.handleBlur('price', editForm)}
+                                        onChange={(e) => {
+                                            editValidation.clearFieldError('price');
+                                            setEditForm({ ...editForm, price: Number(e.target.value) || 0 });
+                                        }}
                                         helperText={`Hiển thị: ${formatVND(editForm.price)}`}
                                         inputClassName="font-semibold text-slate-900 tabular-nums"
                                     />

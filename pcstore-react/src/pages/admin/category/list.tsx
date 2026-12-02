@@ -37,6 +37,7 @@ import {
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
+import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import { adminCategoryService } from '../../../services/adminCategoryService';
 import type {
     CategoryResponse,
@@ -226,6 +227,31 @@ export const CategoryList: React.FC = () => {
         metaKeywords: '',
     });
 
+    const [addActiveTab, setAddActiveTab] = useState<string>('basic');
+    const [editActiveTab, setEditActiveTab] = useState<string>('basic');
+    const addFormRef = useRef<HTMLFormElement>(null);
+    const editFormRef = useRef<HTMLFormElement>(null);
+
+    const addValidation = useFormValidation<typeof formData>({
+        containerRef: addFormRef,
+        fieldTabMap: { name: 'basic', slug: 'basic' },
+        onSwitchTab: setAddActiveTab,
+        rules: {
+            name: (val) => (isBlank(val) ? 'Vui lòng nhập tên danh mục' : undefined),
+            slug: (val) => (isBlank(val) ? 'Vui lòng nhập đường dẫn slug' : undefined),
+        },
+    });
+
+    const editValidation = useFormValidation<typeof formData>({
+        containerRef: editFormRef,
+        fieldTabMap: { name: 'basic', slug: 'basic' },
+        onSwitchTab: setEditActiveTab,
+        rules: {
+            name: (val) => (isBlank(val) ? 'Vui lòng nhập tên danh mục' : undefined),
+            slug: (val) => (isBlank(val) ? 'Vui lòng nhập đường dẫn slug' : undefined),
+        },
+    });
+
     // Form state for Edit
     const [editFormData, setEditFormData] = useState({
         name: '',
@@ -387,6 +413,8 @@ export const CategoryList: React.FC = () => {
         if (editImageInputRef.current) {
             editImageInputRef.current.value = '';
         }
+        editValidation.resetErrors();
+        setEditActiveTab('basic');
         setIsEditModalOpen(true);
     };
 
@@ -578,10 +606,7 @@ export const CategoryList: React.FC = () => {
     // Submit Add Category via Real API
     const handleAddCategory = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!formData.name.trim()) {
-            toast.error('Vui lòng nhập tên danh mục.', 'Thiếu thông tin');
-            return;
-        }
+        if (!addValidation.validateAll(formData)) return;
 
         setIsSubmitting(true);
         try {
@@ -624,10 +649,7 @@ export const CategoryList: React.FC = () => {
     const handleUpdateCategory = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!editingCategory) return;
-        if (!editFormData.name.trim()) {
-            toast.error('Vui lòng nhập tên danh mục.', 'Thiếu thông tin');
-            return;
-        }
+        if (!editValidation.validateAll(editFormData)) return;
 
         setIsSubmitting(true);
         try {
@@ -906,6 +928,8 @@ export const CategoryList: React.FC = () => {
         if (imageInputRef.current) {
             imageInputRef.current.value = '';
         }
+        addValidation.resetErrors();
+        setAddActiveTab('basic');
         setIsAddModalOpen(true);
     };
 
@@ -1028,6 +1052,9 @@ export const CategoryList: React.FC = () => {
                 subtitle="Tạo mới danh mục phân cấp trên hệ thống"
                 size="lg"
                 tabs={categoryModalTabs}
+                activeTab={addActiveTab}
+                onTabChange={setAddActiveTab}
+                formRef={addFormRef}
                 onSubmit={handleAddCategory}
                 footer={
                     <AdminModalFooter
@@ -1050,12 +1077,17 @@ export const CategoryList: React.FC = () => {
                                         label="Tên danh mục sản phẩm"
                                         required
                                         value={formData.name}
+                                        error={addValidation.errors.name}
+                                        onBlur={() => addValidation.handleBlur('name', formData)}
                                         onChange={(e) => {
                                             const val = e.target.value;
+                                            const nextSlug = generateSlug(val);
+                                            addValidation.clearFieldError('name');
+                                            if (nextSlug) addValidation.clearFieldError('slug');
                                             setFormData({
                                                 ...formData,
                                                 name: val,
-                                                slug: generateSlug(val),
+                                                slug: nextSlug,
                                                 metaTitle: `${val} Chính Hãng - Giá Rẻ | PCStore`,
                                             });
                                         }}
@@ -1068,14 +1100,23 @@ export const CategoryList: React.FC = () => {
                                         label="Đường dẫn tĩnh (Slug)"
                                         required
                                         value={formData.slug}
-                                        onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
+                                        error={addValidation.errors.slug}
+                                        onBlur={() => addValidation.handleBlur('slug', formData)}
+                                        onChange={(e) => {
+                                            addValidation.clearFieldError('slug');
+                                            setFormData({ ...formData, slug: e.target.value });
+                                        }}
                                         placeholder="vd: pc-gaming-khung"
                                         action={
                                             <AdminButton
                                                 type="button"
                                                 variant="ghost"
                                                 size="sm"
-                                                onClick={() => setFormData({ ...formData, slug: generateSlug(formData.name) })}
+                                                onClick={() => {
+                                                    const nextSlug = generateSlug(formData.name);
+                                                    if (nextSlug) addValidation.clearFieldError('slug');
+                                                    setFormData({ ...formData, slug: nextSlug });
+                                                }}
                                                 icon={RefreshCw}
                                             >
                                                 Tạo lại slug
@@ -1475,6 +1516,9 @@ export const CategoryList: React.FC = () => {
                 subtitle="Cập nhật cấu trúc phân nhóm và mô tả danh mục"
                 size="lg"
                 tabs={categoryModalTabs}
+                activeTab={editActiveTab}
+                onTabChange={setEditActiveTab}
+                formRef={editFormRef}
                 onSubmit={handleUpdateCategory}
                 footer={
                     <AdminModalFooter
@@ -1497,7 +1541,12 @@ export const CategoryList: React.FC = () => {
                                         label="Tên danh mục sản phẩm"
                                         required
                                         value={editFormData.name}
-                                        onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                                        error={editValidation.errors.name}
+                                        onBlur={() => editValidation.handleBlur('name', editFormData)}
+                                        onChange={(e) => {
+                                            editValidation.clearFieldError('name');
+                                            setEditFormData({ ...editFormData, name: e.target.value });
+                                        }}
                                         placeholder="vd: PC Gaming Khủng"
                                     />
                                 </div>
@@ -1507,14 +1556,23 @@ export const CategoryList: React.FC = () => {
                                         label="Đường dẫn tĩnh (Slug)"
                                         required
                                         value={editFormData.slug}
-                                        onChange={(e) => setEditFormData({ ...editFormData, slug: e.target.value })}
+                                        error={editValidation.errors.slug}
+                                        onBlur={() => editValidation.handleBlur('slug', editFormData)}
+                                        onChange={(e) => {
+                                            editValidation.clearFieldError('slug');
+                                            setEditFormData({ ...editFormData, slug: e.target.value });
+                                        }}
                                         placeholder="vd: pc-gaming-khung"
                                         action={
                                             <AdminButton
                                                 type="button"
                                                 variant="ghost"
                                                 size="sm"
-                                                onClick={() => setEditFormData({ ...editFormData, slug: generateSlug(editFormData.name) })}
+                                                onClick={() => {
+                                                    const nextSlug = generateSlug(editFormData.name);
+                                                    if (nextSlug) editValidation.clearFieldError('slug');
+                                                    setEditFormData({ ...editFormData, slug: nextSlug });
+                                                }}
                                                 icon={RefreshCw}
                                             >
                                                 Tạo lại slug

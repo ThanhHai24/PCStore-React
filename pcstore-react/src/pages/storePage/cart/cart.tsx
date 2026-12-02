@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { FormField, getFieldControlClass } from '../../../components/common/FormField';
+import { useFormValidation, isBlank, isValidEmail } from '../../../hooks/useFormValidation';
 import {
     ArrowLeft,
     Trash2,
@@ -270,6 +272,26 @@ export const Cart: React.FC = () => {
     const discountAmount = appliedVoucher ? appliedVoucher.discountAmount : 0;
     const finalPrice = Math.max(0, totalPrice - discountAmount);
 
+    const checkoutFormRef = useRef<HTMLFormElement>(null);
+    const checkoutValidation = useFormValidation<typeof customerInfo>({
+        containerRef: checkoutFormRef,
+        rules: {
+            fullName: (val) => (isBlank(val) ? 'Vui lòng nhập họ tên người nhận' : undefined),
+            phone: (val) => {
+                if (isBlank(val)) return 'Vui lòng nhập số điện thoại người nhận';
+                const clean = val.trim().replace(/[\s.-]/g, '');
+                if (!/^[0-9]{9,11}$/.test(clean)) return 'Số điện thoại không hợp lệ (cần từ 9 đến 11 chữ số)';
+                return undefined;
+            },
+            email: (val) => {
+                if (isBlank(val)) return undefined;
+                if (!isValidEmail(val || '')) return 'Định dạng email không hợp lệ';
+                return undefined;
+            },
+            address: (val) => (isBlank(val) ? 'Vui lòng nhập địa chỉ nhận hàng' : undefined),
+        },
+    });
+
     const handleOrderSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (items.length === 0) return;
@@ -283,32 +305,12 @@ export const Cart: React.FC = () => {
         }
 
         // 2. Validate họ tên, số điện thoại, địa chỉ
+        if (!checkoutValidation.validateAll(customerInfo)) return;
+
         const trimmedName = customerInfo.fullName.trim();
         const trimmedPhone = customerInfo.phone.trim();
         const trimmedAddress = customerInfo.address.trim();
-
-        if (!trimmedName || !trimmedPhone || !trimmedAddress) {
-            const msg = 'Vui lòng điền đầy đủ thông tin: Họ tên, Số điện thoại và Địa chỉ nhận hàng!';
-            setFormError(msg);
-            setNotificationMessage({
-                title: 'Thiếu thông tin nhận hàng',
-                message: msg,
-                type: 'error',
-            });
-            return;
-        }
-
         const cleanPhone = trimmedPhone.replace(/[\s.-]/g, '');
-        if (!/^[0-9]{9,11}$/.test(cleanPhone)) {
-            const msg = 'Số điện thoại nhận hàng không hợp lệ (cần từ 9 đến 11 chữ số)!';
-            setFormError(msg);
-            setNotificationMessage({
-                title: 'Số điện thoại không hợp lệ',
-                message: msg,
-                type: 'error',
-            });
-            return;
-        }
 
         // Ghép địa chỉ đầy đủ
         const fullShippingAddress = [
@@ -513,7 +515,7 @@ export const Cart: React.FC = () => {
                     </Link>
                 </div>
             ) : (
-                <form onSubmit={handleOrderSubmit} className="space-y-6">
+                <form ref={checkoutFormRef} onSubmit={handleOrderSubmit} noValidate className="space-y-6">
                     {/* Cart Items List */}
                     <div className="bg-white rounded-2xl p-4 sm:p-5 border border-gray-200 space-y-3 shadow-sm">
                         <div className="text-xs font-extrabold text-gray-700 uppercase tracking-wide border-b border-gray-100 pb-2 flex items-center justify-between">
@@ -710,65 +712,93 @@ export const Cart: React.FC = () => {
                         </div>
 
                         <div className="space-y-3 text-xs">
-                            <div>
-                                <label className="block text-[11px] font-medium text-gray-700 mb-1">
-                                    Họ tên người nhận hàng <span className="text-red-500">*</span>
-                                </label>
+                            <FormField
+                                label="Họ tên người nhận hàng"
+                                required
+                                htmlFor="cart-fullName"
+                                error={checkoutValidation.errors.fullName}
+                            >
                                 <input
+                                    id="cart-fullName"
                                     type="text"
                                     name="fullName"
                                     placeholder="Ví dụ: Nguyễn Văn A"
-                                    required
+                                    aria-invalid={Boolean(checkoutValidation.errors.fullName)}
                                     value={customerInfo.fullName}
-                                    onChange={handleInputChange}
-                                    className="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-xs"
+                                    onBlur={() => checkoutValidation.handleBlur('fullName', customerInfo)}
+                                    onChange={(e) => {
+                                        checkoutValidation.clearFieldError('fullName');
+                                        handleInputChange(e);
+                                    }}
+                                    className={getFieldControlClass(Boolean(checkoutValidation.errors.fullName))}
                                 />
-                            </div>
+                            </FormField>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-[11px] font-medium text-gray-700 mb-1">
-                                        Số điện thoại người nhận <span className="text-red-500">*</span>
-                                    </label>
+                                <FormField
+                                    label="Số điện thoại người nhận"
+                                    required
+                                    htmlFor="cart-phone"
+                                    error={checkoutValidation.errors.phone}
+                                >
                                     <input
+                                        id="cart-phone"
                                         type="tel"
                                         name="phone"
                                         placeholder="Ví dụ: 0912345678"
-                                        required
+                                        aria-invalid={Boolean(checkoutValidation.errors.phone)}
                                         value={customerInfo.phone}
-                                        onChange={handleInputChange}
-                                        className="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-xs"
+                                        onBlur={() => checkoutValidation.handleBlur('phone', customerInfo)}
+                                        onChange={(e) => {
+                                            checkoutValidation.clearFieldError('phone');
+                                            handleInputChange(e);
+                                        }}
+                                        className={getFieldControlClass(Boolean(checkoutValidation.errors.phone), 'font-mono tabular-nums')}
                                     />
-                                </div>
-                                <div>
-                                    <label className="block text-[11px] font-medium text-gray-700 mb-1">
-                                        Email xác nhận (không bắt buộc)
-                                    </label>
+                                </FormField>
+                                <FormField
+                                    label="Email xác nhận (không bắt buộc)"
+                                    htmlFor="cart-email"
+                                    error={checkoutValidation.errors.email}
+                                >
                                     <input
+                                        id="cart-email"
                                         type="email"
                                         name="email"
                                         placeholder="Ví dụ: email@gmail.com"
+                                        aria-invalid={Boolean(checkoutValidation.errors.email)}
                                         value={customerInfo.email}
-                                        onChange={handleInputChange}
-                                        className="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-xs"
+                                        onBlur={() => checkoutValidation.handleBlur('email', customerInfo)}
+                                        onChange={(e) => {
+                                            checkoutValidation.clearFieldError('email');
+                                            handleInputChange(e);
+                                        }}
+                                        className={getFieldControlClass(Boolean(checkoutValidation.errors.email))}
                                     />
-                                </div>
+                                </FormField>
                             </div>
 
-                            <div>
-                                <label className="block text-[11px] font-medium text-gray-700 mb-1">
-                                    Địa chỉ nhận hàng (Số nhà, ngõ, tên đường) <span className="text-red-500">*</span>
-                                </label>
+                            <FormField
+                                label="Địa chỉ nhận hàng (Số nhà, ngõ, tên đường)"
+                                required
+                                htmlFor="cart-address"
+                                error={checkoutValidation.errors.address}
+                            >
                                 <input
+                                    id="cart-address"
                                     type="text"
                                     name="address"
                                     placeholder="Ví dụ: Số 123 Đường Cầu Giấy"
-                                    required
+                                    aria-invalid={Boolean(checkoutValidation.errors.address)}
                                     value={customerInfo.address}
-                                    onChange={handleInputChange}
-                                    className="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-xs"
+                                    onBlur={() => checkoutValidation.handleBlur('address', customerInfo)}
+                                    onChange={(e) => {
+                                        checkoutValidation.clearFieldError('address');
+                                        handleInputChange(e);
+                                    }}
+                                    className={getFieldControlClass(Boolean(checkoutValidation.errors.address))}
                                 />
-                            </div>
+                            </FormField>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 {/* Tỉnh / Thành phố */}
@@ -778,18 +808,20 @@ export const Cart: React.FC = () => {
                                     </label>
                                     <select
                                         name="city"
-                                        value={selectedProvinceCode || ''}
+                                        value={selectedProvinceCode ?? ''}
                                         onChange={handleProvinceChange}
                                         disabled={isLoadingProvinces}
-                                        className="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:border-blue-500 bg-white text-xs cursor-pointer disabled:bg-gray-100 disabled:cursor-not-allowed"
+                                        className={`w-full border border-slate-300 rounded-md p-2.5 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600/20 bg-white text-xs cursor-pointer transition-colors disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed ${
+                                            selectedProvinceCode ? 'text-slate-900' : 'text-slate-400'
+                                        }`}
                                     >
                                         {isLoadingProvinces ? (
-                                            <option value="">Đang tải danh sách tỉnh/thành...</option>
+                                            <option value="" className="text-slate-400">Đang tải danh sách tỉnh/thành...</option>
                                         ) : (
                                             <>
-                                                <option value="">-- Chọn Tỉnh / Thành phố --</option>
+                                                <option value="" className="text-slate-400">Chọn Tỉnh / Thành phố...</option>
                                                 {provinces.map((p) => (
-                                                    <option key={p.code} value={p.code}>
+                                                    <option key={p.code} value={p.code} className="text-slate-900">
                                                         {p.name}
                                                     </option>
                                                 ))}
@@ -805,22 +837,24 @@ export const Cart: React.FC = () => {
                                     </label>
                                     <select
                                         name="ward"
-                                        value={customerInfo.ward || ''}
+                                        value={customerInfo.ward ?? ''}
                                         onChange={handleWardChange}
                                         disabled={isLoadingWards || !selectedProvinceCode || wards.length === 0}
-                                        className="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:border-blue-500 bg-white text-xs cursor-pointer disabled:bg-gray-100 disabled:cursor-not-allowed"
+                                        className={`w-full border border-slate-300 rounded-md p-2.5 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600/20 bg-white text-xs cursor-pointer transition-colors disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed ${
+                                            customerInfo.ward ? 'text-slate-900' : 'text-slate-400'
+                                        }`}
                                     >
-                                        <option value="">
+                                        <option value="" className="text-slate-400">
                                             {isLoadingWards
                                                 ? 'Đang tải danh sách xã/phường...'
                                                 : !selectedProvinceCode
-                                                    ? '-- Vui lòng chọn Tỉnh/Thành trước --'
+                                                    ? 'Vui lòng chọn Tỉnh / Thành phố trước...'
                                                     : wards.length === 0
-                                                        ? '-- Không có dữ liệu xã/phường --'
-                                                        : '-- Chọn Phường / Xã --'}
+                                                        ? 'Không có dữ liệu xã/phường'
+                                                        : 'Chọn Phường / Xã...'}
                                         </option>
                                         {wards.map((w) => (
-                                            <option key={w.code} value={w.name}>
+                                            <option key={w.code} value={w.name} className="text-slate-900">
                                                 {w.name}
                                             </option>
                                         ))}

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useFormValidation } from '../../../hooks/useFormValidation';
 import {
     CreditCard,
     CheckCircle2,
@@ -300,17 +301,19 @@ export default function PaymentManagementList() {
         [eligibleOrders, selectedOrderId]
     );
 
+    const createFormRef = useRef<HTMLFormElement>(null);
+    const createValidation = useFormValidation<{ selectedOrderId: string }>({
+        containerRef: createFormRef,
+        rules: {
+            selectedOrderId: (val) =>
+                !Number(val) ? 'Vui lòng chọn đơn hàng cần khởi tạo thanh toán' : undefined,
+        },
+    });
+
     const handleSubmitCreate = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!createValidation.validateAll({ selectedOrderId })) return;
         const orderIdNum = Number(selectedOrderId);
-        if (!orderIdNum) {
-            addToast({
-                type: 'warning',
-                title: 'Chưa chọn đơn hàng',
-                message: 'Vui lòng chọn một đơn hàng từ hệ thống để khởi tạo thanh toán.',
-            });
-            return;
-        }
 
         setCreating(true);
         try {
@@ -1349,10 +1352,14 @@ export default function PaymentManagementList() {
             {/* ==================== MODAL 2: TẠO GIAO DỊCH THANH TOÁN (BE) ==================== */}
             <AdminModal
                 isOpen={isCreateOpen}
-                onClose={() => setIsCreateOpen(false)}
+                onClose={() => {
+                    createValidation.resetErrors();
+                    setIsCreateOpen(false);
+                }}
                 title="Khởi tạo giao dịch thanh toán"
                 subtitle="Đăng ký thanh toán COD hoặc tạo liên kết thanh toán ZaloPay Sandbox"
                 size="md"
+                formRef={createFormRef}
                 onSubmit={zaloPayCreated ? undefined : handleSubmitCreate}
                 footer={
                     zaloPayCreated ? (
@@ -1434,16 +1441,19 @@ export default function PaymentManagementList() {
                                 <div className="md:col-span-7">
                                     <AdminSelect
                                         label="Chọn đơn hàng"
+                                        placeholder="Chọn đơn hàng..."
                                         required
                                         value={selectedOrderId}
-                                        onChange={(e) => setSelectedOrderId(e.target.value)}
-                                        options={[
-                                            { label: '-- Chọn đơn hàng --', value: '' },
-                                            ...eligibleOrders.map((o) => ({
-                                                label: `${o.code} • ${o.recipientName || o.customerName || 'Khách hàng'} (${formatVND(o.finalAmount ?? o.totalAmount ?? 0)})`,
-                                                value: String(o.id),
-                                            })),
-                                        ]}
+                                        error={createValidation.errors.selectedOrderId}
+                                        onBlur={() => createValidation.handleBlur('selectedOrderId', { selectedOrderId })}
+                                        onChange={(e) => {
+                                            createValidation.clearFieldError('selectedOrderId');
+                                            setSelectedOrderId(e.target.value);
+                                        }}
+                                        options={eligibleOrders.map((o) => ({
+                                            label: `${o.code} • ${o.recipientName || o.customerName || 'Khách hàng'} (${formatVND(o.finalAmount ?? o.totalAmount ?? 0)})`,
+                                            value: String(o.id),
+                                        }))}
                                     />
                                 </div>
 

@@ -47,6 +47,7 @@ import {
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
+import { useFormValidation, isBlank, isValidEmail, isValidPhoneVN } from '../../../hooks/useFormValidation';
 import { Can } from '../../../components/auth/Can';
 import { usePermission } from '../../../hooks/usePermission';
 import { PERMISSIONS } from '../../../config/rbac';
@@ -576,6 +577,77 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
         }
     };
 
+    const [addActiveTab, setAddActiveTab] = useState<string>('basic');
+    const [editActiveTab, setEditActiveTab] = useState<string>('basic');
+    const addFormRef = useRef<HTMLFormElement>(null);
+    const editFormRef = useRef<HTMLFormElement>(null);
+
+    const userFieldTabMap = {
+        username: 'basic',
+        fullName: 'basic',
+        password: 'basic',
+        email: 'contact',
+        phone: 'contact',
+    } as const;
+
+    const addValidation = useFormValidation<{
+        username: string;
+        fullName: string;
+        email: string;
+        phone: string;
+        password: string;
+    }>({
+        containerRef: addFormRef,
+        fieldTabMap: userFieldTabMap,
+        onSwitchTab: setAddActiveTab,
+        rules: {
+            username: (val) => (isBlank(val) ? 'Vui lòng nhập tên đăng nhập' : undefined),
+            fullName: (val) => (isBlank(val) ? 'Vui lòng nhập họ và tên' : undefined),
+            password: (val) => {
+                if (isBlank(val)) return undefined;
+                return val.trim().length < 8 ? 'Mật khẩu khởi tạo phải có ít nhất 8 ký tự' : undefined;
+            },
+            email: (val) => {
+                if (isBlank(val)) return 'Vui lòng nhập địa chỉ email';
+                if (!isValidEmail(val)) return 'Định dạng email không hợp lệ';
+                return undefined;
+            },
+            phone: (val) => {
+                if (isBlank(val)) return undefined;
+                return !isValidPhoneVN(val) ? 'Số điện thoại không hợp lệ' : undefined;
+            },
+        },
+    });
+
+    const editValidation = useFormValidation<{
+        username: string;
+        fullName: string;
+        email: string;
+        phone: string;
+        password: string;
+    }>({
+        containerRef: editFormRef,
+        fieldTabMap: userFieldTabMap,
+        onSwitchTab: setEditActiveTab,
+        rules: {
+            username: (val) => (isBlank(val) ? 'Vui lòng nhập tên đăng nhập' : undefined),
+            fullName: (val) => (isBlank(val) ? 'Vui lòng nhập họ và tên' : undefined),
+            password: (val) => {
+                if (isBlank(val)) return undefined;
+                return val.trim().length < 8 ? 'Mật khẩu mới phải có tối thiểu 8 ký tự' : undefined;
+            },
+            email: (val) => {
+                if (isBlank(val)) return 'Vui lòng nhập địa chỉ email';
+                if (!isValidEmail(val)) return 'Định dạng email không hợp lệ';
+                return undefined;
+            },
+            phone: (val) => {
+                if (isBlank(val)) return undefined;
+                return !isValidPhoneVN(val) ? 'Số điện thoại không hợp lệ' : undefined;
+            },
+        },
+    });
+
     // Open edit modal
     const handleOpenEditModal = (user: UserItem) => {
         setEditingUser(user);
@@ -591,6 +663,8 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
             role: user.role,
             status: user.status,
         });
+        editValidation.resetErrors();
+        setEditActiveTab('basic');
         setIsEditModalOpen(true);
     };
 
@@ -604,16 +678,9 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
     // Add User via API
     const handleAddUser = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!formData.username.trim() || !formData.fullName.trim() || !formData.email.trim()) {
-            toast.error('Vui lòng điền đầy đủ Tên đăng nhập, Họ tên và Email.', 'Dữ liệu chưa đủ');
-            return;
-        }
+        if (!addValidation.validateAll(formData)) return;
 
         const initialPassword = formData.password.trim() || 'Password123!';
-        if (initialPassword.length < 8) {
-            toast.error('Mật khẩu khởi tạo phải có ít nhất 8 ký tự.', 'Mật khẩu quá ngắn');
-            return;
-        }
 
         setIsSubmitting(true);
         try {
@@ -661,16 +728,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
     const handleUpdateUser = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!editingUser) return;
-
-        if (!editFormData.username.trim() || !editFormData.fullName.trim() || !editFormData.email.trim()) {
-            toast.error('Vui lòng điền đầy đủ Tên đăng nhập, Họ tên và Email.', 'Dữ liệu chưa đủ');
-            return;
-        }
-
-        if (editFormData.password.trim() && editFormData.password.trim().length < 8) {
-            toast.error('Mật khẩu mới phải có tối thiểu 8 ký tự.', 'Mật khẩu quá ngắn');
-            return;
-        }
+        if (!editValidation.validateAll(editFormData)) return;
 
         setIsSubmitting(true);
         try {
@@ -1187,6 +1245,8 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
             role: isStaffTab ? 'STAFF_SALES' : 'CUSTOMER',
             status: 'ACTIVE',
         });
+        addValidation.resetErrors();
+        setAddActiveTab('basic');
         setIsAddModalOpen(true);
     };
 
@@ -1379,6 +1439,9 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 }
                 size="lg"
                 tabs={userFormModalTabs}
+                activeTab={addActiveTab}
+                onTabChange={setAddActiveTab}
+                formRef={addFormRef}
                 onSubmit={handleAddUser}
                 footer={
                     <AdminModalFooter
@@ -1401,7 +1464,12 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                         label="Tên đăng nhập (Username)"
                                         required
                                         value={formData.username}
-                                        onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                                        error={addValidation.errors.username}
+                                        onBlur={() => addValidation.handleBlur('username', formData)}
+                                        onChange={(e) => {
+                                            addValidation.clearFieldError('username');
+                                            setFormData({ ...formData, username: e.target.value });
+                                        }}
                                         placeholder="vd: nguyenvana (4 đến 50 ký tự)"
                                         className="font-mono"
                                     />
@@ -1411,7 +1479,12 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                         label="Họ và tên"
                                         required
                                         value={formData.fullName}
-                                        onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                                        error={addValidation.errors.fullName}
+                                        onBlur={() => addValidation.handleBlur('fullName', formData)}
+                                        onChange={(e) => {
+                                            addValidation.clearFieldError('fullName');
+                                            setFormData({ ...formData, fullName: e.target.value });
+                                        }}
                                         placeholder="vd: Nguyễn Văn A"
                                     />
                                 </div>
@@ -1420,7 +1493,12 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                         label="Mật khẩu khởi tạo"
                                         type="password"
                                         value={formData.password}
-                                        onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                                        error={addValidation.errors.password}
+                                        onBlur={() => addValidation.handleBlur('password', formData)}
+                                        onChange={(e) => {
+                                            addValidation.clearFieldError('password');
+                                            setFormData({ ...formData, password: e.target.value });
+                                        }}
                                         placeholder="Tối thiểu 8 ký tự (mặc định: Password123!)"
                                         helperText="Mật khẩu được mã hóa an toàn trên máy chủ."
                                     />
@@ -1449,7 +1527,12 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                         type="email"
                                         prefixIcon={Mail}
                                         value={formData.email}
-                                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                        error={addValidation.errors.email}
+                                        onBlur={() => addValidation.handleBlur('email', formData)}
+                                        onChange={(e) => {
+                                            addValidation.clearFieldError('email');
+                                            setFormData({ ...formData, email: e.target.value });
+                                        }}
                                         placeholder="vd: user@example.com"
                                     />
                                 </div>
@@ -1459,7 +1542,12 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                         type="tel"
                                         prefixIcon={Phone}
                                         value={formData.phone}
-                                        onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                                        error={addValidation.errors.phone}
+                                        onBlur={() => addValidation.handleBlur('phone', formData)}
+                                        onChange={(e) => {
+                                            addValidation.clearFieldError('phone');
+                                            setFormData({ ...formData, phone: e.target.value });
+                                        }}
                                         placeholder="vd: 0912345678"
                                         className="tabular-nums"
                                     />
@@ -1828,6 +1916,9 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 subtitle="Cập nhật thông tin tài khoản, phân quyền và trạng thái hoạt động"
                 size="lg"
                 tabs={userFormModalTabs}
+                activeTab={editActiveTab}
+                onTabChange={setEditActiveTab}
+                formRef={editFormRef}
                 onSubmit={handleUpdateUser}
                 footer={
                     <AdminModalFooter
@@ -1850,7 +1941,12 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                         label="Tên đăng nhập (Username)"
                                         required
                                         value={editFormData.username}
-                                        onChange={(e) => setEditFormData({ ...editFormData, username: e.target.value })}
+                                        error={editValidation.errors.username}
+                                        onBlur={() => editValidation.handleBlur('username', editFormData)}
+                                        onChange={(e) => {
+                                            editValidation.clearFieldError('username');
+                                            setEditFormData({ ...editFormData, username: e.target.value });
+                                        }}
                                         className="font-mono"
                                     />
                                 </div>
@@ -1859,7 +1955,12 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                         label="Họ và tên"
                                         required
                                         value={editFormData.fullName}
-                                        onChange={(e) => setEditFormData({ ...editFormData, fullName: e.target.value })}
+                                        error={editValidation.errors.fullName}
+                                        onBlur={() => editValidation.handleBlur('fullName', editFormData)}
+                                        onChange={(e) => {
+                                            editValidation.clearFieldError('fullName');
+                                            setEditFormData({ ...editFormData, fullName: e.target.value });
+                                        }}
                                     />
                                 </div>
                                 <div className="md:col-span-6">
@@ -1867,7 +1968,12 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                         label="Mật khẩu mới"
                                         type="password"
                                         value={editFormData.password}
-                                        onChange={(e) => setEditFormData({ ...editFormData, password: e.target.value })}
+                                        error={editValidation.errors.password}
+                                        onBlur={() => editValidation.handleBlur('password', editFormData)}
+                                        onChange={(e) => {
+                                            editValidation.clearFieldError('password');
+                                            setEditFormData({ ...editFormData, password: e.target.value });
+                                        }}
                                         placeholder="Để trống nếu không đổi mật khẩu"
                                         helperText="Tối thiểu 8 ký tự nếu đặt lại mật khẩu."
                                     />
@@ -1899,9 +2005,12 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                         type="email"
                                         prefixIcon={Mail}
                                         value={editFormData.email}
-                                        onChange={(e) =>
-                                            setEditFormData({ ...editFormData, email: e.target.value })
-                                        }
+                                        error={editValidation.errors.email}
+                                        onBlur={() => editValidation.handleBlur('email', editFormData)}
+                                        onChange={(e) => {
+                                            editValidation.clearFieldError('email');
+                                            setEditFormData({ ...editFormData, email: e.target.value });
+                                        }}
                                     />
                                 </div>
                                 <div className="md:col-span-6">
@@ -1910,9 +2019,12 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                         type="tel"
                                         prefixIcon={Phone}
                                         value={editFormData.phone}
-                                        onChange={(e) =>
-                                            setEditFormData({ ...editFormData, phone: e.target.value })
-                                        }
+                                        error={editValidation.errors.phone}
+                                        onBlur={() => editValidation.handleBlur('phone', editFormData)}
+                                        onChange={(e) => {
+                                            editValidation.clearFieldError('phone');
+                                            setEditFormData({ ...editFormData, phone: e.target.value });
+                                        }}
                                         placeholder="vd: 0912345678"
                                         className="tabular-nums"
                                     />

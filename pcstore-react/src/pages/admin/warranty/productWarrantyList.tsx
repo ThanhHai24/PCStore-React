@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import {
     ShieldCheck,
     Barcode,
@@ -219,20 +220,27 @@ export default function ProductWarrantyList() {
         }
     };
 
+    const intakeFormRef = useRef<HTMLFormElement>(null);
+    const intakeValidation = useFormValidation<{ intakeIssue: string }>({
+        containerRef: intakeFormRef,
+        rules: {
+            intakeIssue: (val) => (isBlank(val) ? 'Vui lòng nhập mô tả hiện tượng lỗi của thiết bị' : undefined),
+        },
+    });
+
     const handleOpenIntake = (w: ProductWarrantyItem) => {
         setSelectedWarranty(w);
         setIntakeIssue('');
         setIntakeAccessories('Thân máy, phụ kiện tiêu chuẩn');
         setIntakeCondition('Ngoại quan đẹp, tem bảo hành còn nguyên');
+        intakeValidation.resetErrors();
         setIsIntakeOpen(true);
     };
 
-    const handleConfirmIntake = async () => {
+    const handleConfirmIntake = async (e?: React.FormEvent) => {
+        e?.preventDefault();
         if (!selectedWarranty) return;
-        if (!intakeIssue.trim()) {
-            addToast({ type: 'warning', title: 'Thiếu mô tả lỗi', message: 'Vui lòng nhập mô tả hiện tượng lỗi của thiết bị.' });
-            return;
-        }
+        if (!intakeValidation.validateAll({ intakeIssue })) return;
 
         setIsSubmittingIntake(true);
         try {
@@ -837,11 +845,14 @@ export default function ProductWarrantyList() {
                 onClose={() => setIsIntakeOpen(false)}
                 title="Lập phiếu tiếp nhận máy bảo hành"
                 size="lg"
+                formRef={intakeFormRef}
+                onSubmit={handleConfirmIntake}
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsIntakeOpen(false)}
                         cancelText="Hủy bỏ"
-                        onSubmit={handleConfirmIntake}
+                        onSubmit={() => {}}
+                        submitType="submit"
                         isSubmitting={isSubmittingIntake}
                         submitText="Tạo phiếu tiếp nhận bảo hành"
                     />
@@ -873,12 +884,18 @@ export default function ProductWarrantyList() {
 
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                         <div className="md:col-span-12">
-                            <AdminLabel required>Mô tả hiện tượng lỗi khách hàng báo</AdminLabel>
                             <AdminTextarea
+                                label="Mô tả hiện tượng lỗi khách hàng báo"
+                                required
                                 rows={3}
                                 placeholder="Ví dụ: Máy không lên nguồn, màn hình sọc xanh, quạt kêu to khi chơi game..."
                                 value={intakeIssue}
-                                onChange={(e) => setIntakeIssue(e.target.value)}
+                                error={intakeValidation.errors.intakeIssue}
+                                onBlur={() => intakeValidation.handleBlur('intakeIssue', { intakeIssue })}
+                                onChange={(e) => {
+                                    intakeValidation.clearFieldError('intakeIssue');
+                                    setIntakeIssue(e.target.value);
+                                }}
                             />
                         </div>
 

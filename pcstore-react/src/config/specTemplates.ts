@@ -54,17 +54,22 @@ export const PC_STANDARD_PARTS: Array<{
  * Cấu hình tiêu chuẩn cho Laptop (nhập trực tiếp thông số)
  */
 export const LAPTOP_STANDARD_FIELDS: SpecTemplateField[] = [
-  { key: 'CPU', label: 'Bộ vi xử lý (CPU)', placeholder: 'VD: Intel Core i7-13700H (14 nhân, 20 luồng, up to 5.0 GHz)' },
-  { key: 'RAM', label: 'Bộ nhớ RAM', placeholder: 'VD: 16GB (2x8GB) DDR5 4800MHz (2 khe, nâng cấp tối đa 64GB)' },
-  { key: 'Ổ cứng', label: 'Ổ cứng lưu trữ', placeholder: 'VD: 512GB M.2 NVMe PCIe Gen 4 SSD (Còn trống 1 khe M.2)' },
-  { key: 'Card đồ họa', label: 'Card đồ họa (GPU)', placeholder: 'VD: NVIDIA GeForce RTX 4060 8GB GDDR6' },
-  { key: 'Màn hình', label: 'Màn hình', placeholder: 'VD: 15.6 inch FHD (1920x1080) 144Hz IPS, 100% sRGB' },
-  { key: 'Bàn phím & Touchpad', label: 'Bàn phím & Chuột cảm ứng', placeholder: 'VD: Đèn nền RGB 4 vùng, Touchpad cảm ứng đa điểm' },
-  { key: 'Cổng kết nối', label: 'Cổng kết nối (I/O)', placeholder: 'VD: 1x Type-C (Thunderbolt 4), 3x USB 3.2 Gen 1, 1x HDMI 2.1, 1x RJ45, 1x Audio 3.5mm' },
-  { key: 'Pin & Sạc', label: 'Pin & Bộ sạc', placeholder: 'VD: 4-Cell 90Wh, Củ sạc 240W' },
-  { key: 'Trọng lượng & Kích thước', label: 'Trọng lượng & Kích thước', placeholder: 'VD: 2.2 kg - 354 x 251 x 22.4 mm' },
-  { key: 'Hệ điều hành', label: 'Hệ điều hành', placeholder: 'VD: Windows 11 Home bản quyền' },
-  { key: 'Bảo hành', label: 'Thời gian bảo hành', placeholder: 'VD: 24 Tháng chính hãng' },
+  { key: 'Model', label: 'Mã sản phẩm (Model)', placeholder: 'VD: MSI Prestige N16 Flip AI+ C1XMT-016VN' },
+  { key: 'CPU', label: 'Bộ vi xử lý (CPU)', placeholder: 'VD: Intel Core Ultra 7 258V / NVIDIA RTX Spark N1X, 20 nhân' },
+  { key: 'VGA', label: 'Card đồ họa (VGA)', placeholder: 'VD: NVIDIA GeForce RTX 4060 8GB GDDR6 / NVIDIA Blackwell RTX' },
+  { key: 'RAM', label: 'Bộ nhớ RAM', placeholder: 'VD: 32GB LPDDR5X / 128GB LPDDR5X bộ nhớ hợp nhất' },
+  { key: 'SSD', label: 'Ổ cứng lưu trữ (SSD)', placeholder: 'VD: 1TB NVMe PCIe Gen4; 1 khe M.2' },
+  { key: 'Màn hình', label: 'Màn hình', placeholder: 'VD: 16 inch UHD+ (3840 × 2400), OLED, 120Hz, 100% DCI-P3' },
+  { key: 'HDR', label: 'Chuẩn HDR', placeholder: 'VD: VESA DisplayHDR True Black 1000 / Dolby Vision' },
+  { key: 'Hệ điều hành', label: 'Hệ điều hành', placeholder: 'VD: Windows 11 Home / Windows 11 Pro' },
+  { key: 'Không dây', label: 'Kết nối không dây', placeholder: 'VD: Wi-Fi 7; Bluetooth 5.4' },
+  { key: 'Cổng kết nối', label: 'Cổng kết nối (I/O)', placeholder: 'VD: 2x USB-C (Thunderbolt 4 / PD 3.1), 2x USB-A 3.2 Gen2, HDMI 2.1, SD, Audio 3.5mm' },
+  { key: 'Bàn phím', label: 'Bàn phím', placeholder: 'VD: Đèn nền RGB 4 vùng, phím Copilot' },
+  { key: 'Webcam', label: 'Webcam', placeholder: 'VD: IR FHD 1080p 30fps, HDR, 3DNR+' },
+  { key: 'Âm thanh', label: 'Hệ thống âm thanh', placeholder: 'VD: 2 loa 2W và 2 loa trầm 2W' },
+  { key: 'Pin / Sạc', label: 'Pin / Sạc', placeholder: 'VD: 99.9Wh / PD 140W' },
+  { key: 'Kích thước / Khối lượng', label: 'Kích thước / Khối lượng', placeholder: 'VD: 357.7 × 254.3 × 13.9–16.9mm / 1.9kg' },
+  { key: 'Màu', label: 'Màu sắc', placeholder: 'VD: Xám Platinum / Đen / Bạc' },
 ];
 
 /**
@@ -923,15 +928,98 @@ export const COMPONENT_SPEC_TEMPLATES: ComponentTemplate[] = [
   {
     id: 'hdd',
     name: 'Ổ cứng HDD',
-    categoryKeywords: ['hdd', 'ổ cứng cơ', 'ổ cứng hdd', 'ổ hdd'],
+    categoryKeywords: ['hdd', 'ổ cứng cơ', 'ổ cứng hdd', 'ổ hdd', 'lưu trữ', 'storage'],
     fields: [
-      { key: 'Dung lượng', label: 'Dung lượng', placeholder: 'VD: 2TB / 4TB' },
-      { key: 'Kích thước', label: 'Kích thước Form Factor', placeholder: 'VD: 3.5 inch' },
-      { key: 'Tốc độ vòng quay', label: 'Tốc độ quay (RPM)', placeholder: 'VD: 7200 RPM / 5400 RPM' },
-      { key: 'Bộ nhớ đệm (Cache)', label: 'Bộ nhớ đệm', placeholder: 'VD: 256MB Cache' },
-      { key: 'Chuẩn kết nối', label: 'Cổng kết nối', placeholder: 'VD: SATA 3 (6Gb/s)' },
-      { key: 'Bảo hành', label: 'Bảo hành', placeholder: 'VD: 24 Tháng' },
-    ],
+      {
+        key: 'Dung lượng (Capacity)',
+        label: 'Dung lượng (Capacity)',
+        type: 'select',
+        options: [
+          '500GB',
+          '1TB',
+          '2TB',
+          '4TB',
+          '6TB',
+          '8TB',
+          '10TB',
+          '12TB',
+          '16TB - 20TB+'
+        ],
+      },
+      {
+        key: 'Kích thước / Chuẩn cắm (Form Factor)',
+        label: 'Kích thước / Chuẩn cắm (Form Factor)',
+        type: 'select',
+        options: [
+          '3.5 inch (Cho PC / NAS / Đầu ghi Camera)',
+          '2.5 inch (Cho Laptop / Box di động)'
+        ],
+      },
+      {
+        key: 'Chuẩn giao tiếp (Interface)',
+        label: 'Chuẩn giao tiếp (Interface)',
+        type: 'select',
+        options: [
+          'SATA III (6Gb/s)',
+          'SATA II (3Gb/s)',
+          'SAS (12Gb/s - Server/Enterprise)'
+        ],
+      },
+      {
+        key: 'Tốc độ vòng quay (RPM)',
+        label: 'Tốc độ vòng quay (RPM)',
+        type: 'select',
+        options: [
+          '7200 RPM (Hiệu năng cao - Phổ biến)',
+          '5400 RPM (Tiết kiệm điện / Êm ái)',
+          '5900 RPM (Chuyên dụng NAS / Camera)',
+          '10000 RPM / 15000 RPM (Enterprise)'
+        ],
+      },
+      {
+        key: 'Bộ nhớ đệm (Cache)',
+        label: 'Bộ nhớ đệm (Cache)',
+        type: 'select',
+        options: [
+          '64MB',
+          '128MB',
+          '256MB',
+          '512MB'
+        ],
+      },
+      {
+        key: 'Công nghệ ghi từ (Recording Technology)',
+        label: 'Công nghệ ghi từ (Recording Technology)',
+        type: 'select',
+        options: [
+          'CMR (Ghi truyền thống - Bền/Ổn định cho NAS & RAID)',
+          'SMR (Ghi xếp lớp - Tối ưu dung lượng & giá thành)'
+        ],
+      },
+      {
+        key: 'Mục đích chuyên dụng (Workload / Series)',
+        label: 'Mục đích chuyên dụng (Workload / Series)',
+        type: 'select',
+        options: [
+          'Phổ thông / PC Desktop (WD Blue, Seagate Barracuda)',
+          'NAS / Lưu trữ mạng 24/7 (WD Red, Seagate IronWolf)',
+          'Camera giám sát / Đầu ghi (WD Purple, Seagate SkyHawk)',
+          'Doanh nghiệp / Server (WD Gold, Seagate Exos)'
+        ],
+      },
+      {
+        key: 'Tốc độ truyền tải tối đa (Max Transfer Rate)',
+        label: 'Tốc độ truyền tải tối đa (Max Transfer Rate)',
+        type: 'text',
+        placeholder: 'Ví dụ: 180 MB/s, 210 MB/s, 250 MB/s...',
+      },
+      {
+        key: 'Độ bền tải trọng (Workload Rate Limit)',
+        label: 'Độ bền tải trọng (Workload Rate Limit)',
+        type: 'text',
+        placeholder: 'Ví dụ: 55 TB/năm, 180 TB/năm, 550 TB/năm...',
+      }
+    ]
   },
   {
     id: 'psu',
@@ -953,8 +1041,15 @@ export const COMPONENT_SPEC_TEMPLATES: ComponentTemplate[] = [
           '850W',
           '1000W',
           '1200W',
+          '1250W',
           '1300W',
-          '1600W'
+          '1600W',
+          '1650W',
+          '2000w',
+          '2200W',
+          '2800W',
+          '3000W',
+          '3200W'
         ],
       },
       {
@@ -1173,7 +1268,9 @@ export const COMPONENT_SPEC_TEMPLATES: ComponentTemplate[] = [
         options: [
           'Không có quạt',
           '1 Quạt (Không LED)',
+          '2 Quạt',
           '3 Quạt (ARGB)',
+          '4 Quạt (Không led)',
           '4 Quạt (ARGB - 3 Trước, 1 Sau)',
           '4 Quạt (ARGB - 3 Đáy/Hông, 1 Sau - Bể cá)',
           '6 Quạt (ARGB)'
@@ -1328,20 +1425,238 @@ export const COMPONENT_SPEC_TEMPLATES: ComponentTemplate[] = [
     ]
   },
   {
+    id: 'fan',
+    name: 'Quạt tản nhiệt Case',
+    categoryKeywords: ['quạt tản nhiệt', 'fan case', 'fan', 'quạt case', 'quat-tan-nhiet'],
+    fields: [
+      {
+        key: 'Kích thước quạt (Fan Size)',
+        label: 'Kích thước quạt (Fan Size)',
+        type: 'select',
+        options: [
+          '120mm (120 x 120 x 25mm)',
+          '140mm (140 x 140 x 25mm)',
+          '200mm (200 x 200 x 25/30mm)',
+          'Cụm 240mm (2 x 120mm)',
+          'Cụm 360mm (3 x 120mm)',
+          '80mm / 92mm (Quạt nhỏ)'
+        ],
+      },
+      {
+        key: 'Số lượng quạt / Quy cách đóng gói',
+        label: 'Số lượng quạt / Quy cách đóng gói',
+        type: 'select',
+        options: [
+          '1 Quạt (Single Pack)',
+          'Kit 2 Quạt (Twin Pack)',
+          'Kit 3 Quạt (Triple Pack)',
+          'Kit 5 Quạt (5-in-1 Pack)'
+        ],
+      },
+      {
+        key: 'Chiều cánh quạt (Airflow Direction)',
+        label: 'Chiều cánh quạt (Airflow Direction)',
+        type: 'select',
+        options: [
+          'Cánh xuôi (Standard - Thổi gió thường)',
+          'Cánh ngược (Reverse Blade - Hút gió, giữ mặt đẹp)'
+        ],
+      },
+      {
+        key: 'Màu sắc (Color)',
+        label: 'Màu sắc (Color)',
+        type: 'select',
+        options: [
+          'Đen (Black)',
+          'Trắng (White)',
+          'Hồng (Pink)',
+          'Trong suốt / Khác'
+        ],
+      },
+      {
+        key: 'Tốc độ quạt (Fan Speed)',
+        label: 'Tốc độ quạt (Fan Speed)',
+        type: 'text',
+        placeholder: 'Ví dụ: 500 - 1800 RPM, 800 - 2000 RPM ±10%',
+      },
+      {
+        key: 'Lưu lượng gió tối đa (Airflow)',
+        label: 'Lưu lượng gió tối đa (Airflow)',
+        type: 'text',
+        placeholder: 'Ví dụ: 62.36 CFM, 84.75 CFM',
+      },
+      {
+        key: 'Áp suất tĩnh tối đa (Static Pressure)',
+        label: 'Áp suất tĩnh tối đa (Static Pressure)',
+        type: 'text',
+        placeholder: 'Ví dụ: 2.21 mmH2O, 2.72 mmH2O (Quan trọng nếu gắn Radiator)',
+      },
+      {
+        key: 'Độ ồn tối đa (Noise Level)',
+        label: 'Độ ồn tối đa (Noise Level)',
+        type: 'text',
+        placeholder: 'Ví dụ: ≤ 29 dBA, 17.2 - 27.5 dBA',
+      },
+      {
+        key: 'Loại vòng bi (Bearing Type)',
+        label: 'Loại vòng bi (Bearing Type)',
+        type: 'select',
+        options: [
+          'Hydraulic Bearing (Vòng bi thủy lực)',
+          'FDB (Fluid Dynamic Bearing)',
+          'Rifle Bearing (Vòng bi súng trường)',
+          'Dual Ball Bearing (Vòng bi kép)',
+          'Sleeve Bearing (Vòng bi thường)'
+        ],
+      },
+      {
+        key: 'Led / Hiệu ứng (Lighting & Display)',
+        label: 'Led / Hiệu ứng (Lighting & Display)',
+        type: 'select',
+        options: [
+          'Không LED',
+          'LED RGB (Auto / 12V)',
+          'LED ARGB (Đồng bộ Mainboard 5V 3-pin)',
+          'Gương vô cực ARGB/RGB (Infinity Mirror)',
+          'Màn hình LCD tích hợp (LCD Display)'
+        ],
+      },
+      {
+        key: 'Chuẩn kết nối (Connector)',
+        label: 'Chuẩn kết nối (Connector)',
+        type: 'select',
+        options: [
+          '4-pin PWM + 5V 3-pin ARGB',
+          '4-pin PWM (Chỉ điều tốc)',
+          'Hub / Controller riêng (Kèm Hub hoặc USB 2.0 / SATA)',
+          'Molex / SATA (Tốc độ cố định)',
+          'Kết nối không dây / Modular (Wireless / UNI FAN)'
+        ],
+      },
+      {
+        key: 'Phụ kiện đi kèm (Included Accessories)',
+        label: 'Phụ kiện đi kèm (Included Accessories)',
+        type: 'text',
+        placeholder: 'Ví dụ: Ốc vít, Hub điều khiển, Remote, Cáp đồng bộ Mainboard',
+      }
+    ]
+  },
+  {
     id: 'monitor',
     name: 'Màn hình máy tính',
     categoryKeywords: ['màn hình', 'monitor', 'display', 'screen', 'màn'],
     fields: [
-      { key: 'Kích thước màn hình', label: 'Kích thước (inch)', placeholder: 'VD: 27 inch' },
-      { key: 'Độ phân giải', label: 'Độ phân giải', placeholder: 'VD: 2K QHD (2560 x 1440)' },
-      { key: 'Tấm nền', label: 'Tấm nền hiển thị', placeholder: 'VD: Fast IPS / OLED' },
-      { key: 'Tần số quét', label: 'Tần số quét (Hz)', placeholder: 'VD: 180Hz / 240Hz' },
-      { key: 'Thời gian phản hồi', label: 'Thời gian phản hồi', placeholder: 'VD: 1ms (GtG) / 0.03ms' },
-      { key: 'Độ sáng & Độ tương phản', label: 'Độ sáng & Tương phản', placeholder: 'VD: 400 cd/m² (HDR400), 1000:1' },
-      { key: 'Độ phủ màu', label: 'Độ phủ màu', placeholder: 'VD: 99% sRGB, 95% DCI-P3' },
-      { key: 'Cổng kết nối', label: 'Cổng xuất hình', placeholder: 'VD: 2x HDMI 2.0, 1x DisplayPort 1.4, 1x Audio 3.5mm' },
-      { key: 'Tính năng chân đế', label: 'Khả năng điều chỉnh chân đế', placeholder: 'VD: Nâng hạ độ cao, xoay dọc 90 độ, gập nghiêng' },
-      { key: 'Bảo hành', label: 'Bảo hành', placeholder: 'VD: 36 Tháng chính hãng' },
+      {
+        key: 'Kích thước màn hình (Screen Size)',
+        label: 'Kích thước màn hình (Screen Size)',
+        type: 'select',
+        options: [
+          '21.5 inch - 22 inch',
+          '23.8 inch - 24.1 inch (Phổ biến văn phòng/đồ họa)',
+          '24.5 inch - 25 inch (Phổ biến eSports)',
+          '26.5 inch - 27 inch (Tiêu chuẩn 2K/4K)',
+          '32 inch',
+          '34 inch (Ultrawide 21:9)',
+          '49 inch (Super Ultrawide 32:9)'
+        ],
+      },
+      {
+        key: 'Độ phân giải (Resolution)',
+        label: 'Độ phân giải (Resolution)',
+        type: 'select',
+        options: [
+          'Full HD (1920 x 1080)',
+          'WUXGA (1920 x 1200 - 16:10)',
+          '2K QHD (2560 x 1440)',
+          'UWQHD (3440 x 1440)',
+          '4K UHD (3840 x 2160)',
+          '5K (5120 x 2880)'
+        ],
+      },
+      {
+        key: 'Tấm nền hiển thị (Panel Type)',
+        label: 'Tấm nền hiển thị (Panel Type)',
+        type: 'select',
+        options: [
+          'IPS / Fast IPS (Màu chuẩn, góc nhìn rộng)',
+          'VA (Tương phản cao, màn cong)',
+          'OLED / QD-OLED (Màu đen tuyệt đối, siêu nhanh)',
+          'TN (Tốc độ phản hồi cực nhanh)',
+          'Mini-LED'
+        ],
+      },
+      {
+        key: 'Tần số quét (Refresh Rate)',
+        label: 'Tần số quét (Refresh Rate)',
+        type: 'select',
+        options: [
+          '60Hz - 75Hz (Văn phòng)',
+          '100Hz - 120Hz',
+          '144Hz - 165Hz',
+          '180Hz - 220Hz',
+          '240Hz - 320Hz+',
+          '360Hz - 540Hz+ (eSports chuyên nghiệp)'
+        ],
+      },
+      {
+        key: 'Thời gian phản hồi (Response Time)',
+        label: 'Thời gian phản hồi (Response Time)',
+        type: 'select',
+        options: [
+          '< 1ms (0.03ms - 0.5ms)',
+          '1ms (GtG / MPRT)',
+          '2ms - 4ms',
+          '5ms - 8ms'
+        ],
+      },
+      {
+        key: 'Kiểu dáng màn hình (Screen Curvature)',
+        label: 'Kiểu dáng màn hình (Screen Curvature)',
+        type: 'select',
+        options: [
+          'Màn hình phẳng (Flat)',
+          'Màn hình cong 1000R',
+          'Màn hình cong 1500R',
+          'Màn hình cong 1800R'
+        ],
+      },
+      {
+        key: 'Công nghệ đồng bộ hình ảnh (Adaptive Sync)',
+        label: 'Công nghệ đồng bộ hình ảnh (Adaptive Sync)',
+        type: 'select',
+        options: [
+          'Adaptive-Sync / VRR',
+          'AMD FreeSync / FreeSync Premium',
+          'NVIDIA G-SYNC Compatible',
+          'AMD FreeSync + G-SYNC Compatible',
+          'NVIDIA G-SYNC (Chip phần cứng)',
+          'Không hỗ trợ'
+        ],
+      },
+      {
+        key: 'Độ phủ màu (Color Gamut)',
+        label: 'Độ phủ màu (Color Gamut)',
+        type: 'text',
+        placeholder: 'Ví dụ: 99% sRGB, 95% DCI-P3, Delta E < 2...',
+      },
+      {
+        key: 'Độ sáng & Độ tương phản (Brightness & Contrast)',
+        label: 'Độ sáng & Độ tương phản (Brightness & Contrast)',
+        type: 'text',
+        placeholder: 'Ví dụ: 400 cd/m² (HDR400), 1000:1...',
+      },
+      {
+        key: 'Cổng kết nối (Connectivity Ports)',
+        label: 'Cổng kết nối (Connectivity Ports)',
+        type: 'text',
+        placeholder: 'Ví dụ: 2x HDMI 2.0, 1x DisplayPort 1.4, 1x Type-C (PD 65W)...',
+      },
+      {
+        key: 'Tính năng chân đế & Ngàm (Ergonomics & VESA)',
+        label: 'Tính năng chân đế & Ngàm (Ergonomics & VESA)',
+        type: 'text',
+        placeholder: 'Ví dụ: Nâng hạ độ cao, xoay dọc 90°, hỗ trợ VESA 100x100mm',
+      }
     ],
   },
   {
@@ -1349,15 +1664,101 @@ export const COMPONENT_SPEC_TEMPLATES: ComponentTemplate[] = [
     name: 'Bàn phím máy tính',
     categoryKeywords: ['bàn phím', 'keyboard', 'phím cơ', 'bàn phím cơ', 'phím'],
     fields: [
-      { key: 'Loại bàn phím', label: 'Kiểu bàn phím', placeholder: 'VD: Bàn phím cơ Custom / Bàn phím văn phòng' },
-      { key: 'Loại Switch', label: 'Switch phím', placeholder: 'VD: Red Switch / Brown Switch / Switch từ tính HE' },
-      { key: 'Layout & Kích thước', label: 'Layout phím', placeholder: 'VD: 75% (82 phím) / Fullsize 108 phím / TKL 87 phím' },
-      { key: 'Chuẩn kết nối', label: 'Kết nối', placeholder: 'VD: 3 chế độ (Type-C có dây, Wireless 2.4GHz, Bluetooth 5.1)' },
-      { key: 'Chất liệu Keycap', label: 'Keycap & Profile', placeholder: 'VD: PBT Double-shot, Cherry Profile' },
-      { key: 'Tính năng Hot-swap', label: 'Hỗ trợ Hot-swap', placeholder: 'VD: Có hỗ trợ Hot-swap 5-pin xuôi mạch' },
-      { key: 'Đèn nền', label: 'Hệ thống LED', placeholder: 'VD: LED RGB 16.8 triệu màu từng phím' },
-      { key: 'Thời lượng Pin', label: 'Dung lượng pin', placeholder: 'VD: 4000mAh (Lên tới 200 giờ sử dụng)' },
-      { key: 'Bảo hành', label: 'Bảo hành', placeholder: 'VD: 24 Tháng' },
+      {
+        key: 'Loại bàn phím (Keyboard Type)',
+        label: 'Loại bàn phím (Keyboard Type)',
+        type: 'select',
+        options: [
+          'Bàn phím cơ (Mechanical)',
+          'Bàn phím cơ từ tính (Hall Effect / Rapid Trigger)',
+          'Bàn phím Low-Profile (Siêu mỏng)',
+          'Bàn phím giả cơ / Văn phòng (Membrane)'
+        ],
+      },
+      {
+        key: 'Layout & Kích thước (Layout / Size)',
+        label: 'Layout & Kích thước (Layout / Size)',
+        type: 'select',
+        options: [
+          'Fullsize (100% - 104/108 phím)',
+          '96% / 1800 Compact (98-100 phím)',
+          'TKL (80% - 87 phím)',
+          '75% (82-84 phím - Phổ biến)',
+          '65% (67-68 phím)',
+          '60% (61 phím)'
+        ],
+      },
+      {
+        key: 'Loại Switch (Switch Type)',
+        label: 'Loại Switch (Switch Type)',
+        type: 'select',
+        options: [
+          'Linear (Êm, trơn - Red / Yellow / Silver)',
+          'Tactile (Có khấc phản hồi - Brown)',
+          'Clicky (Tiếng gõ đanh - Blue)',
+          'Magnetic Switch (Switch từ tính tùy chỉnh điểm nhận)',
+          'Silent Switch (Chống ồn)'
+        ],
+      },
+      {
+        key: 'Chuẩn kết nối (Connectivity)',
+        label: 'Chuẩn kết nối (Connectivity)',
+        type: 'select',
+        options: [
+          '3 chế độ (Type-C + Wireless 2.4GHz + Bluetooth)',
+          '2 chế độ (Type-C + Bluetooth)',
+          'Có dây (USB Type-C tháo rời)',
+          'Không dây (Wireless 2.4GHz / Bluetooth)'
+        ],
+      },
+      {
+        key: 'Tính năng Hot-swap (Hot-swappable)',
+        label: 'Tính năng Hot-swap (Hot-swappable)',
+        type: 'select',
+        options: [
+          'Có Hot-swap 5-pin (Tương thích mọi switch)',
+          'Có Hot-swap 3-pin',
+          'Không hỗ trợ (Hàn chết)'
+        ],
+      },
+      {
+        key: 'Chất liệu Keycap & Profile (Keycap & Profile)',
+        label: 'Chất liệu Keycap & Profile (Keycap & Profile)',
+        type: 'select',
+        options: [
+          'PBT Double-shot (Cherry / OEM Profile)',
+          'PBT Dye-sub (XDA / MDA / KDA Profile)',
+          'ABS Double-shot / Xuyên LED',
+          'Keycap thấp Low-profile'
+        ],
+      },
+      {
+        key: 'Cấu trúc phím (Mounting Structure)',
+        label: 'Cấu trúc phím (Mounting Structure)',
+        type: 'select',
+        options: [
+          'Gasket Mount (Êm ái, có độ nhún)',
+          'Top Mount / Tray Mount (Chắc chắn)',
+          'Tiêu chuẩn'
+        ],
+      },
+      {
+        key: 'Hệ thống đèn nền (Backlighting)',
+        label: 'Hệ thống đèn nền (Backlighting)',
+        type: 'select',
+        options: [
+          'LED RGB 16.8 triệu màu (Mạch xuôi South-facing)',
+          'LED RGB (Mạch ngược North-facing)',
+          'LED đơn sắc (Single Color)',
+          'Không có đèn nền'
+        ],
+      },
+      {
+        key: 'Dung lượng Pin (Battery Capacity)',
+        label: 'Dung lượng Pin (Battery Capacity)',
+        type: 'text',
+        placeholder: 'Ví dụ: 4000mAh, 8000mAh (Hoặc dùng dây trực tiếp)...',
+      }
     ],
   },
   {
@@ -1365,15 +1766,79 @@ export const COMPONENT_SPEC_TEMPLATES: ComponentTemplate[] = [
     name: 'Chuột máy tính',
     categoryKeywords: ['chuột', 'mouse', 'chuột gaming', 'chuột không dây'],
     fields: [
-      { key: 'Cảm biến (Sensor)', label: 'Mắt đọc / Cảm biến', placeholder: 'VD: PixArt PAW3395 / HERO 25K' },
-      { key: 'Độ phân giải (DPI)', label: 'Mức DPI tối đa', placeholder: 'VD: Lên tới 26.000 DPI' },
-      { key: 'Tần số phản hồi', label: 'Polling Rate', placeholder: 'VD: 1000Hz / 4000Hz / 8000Hz' },
-      { key: 'Chuẩn kết nối', label: 'Kết nối', placeholder: 'VD: Wireless 2.4GHz + Bluetooth + Type-C' },
-      { key: 'Số nút bấm', label: 'Số lượng nút', placeholder: 'VD: 6 nút bấm có thể lập trình' },
-      { key: 'Trọng lượng', label: 'Trọng lượng', placeholder: 'VD: Siêu nhẹ 52g' },
-      { key: 'Thời lượng Pin', label: 'Pin sử dụng', placeholder: 'VD: Lên tới 90 giờ liên tục' },
-      { key: 'Switch chuột', label: 'Độ bền Switch', placeholder: 'VD: Huano Blue Shell Pink Dot (80 triệu lần nhấn)' },
-      { key: 'Bảo hành', label: 'Bảo hành', placeholder: 'VD: 24 Tháng' },
+      {
+        key: 'Phân loại & Form dáng (Form Factor / Grip)',
+        label: 'Phân loại & Form dáng (Form Factor / Grip)',
+        type: 'select',
+        options: [
+          'Công thái học (Ergonomic - Tay phải)',
+          'Đối xứng (Ambidextrous / Symmetrical)',
+          'Chuột văn phòng / Công thái học dọc (Vertical)',
+          'Chuột MMO / Nhiều nút bấm'
+        ],
+      },
+      {
+        key: 'Chuẩn kết nối (Connectivity)',
+        label: 'Chuẩn kết nối (Connectivity)',
+        type: 'select',
+        options: [
+          '3 chế độ (Wireless 2.4GHz + Bluetooth + Type-C)',
+          '2 chế độ (Wireless 2.4GHz + Có dây)',
+          'Có dây siêu nhẹ (Paracord USB)',
+          'Bluetooth / Wireless văn phòng'
+        ],
+      },
+      {
+        key: 'Tần số phản hồi (Polling Rate)',
+        label: 'Tần số phản hồi (Polling Rate)',
+        type: 'select',
+        options: [
+          '1000Hz (1ms - Tiêu chuẩn)',
+          '2000Hz - 4000Hz (4K Wireless)',
+          '8000Hz (8K Polling Rate)',
+          '125Hz - 500Hz (Văn phòng)'
+        ],
+      },
+      {
+        key: 'Loại Switch chuột (Mouse Switch)',
+        label: 'Loại Switch chuột (Mouse Switch)',
+        type: 'select',
+        options: [
+          'Switch quang học (Optical - Chống Double-click)',
+          'Switch cơ học (Huano / Kailh / Omron)',
+          'Switch giảm ồn (Silent Click)'
+        ],
+      },
+      {
+        key: 'Cảm biến / Mắt đọc (Sensor)',
+        label: 'Cảm biến / Mắt đọc (Sensor)',
+        type: 'text',
+        placeholder: 'Ví dụ: PixArt PAW3395, PAW3950, HERO 2, Focus Pro 30K...',
+      },
+      {
+        key: 'Độ phân giải tối đa (Max DPI)',
+        label: 'Độ phân giải tối đa (Max DPI)',
+        type: 'text',
+        placeholder: 'Ví dụ: 26.000 DPI, 30.000 DPI, 42.000 DPI...',
+      },
+      {
+        key: 'Trọng lượng (Weight)',
+        label: 'Trọng lượng (Weight)',
+        type: 'text',
+        placeholder: 'Ví dụ: Siêu nhẹ 49g, 54g, 63g...',
+      },
+      {
+        key: 'Số nút bấm (Programmable Buttons)',
+        label: 'Số nút bấm (Programmable Buttons)',
+        type: 'text',
+        placeholder: 'Ví dụ: 5 nút, 6 nút lập trình qua phần mềm...',
+      },
+      {
+        key: 'Thời lượng Pin (Battery Life)',
+        label: 'Thời lượng Pin (Battery Life)',
+        type: 'text',
+        placeholder: 'Ví dụ: Lên tới 90 giờ (ở 1000Hz), Sạc nhanh Type-C...',
+      }
     ],
   },
   {
@@ -1381,15 +1846,73 @@ export const COMPONENT_SPEC_TEMPLATES: ComponentTemplate[] = [
     name: 'Tai nghe / Âm thanh',
     categoryKeywords: ['tai nghe', 'headset', 'headphone', 'earphone', 'loa', 'âm thanh', 'speaker'],
     fields: [
-      { key: 'Kiểu tai nghe', label: 'Thiết kế', placeholder: 'VD: Chụp tai Over-ear / Nhét tai In-ear' },
-      { key: 'Chuẩn kết nối', label: 'Cổng kết nối', placeholder: 'VD: Wireless 2.4GHz + Bluetooth 5.2 + Jack 3.5mm' },
-      { key: 'Kích thước Driver', label: 'Màng loa (Driver)', placeholder: 'VD: 50mm Neodymium' },
-      { key: 'Dải tần số đáp ứng', label: 'Dải tần đáp ứng', placeholder: 'VD: 20Hz - 20.000Hz' },
-      { key: 'Trở kháng', label: 'Trở kháng', placeholder: 'VD: 32 Ohm' },
-      { key: 'Microphone', label: 'Micro đàm thoại', placeholder: 'VD: Mic tháo rời khử ồn đa hướng' },
-      { key: 'Công nghệ âm thanh', label: 'Âm thanh vòm', placeholder: 'VD: Giả lập 7.1 Virtual Surround Sound' },
-      { key: 'Trọng lượng', label: 'Trọng lượng', placeholder: 'VD: 260g đệm mút hoạt tính êm ái' },
-      { key: 'Bảo hành', label: 'Bảo hành', placeholder: 'VD: 24 Tháng' },
+      {
+        key: 'Kiểu thiết kế (Form Factor)',
+        label: 'Kiểu thiết kế (Form Factor)',
+        type: 'select',
+        options: [
+          'Chụp tai không dây (Over-ear Wireless)',
+          'Chụp tai có dây (Over-ear Wired)',
+          'Nhét tai Gaming / True Wireless (In-ear / TWS)',
+          'Loa máy tính / Soundbar (Desktop Speaker)'
+        ],
+      },
+      {
+        key: 'Kiểu buồng âm (Acoustic Design)',
+        label: 'Kiểu buồng âm (Acoustic Design)',
+        type: 'select',
+        options: [
+          'Closed-back (Đóng kín - Cách âm tốt)',
+          'Open-back (Mở - Âm trường rộng thoáng)'
+        ],
+      },
+      {
+        key: 'Chuẩn kết nối (Connectivity)',
+        label: 'Chuẩn kết nối (Connectivity)',
+        type: 'select',
+        options: [
+          'Đa chế độ (Wireless 2.4GHz + Bluetooth + USB/3.5mm)',
+          'Wireless 2.4GHz (Độ trễ thấp)',
+          'Có dây USB (Tích hợp Soundcard)',
+          'Có dây Jack 3.5mm',
+          'Bluetooth'
+        ],
+      },
+      {
+        key: 'Công nghệ âm thanh & Chống ồn (Audio & ANC)',
+        label: 'Công nghệ âm thanh & Chống ồn (Audio & ANC)',
+        type: 'select',
+        options: [
+          'Âm thanh vòm 7.1 / Spatial Audio',
+          'Chống ồn chủ động (ANC) + Xuyên âm',
+          'Stereo Hi-Res Audio',
+          'Tiêu chuẩn'
+        ],
+      },
+      {
+        key: 'Kích thước màng loa (Driver Size)',
+        label: 'Kích thước màng loa (Driver Size)',
+        type: 'text',
+        placeholder: 'Ví dụ: 50mm Neodymium, 40mm Graphene, Planar Magnetic...',
+      },
+      {
+        key: 'Dải tần số & Trở kháng (Frequency & Impedance)',
+        label: 'Dải tần số & Trở kháng (Frequency & Impedance)',
+        type: 'text',
+        placeholder: 'Ví dụ: 20Hz - 20.000Hz, 32 Ohm',
+      },
+      {
+        key: 'Microphone đàm thoại (Microphone)',
+        label: 'Microphone đàm thoại (Microphone)',
+        type: 'text',
+        placeholder: 'Ví dụ: Mic tháo rời khử ồn AI, Mic gập tắt tiếng tự động...',
+      },
+      {
+        key: 'Trọng lượng & Chất liệu đệm (Weight & Earcups)',
+        label: 'Trọng lượng & Chất liệu đệm (Weight & Earcups)',
+        type: 'text',
+        placeholder: 'Ví dụ: 260g, đệm tai vải thoáng khí / da Protein êm ái',
+      }
     ],
   },
   {
@@ -1397,12 +1920,54 @@ export const COMPONENT_SPEC_TEMPLATES: ComponentTemplate[] = [
     name: 'Gaming Gear & Phụ kiện',
     categoryKeywords: ['gear', 'gaming gear', 'phụ kiện', 'tay cầm', 'webcam', 'ghế', 'bàn gaming', 'lót chuột', 'mousepad'],
     fields: [
-      { key: 'Loại thiết bị', label: 'Phân loại', placeholder: 'VD: Tay cầm chơi game / Webcam FHD / Ghế gaming' },
-      { key: 'Chuẩn kết nối', label: 'Kết nối', placeholder: 'VD: USB / Wireless 2.4GHz / Bluetooth' },
-      { key: 'Chất liệu & Thiết kế', label: 'Chất liệu', placeholder: 'VD: Da PU cao cấp / Nhựa ABS chịu lực' },
-      { key: 'Tính năng nổi bật', label: 'Tính năng chính', placeholder: 'VD: Cần xoay Hall Effect chống trôi, rung phản hồi' },
-      { key: 'Tương thích', label: 'Hệ máy hỗ trợ', placeholder: 'VD: PC Windows, macOS, Android, iOS, Console' },
-      { key: 'Bảo hành', label: 'Bảo hành', placeholder: 'VD: 12 Tháng / 24 Tháng' },
+      {
+        key: 'Phân loại thiết bị (Device Category)',
+        label: 'Phân loại thiết bị (Device Category)',
+        type: 'select',
+        options: [
+          'Tay cầm chơi game (Controller / Gamepad)',
+          'Webcam / Thiết bị stream',
+          'Microphone rời (USB / XLR)',
+          'Ghế công thái học / Ghế Gaming',
+          'Bàn Gaming / Bàn nâng hạ',
+          'Lót chuột (Mousepad)',
+          'Giá đỡ màn hình (Monitor Arm) / Phụ kiện khác'
+        ],
+      },
+      {
+        key: 'Chuẩn kết nối (Connectivity)',
+        label: 'Chuẩn kết nối (Connectivity)',
+        type: 'select',
+        options: [
+          'Có dây (USB-A / USB-C)',
+          'Không dây (Wireless 2.4GHz / Bluetooth)',
+          'Đa chế độ (Có dây + 2.4GHz + Bluetooth)',
+          'Không dùng điện / Cơ học (Ghế, Bàn, Lót chuột, Arm)'
+        ],
+      },
+      {
+        key: 'Hệ máy tương thích (Compatibility)',
+        label: 'Hệ máy tương thích (Compatibility)',
+        type: 'select',
+        options: [
+          'PC (Windows / macOS)',
+          'Đa nền tảng (PC, Nintendo Switch, Android, iOS)',
+          'Console (PlayStation 5 / Xbox Series X|S)',
+          'Phổ thông / Mọi không gian'
+        ],
+      },
+      {
+        key: 'Chất liệu & Hoàn thiện (Material & Build)',
+        label: 'Chất liệu & Hoàn thiện (Material & Build)',
+        type: 'text',
+        placeholder: 'Ví dụ: Vải Speed chống nước, Nhôm đúc nguyên khối, Da PU / Lưới thoáng khí...',
+      },
+      {
+        key: 'Thông số & Tính năng nổi bật (Key Specs & Features)',
+        label: 'Thông số & Tính năng nổi bật (Key Specs & Features)',
+        type: 'text',
+        placeholder: 'Ví dụ: Cần Analog Hall Effect chống trôi, Quay 4K 60fps, Tải trọng 150kg...',
+      }
     ],
   },
   {

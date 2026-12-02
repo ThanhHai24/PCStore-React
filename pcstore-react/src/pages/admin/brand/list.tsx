@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
     Award,
     Plus,
@@ -40,6 +40,7 @@ import {
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
+import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import { adminBrandService } from '../../../services/adminBrandService';
 import { adminCategoryService } from '../../../services/adminCategoryService';
 import type {
@@ -160,6 +161,7 @@ export default function BrandList() {
 
     // Products in brand detail tab
     const [brandProducts, setBrandProducts] = useState<any[]>([]);
+    const [brandProductsTotal, setBrandProductsTotal] = useState<number>(0);
     const [isLoadingProducts, setIsLoadingProducts] = useState<boolean>(false);
 
     // Detail Modal Active Tab
@@ -171,6 +173,23 @@ export default function BrandList() {
         slug: '',
         description: '',
         status: 'ACTIVE' as 'ACTIVE' | 'HIDDEN',
+    });
+
+    const addFormRef = useRef<HTMLFormElement>(null);
+    const editFormRef = useRef<HTMLFormElement>(null);
+
+    const addValidation = useFormValidation<typeof addForm>({
+        containerRef: addFormRef,
+        rules: {
+            name: (val) => (isBlank(val) ? 'Vui lòng nhập tên thương hiệu' : undefined),
+        },
+    });
+
+    const editValidation = useFormValidation<{ name: string; slug: string; description: string; status: 'ACTIVE' | 'HIDDEN' }>({
+        containerRef: editFormRef,
+        rules: {
+            name: (val) => (isBlank(val) ? 'Vui lòng nhập tên thương hiệu' : undefined),
+        },
     });
 
     // Edit Form State (Chỉ gồm các trường thực tế trong Database)
@@ -289,23 +308,35 @@ export default function BrandList() {
 
     // Load brand products when detail modal opens
     useEffect(() => {
+        let cancelled = false;
         if (isDetailModalOpen && selectedBrand) {
             setIsLoadingProducts(true);
             adminBrandService
                 .getProductsByBrand(selectedBrand.numericId, 0, 50)
                 .then((res) => {
+                    if (cancelled) return;
                     const list = res?.content || [];
+                    const total = res?.totalElements ?? list.length;
                     setBrandProducts(list);
+                    setBrandProductsTotal(total);
                 })
                 .catch(() => {
+                    if (cancelled) return;
                     setBrandProducts([]);
+                    setBrandProductsTotal(0);
                 })
                 .finally(() => {
-                    setIsLoadingProducts(false);
+                    if (!cancelled) {
+                        setIsLoadingProducts(false);
+                    }
                 });
         } else {
             setBrandProducts([]);
+            setBrandProductsTotal(0);
         }
+        return () => {
+            cancelled = true;
+        };
     }, [isDetailModalOpen, selectedBrand?.id, selectedBrand?.numericId]);
 
     // Filter fields for AdminFilter
@@ -477,7 +508,17 @@ export default function BrandList() {
 
         try {
             const fresh = await adminBrandService.getBrandById(brand.numericId);
-            setSelectedBrand(mapBackendBrandToItem(fresh));
+            const mapped = mapBackendBrandToItem(fresh);
+            setSelectedBrand((prev) =>
+                prev && prev.numericId === brand.numericId
+                    ? {
+                        ...mapped,
+                        productsCount: prev.productsCount,
+                        categoriesCount: prev.categoriesCount,
+                        categoryNames: prev.categoryNames,
+                    }
+                    : prev
+            );
         } catch {
             // Keep optimistic row data if detail fetch fails
         }
@@ -495,16 +536,15 @@ export default function BrandList() {
             description: brand.description,
             status: brand.status,
         });
+        editValidation.resetErrors();
         setIsEditModalOpen(true);
     };
 
     // Save Edit via Real API
-    const handleSaveEdit = async () => {
+    const handleSaveEdit = async (e?: React.FormEvent) => {
+        e?.preventDefault();
         if (!editForm) return;
-        if (!editForm.name.trim()) {
-            toast.error('Tên thương hiệu không được để trống.', 'Thiếu thông tin');
-            return;
-        }
+        if (!editValidation.validateAll(editForm)) return;
 
         setIsSubmitting(true);
         try {
@@ -544,10 +584,7 @@ export default function BrandList() {
     // Submit Add Form via Real API
     const handleAddSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!addForm.name.trim()) {
-            toast.error('Vui lòng nhập tên thương hiệu.', 'Thiếu thông tin');
-            return;
-        }
+        if (!addValidation.validateAll(addForm)) return;
 
         setIsSubmitting(true);
         try {
@@ -732,6 +769,7 @@ export default function BrandList() {
             description: '',
             status: 'ACTIVE',
         });
+        addValidation.resetErrors();
         setIsAddModalOpen(true);
     };
 
@@ -844,6 +882,7 @@ export default function BrandList() {
                 onClose={() => !isSubmitting && setIsAddModalOpen(false)}
                 title="Thêm mới thương hiệu"
                 size="lg"
+                formRef={addFormRef}
                 onSubmit={handleAddSubmit}
                 footer={
                     <AdminModalFooter
@@ -863,8 +902,11 @@ export default function BrandList() {
                             required
                             placeholder="Ví dụ: ASUS, Gigabyte, Intel, MSI..."
                             value={addForm.name}
+                            error={addValidation.errors.name}
+                            onBlur={() => addValidation.handleBlur('name', addForm)}
                             onChange={(e) => {
                                 const newName = e.target.value;
+                                addValidation.clearFieldError('name');
                                 setAddForm((prev) => ({
                                     ...prev,
                                     name: newName,
@@ -936,10 +978,13 @@ export default function BrandList() {
                     onClose={() => !isSubmitting && setIsEditModalOpen(false)}
                     title={`Chỉnh sửa thương hiệu: ${editForm.name}`}
                     size="lg"
+                    formRef={editFormRef}
+                    onSubmit={handleSaveEdit}
                     footer={
                         <AdminModalFooter
                             onCancel={() => setIsEditModalOpen(false)}
-                            onSubmit={handleSaveEdit}
+                            onSubmit={() => {}}
+                            submitType="submit"
                             isSubmitting={isSubmitting}
                             submittingText="Đang lưu..."
                             submitText="Lưu thương hiệu"
@@ -953,7 +998,12 @@ export default function BrandList() {
                                 label="Tên thương hiệu"
                                 required
                                 value={editForm.name}
-                                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                                error={editValidation.errors.name}
+                                onBlur={() => editValidation.handleBlur('name', editForm)}
+                                onChange={(e) => {
+                                    editValidation.clearFieldError('name');
+                                    setEditForm({ ...editForm, name: e.target.value });
+                                }}
                             />
                         </div>
 
@@ -1181,7 +1231,9 @@ export default function BrandList() {
                                         Danh sách sản phẩm của <strong className="font-semibold text-slate-900">{selectedBrand.name}</strong>
                                     </p>
                                     <span className="text-xs font-medium text-slate-600 tabular-nums">
-                                        {brandProducts.length} sản phẩm
+                                        {brandProductsTotal > brandProducts.length
+                                            ? `Hiển thị ${brandProducts.length} / ${brandProductsTotal} sản phẩm`
+                                            : `${brandProductsTotal} sản phẩm`}
                                     </span>
                                 </div>
 
@@ -1207,7 +1259,7 @@ export default function BrandList() {
                                                             <div className="flex items-center gap-2.5 min-w-0">
                                                                 <div className="w-8 h-8 aspect-square rounded-md bg-white border border-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
                                                                     <img
-                                                                        src={prod.imageUrl || 'https://images.unsplash.com/photo-1587202372634-32705e3bf49c?auto=format&fit=crop&w=100&q=80'}
+                                                                        src={prod.imageUrl?.split(';')[0]?.trim() || 'https://images.unsplash.com/photo-1587202372634-32705e3bf49c?auto=format&fit=crop&w=100&q=80'}
                                                                         alt={prod.name}
                                                                         className="w-full h-full object-contain"
                                                                         onError={(e) => {

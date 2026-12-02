@@ -7,9 +7,34 @@ import {
     type SelectDropdownProps,
     type SelectDropdownMenuProps,
 } from './selectDropdown';
+import {
+    FormField,
+    getFieldControlClass,
+    getFieldBorderClass,
+    type FormFieldProps,
+} from '../../common/FormField';
+import {
+    CategoryMultiSelect,
+    type CategoryMultiSelectProps,
+    type CategoryOptionItem,
+} from './CategoryMultiSelect';
 
-export { SelectDropdown, SelectDropdownMenu };
-export type { AdminSelectOption, SelectDropdownProps, SelectDropdownMenuProps };
+export {
+    SelectDropdown,
+    SelectDropdownMenu,
+    FormField,
+    getFieldControlClass,
+    getFieldBorderClass,
+    CategoryMultiSelect,
+};
+export type {
+    AdminSelectOption,
+    SelectDropdownProps,
+    SelectDropdownMenuProps,
+    FormFieldProps,
+    CategoryMultiSelectProps,
+    CategoryOptionItem,
+};
 
 /* Helper to render either a Lucide component or an instantiated React element */
 export const renderIconNode = (
@@ -80,6 +105,7 @@ export interface AdminInputProps extends React.InputHTMLAttributes<HTMLInputElem
     required?: boolean;
     action?: React.ReactNode;
     error?: string;
+    hint?: string;
     helperText?: string;
     prefixText?: string;
     suffixText?: string;
@@ -97,6 +123,7 @@ export const AdminInput = forwardRef<HTMLInputElement, AdminInputProps>(
             required,
             action,
             error,
+            hint,
             helperText,
             prefixText,
             suffixText,
@@ -114,11 +141,7 @@ export const AdminInput = forwardRef<HTMLInputElement, AdminInputProps>(
         const inputId = id || (typeof label === 'string' ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
 
         const effectivePrefixIcon = icon || prefixIcon;
-
-        const baseInputStyles =
-            'w-full px-3 py-2 rounded-md border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 text-sm text-slate-900 transition-colors placeholder:text-slate-400 disabled:bg-slate-50 disabled:text-slate-500';
-
-        const errorStyles = error ? 'border-red-500 focus:ring-red-600 focus:border-red-600' : '';
+        const hasError = Boolean(error);
 
         // If prefix/suffix text or icon exists, wrap in composite input container
         const hasAddon = Boolean(prefixText || suffixText || effectivePrefixIcon || suffixIcon);
@@ -128,11 +151,10 @@ export const AdminInput = forwardRef<HTMLInputElement, AdminInputProps>(
         if (hasAddon) {
             inputElement = (
                 <div
-                    className={`flex items-center rounded-md border bg-white overflow-hidden transition-colors ${
-                        error
-                            ? 'border-red-500 focus-within:ring-1 focus-within:ring-red-600 focus-within:border-red-600'
-                            : 'border-slate-300 focus-within:ring-1 focus-within:ring-blue-600 focus-within:border-blue-600'
-                    }`}
+                    className={`flex items-center rounded-md border bg-white overflow-hidden transition-colors ${getFieldBorderClass(
+                        hasError,
+                        { focusWithin: true }
+                    )}`}
                 >
                     {prefixText && (
                         <span className="inline-flex items-center px-3 py-2 bg-slate-50 text-slate-500 text-xs font-mono border-r border-slate-200 shrink-0 select-none">
@@ -147,8 +169,9 @@ export const AdminInput = forwardRef<HTMLInputElement, AdminInputProps>(
                     <input
                         ref={ref}
                         id={inputId}
-                        required={required}
-                        className={`w-full px-3 py-2 text-sm text-slate-900 focus:outline-none bg-transparent placeholder:text-slate-400 disabled:bg-slate-50 disabled:text-slate-500 ${inputClassName} ${className}`}
+                        aria-invalid={hasError}
+                        aria-required={required || undefined}
+                        className={`w-full px-3 py-2 font-sans text-sm text-slate-900 focus:outline-none bg-transparent placeholder:text-slate-400 disabled:bg-slate-50 disabled:text-slate-500 ${inputClassName} ${className}`}
                         {...props}
                     />
                     {suffixIcon && (
@@ -168,23 +191,27 @@ export const AdminInput = forwardRef<HTMLInputElement, AdminInputProps>(
                 <input
                     ref={ref}
                     id={inputId}
-                    required={required}
-                    className={`${baseInputStyles} ${errorStyles} ${inputClassName} ${className}`}
+                    aria-invalid={hasError}
+                    aria-required={required || undefined}
+                    className={getFieldControlClass(hasError, `${inputClassName} ${className}`.trim())}
                     {...props}
                 />
             );
         }
 
-        if (label || action || error || helperText) {
+        if (label || action || error || hint || helperText) {
             return (
-                <div className={containerClassName}>
-                    <AdminLabel htmlFor={inputId} required={required} action={action}>
-                        {label}
-                    </AdminLabel>
+                <FormField
+                    label={label}
+                    required={required}
+                    action={action}
+                    error={error}
+                    hint={hint ?? helperText}
+                    htmlFor={inputId}
+                    className={containerClassName}
+                >
                     {inputElement}
-                    {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
-                    {!error && helperText && <p className="text-xs text-slate-500 mt-1">{helperText}</p>}
-                </div>
+                </FormField>
             );
         }
 
@@ -196,14 +223,17 @@ AdminInput.displayName = 'AdminInput';
 /* =========================================================================
    3. ADMIN SELECT COMPONENT
    ========================================================================= */
-export interface AdminSelectProps extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'size'> {
+export interface AdminSelectProps extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'size' | 'onBlur' | 'value' | 'defaultValue'> {
     label?: React.ReactNode;
     required?: boolean;
     action?: React.ReactNode;
     error?: string;
+    hint?: string;
     helperText?: string;
     options?: AdminSelectOption[];
     placeholder?: string;
+    value?: string | number | null;
+    defaultValue?: string | number | null;
     icon?: React.ReactNode | React.ElementType;
     searchable?: boolean;
     searchPlaceholder?: string;
@@ -211,6 +241,7 @@ export interface AdminSelectProps extends Omit<React.SelectHTMLAttributes<HTMLSe
     size?: 'sm' | 'md' | 'lg';
     variant?: 'default' | 'filter' | 'compact';
     onValueChange?: (value: string, option?: AdminSelectOption) => void;
+    onBlur?: () => void;
     containerClassName?: string;
     selectClassName?: string;
     menuClassName?: string;
@@ -225,9 +256,10 @@ export const AdminSelect = forwardRef<HTMLSelectElement, AdminSelectProps>(
             required,
             action,
             error,
+            hint,
             helperText,
             options,
-            placeholder,
+            placeholder = 'Chọn...',
             icon,
             searchable,
             searchPlaceholder,
@@ -235,6 +267,7 @@ export const AdminSelect = forwardRef<HTMLSelectElement, AdminSelectProps>(
             size = 'md',
             variant = 'default',
             onValueChange,
+            onBlur,
             children,
             containerClassName = '',
             selectClassName = '',
@@ -254,10 +287,11 @@ export const AdminSelect = forwardRef<HTMLSelectElement, AdminSelectProps>(
                 ref={ref}
                 id={selectId}
                 name={props.name}
-                value={props.value as string | number | undefined}
-                defaultValue={props.defaultValue as string | number | undefined}
+                value={props.value === undefined ? undefined : (props.value ?? '')}
+                defaultValue={props.defaultValue}
                 onChange={props.onChange}
                 onValueChange={onValueChange}
+                onBlur={onBlur}
                 options={options}
                 placeholder={placeholder}
                 icon={icon}
@@ -278,16 +312,19 @@ export const AdminSelect = forwardRef<HTMLSelectElement, AdminSelectProps>(
             </SelectDropdown>
         );
 
-        if (label || action || error || helperText) {
+        if (label || action || error || hint || helperText) {
             return (
-                <div className={containerClassName}>
-                    <AdminLabel htmlFor={selectId} required={required} action={action}>
-                        {label}
-                    </AdminLabel>
+                <FormField
+                    label={label}
+                    required={required}
+                    action={action}
+                    error={error}
+                    hint={hint ?? helperText}
+                    htmlFor={selectId}
+                    className={containerClassName}
+                >
                     {selectElement}
-                    {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
-                    {!error && helperText && <p className="text-xs text-slate-500 mt-1">{helperText}</p>}
-                </div>
+                </FormField>
             );
         }
 
@@ -304,6 +341,7 @@ export interface AdminTextareaProps extends React.TextareaHTMLAttributes<HTMLTex
     required?: boolean;
     action?: React.ReactNode;
     error?: string;
+    hint?: string;
     helperText?: string;
     containerClassName?: string;
     textareaClassName?: string;
@@ -316,6 +354,7 @@ export const AdminTextarea = forwardRef<HTMLTextAreaElement, AdminTextareaProps>
             required,
             action,
             error,
+            hint,
             helperText,
             containerClassName = '',
             textareaClassName = '',
@@ -327,33 +366,33 @@ export const AdminTextarea = forwardRef<HTMLTextAreaElement, AdminTextareaProps>
         ref
     ) => {
         const textareaId = id || (typeof label === 'string' ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
-
-        const baseStyles =
-            'w-full px-3 py-2 rounded-md border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 text-sm text-slate-900 transition-colors placeholder:text-slate-400 disabled:bg-slate-50 disabled:text-slate-500';
-
-        const errorStyles = error ? 'border-red-500 focus:ring-red-600 focus:border-red-600' : '';
+        const hasError = Boolean(error);
 
         const textareaElement = (
             <textarea
                 ref={ref}
                 id={textareaId}
                 rows={rows}
-                required={required}
-                className={`${baseStyles} ${errorStyles} ${textareaClassName} ${className}`}
+                aria-invalid={hasError}
+                aria-required={required || undefined}
+                className={getFieldControlClass(hasError, `${textareaClassName} ${className}`.trim())}
                 {...props}
             />
         );
 
-        if (label || action || error || helperText) {
+        if (label || action || error || hint || helperText) {
             return (
-                <div className={containerClassName}>
-                    <AdminLabel htmlFor={textareaId} required={required} action={action}>
-                        {label}
-                    </AdminLabel>
+                <FormField
+                    label={label}
+                    required={required}
+                    action={action}
+                    error={error}
+                    hint={hint ?? helperText}
+                    htmlFor={textareaId}
+                    className={containerClassName}
+                >
                     {textareaElement}
-                    {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
-                    {!error && helperText && <p className="text-xs text-slate-500 mt-1">{helperText}</p>}
-                </div>
+                </FormField>
             );
         }
 

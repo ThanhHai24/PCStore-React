@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { escapeHtml } from '../../../utils/sanitize';
+import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import {
     ShoppingCart,
     Plus,
@@ -735,21 +736,28 @@ export default function OrderList() {
         };
     }, [createForm.discountAmount, createForm.items]);
 
+    const createFormRef = useRef<HTMLFormElement>(null);
+    const createOrderValidation = useFormValidation<typeof createForm>({
+        containerRef: createFormRef,
+        fieldTabMap: {
+            address: 'customer',
+            items: 'items',
+        },
+        onSwitchTab: (tab) => setActiveCreateTab(tab as any),
+        rules: {
+            items: (items) =>
+                !items || items.length === 0 ? 'Đơn hàng cần có ít nhất một sản phẩm' : undefined,
+            address: (val, values) =>
+                values.type === 'ONLINE' && isBlank(val)
+                    ? 'Vui lòng nhập địa chỉ nhận hàng cho đơn trực tuyến'
+                    : undefined,
+        },
+    });
+
     // Submit Create Order
     const handleCreateOrderSubmit = async (e?: React.FormEvent) => {
         e?.preventDefault();
-
-        if (createForm.items.length === 0) {
-            toast.error('Đơn hàng cần có ít nhất một sản phẩm!');
-            setActiveCreateTab('items');
-            return;
-        }
-
-        if (createForm.type === 'ONLINE' && !createForm.address.trim()) {
-            toast.error('Vui lòng nhập địa chỉ nhận hàng cho đơn trực tuyến!');
-            setActiveCreateTab('customer');
-            return;
-        }
+        if (!createOrderValidation.validateAll(createForm)) return;
 
         try {
             setIsSubmitting(true);
@@ -2151,12 +2159,18 @@ export default function OrderList() {
                             </div>
 
                             <div className="md:col-span-12">
-                                <AdminLabel required={createForm.type === 'ONLINE'}>Địa chỉ nhận hàng</AdminLabel>
                                 <AdminInput
+                                    label="Địa chỉ nhận hàng"
+                                    required={createForm.type === 'ONLINE'}
                                     type="text"
                                     placeholder={createForm.type === 'IN_STORE' ? 'Nhận tại quầy PC Store' : 'Số 123 Đường Cầu Giấy, Hà Nội'}
                                     value={createForm.address}
-                                    onChange={(e) => setCreateForm({ ...createForm, address: e.target.value })}
+                                    error={createOrderValidation.errors.address}
+                                    onBlur={() => createOrderValidation.handleBlur('address', createForm)}
+                                    onChange={(e) => {
+                                        createOrderValidation.clearFieldError('address');
+                                        setCreateForm({ ...createForm, address: e.target.value });
+                                    }}
                                 />
                             </div>
 
@@ -2190,8 +2204,9 @@ export default function OrderList() {
                             </AdminButton>
                         </div>
 
+                        <div data-field-error={createOrderValidation.errors.items ? 'true' : undefined}>
                         {createForm.items.length === 0 ? (
-                            <div className="p-8 text-center border border-dashed border-slate-300 rounded-md space-y-3">
+                            <div className={`p-8 text-center border border-dashed rounded-md space-y-3 ${createOrderValidation.errors.items ? 'border-red-500' : 'border-slate-300'}`}>
                                 <div className="p-2.5 bg-slate-100 rounded-md w-fit mx-auto text-slate-400">
                                     <Boxes className="w-6 h-6" />
                                 </div>
@@ -2204,7 +2219,10 @@ export default function OrderList() {
                                 <AdminButton
                                     type="button"
                                     variant="primary"
-                                    onClick={() => setIsProductPickerOpen(true)}
+                                    onClick={() => {
+                                        createOrderValidation.clearFieldError('items');
+                                        setIsProductPickerOpen(true);
+                                    }}
                                 >
                                     Chọn sản phẩm ngay
                                 </AdminButton>
@@ -2295,6 +2313,12 @@ export default function OrderList() {
                                 </table>
                             </div>
                         )}
+                        {createOrderValidation.errors.items && (
+                            <p role="alert" className="text-xs text-red-600 mt-1 leading-tight">
+                                {createOrderValidation.errors.items}
+                            </p>
+                        )}
+                        </div>
 
                         {/* Overall Discount on Order */}
                         {createForm.items.length > 0 && (

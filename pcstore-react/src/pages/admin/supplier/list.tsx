@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
     Building2,
     Plus,
@@ -34,6 +34,7 @@ import {
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
+import { useFormValidation, isBlank, isValidEmail, isValidPhoneVN } from '../../../hooks/useFormValidation';
 import { adminSupplierService } from '../../../services/adminSupplierService';
 import type {
     SupplierResponse,
@@ -198,6 +199,34 @@ export default function SupplierList() {
         taxCode: string;
         status: BackendSupplierStatus;
     } | null>(null);
+
+    const addFormRef = useRef<HTMLFormElement>(null);
+    const editFormRef = useRef<HTMLFormElement>(null);
+
+    const supplierRules = {
+        name: (val: string) => (isBlank(val) ? 'Vui lòng nhập tên nhà cung cấp' : undefined),
+        code: (val: string) => (isBlank(val) ? 'Vui lòng nhập mã nhà cung cấp' : undefined),
+        email: (val: string) => {
+            if (isBlank(val)) return 'Vui lòng nhập email liên hệ';
+            if (!isValidEmail(val)) return 'Định dạng email không hợp lệ';
+            return undefined;
+        },
+        phoneNumber: (val: string) => {
+            if (isBlank(val)) return undefined;
+            if (!isValidPhoneVN(val)) return 'Số điện thoại không hợp lệ (bắt đầu bằng 0 hoặc +84, gồm 10-11 số)';
+            return undefined;
+        },
+    };
+
+    const addValidation = useFormValidation<typeof initialAddFormState>({
+        containerRef: addFormRef,
+        rules: supplierRules,
+    });
+
+    const editValidation = useFormValidation<typeof initialAddFormState>({
+        containerRef: editFormRef,
+        rules: supplierRules,
+    });
 
     // Options cho Select Dropdown trạng thái NCC
     const supplierStatusOptions: AdminSelectOption[] = [
@@ -501,6 +530,7 @@ export default function SupplierList() {
             taxCode: supplier.taxCode === '---' ? '' : supplier.taxCode,
             status: supplier.status,
         });
+        editValidation.resetErrors();
         setIsEditModalOpen(true);
     };
 
@@ -539,43 +569,14 @@ export default function SupplierList() {
     /**
      * Lưu thêm mới nhà cung cấp
      */
-    const handleSaveAdd = async () => {
+    const handleSaveAdd = async (e?: React.FormEvent) => {
+        e?.preventDefault();
+        if (!addValidation.validateAll(addForm)) return;
+
         const trimmedCode = addForm.code.trim().toUpperCase();
         const trimmedName = addForm.name.trim();
         const trimmedEmail = addForm.email.trim();
         const cleanPhone = addForm.phoneNumber.replace(/[\s\-.]/g, '');
-
-        if (!trimmedName) {
-            toast.error('Vui lòng nhập tên nhà cung cấp', 'Thiếu thông tin');
-            return;
-        }
-        if (!trimmedCode) {
-            toast.error('Vui lòng nhập mã nhà cung cấp', 'Thiếu thông tin');
-            return;
-        }
-        if (!trimmedEmail) {
-            toast.error('Vui lòng nhập email chính thức của nhà cung cấp', 'Thiếu thông tin');
-            return;
-        }
-
-        // Kiểm tra định dạng email
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(trimmedEmail)) {
-            toast.error('Định dạng email không hợp lệ (ví dụ: contact@asus.vn)', 'Sai định dạng');
-            return;
-        }
-
-        // Kiểm tra số điện thoại nếu có nhập
-        if (cleanPhone) {
-            const phoneRegex = /^(0|\+84)[0-9]{9,10}$/;
-            if (!phoneRegex.test(cleanPhone)) {
-                toast.error(
-                    'Số điện thoại không hợp lệ (Phải bắt đầu bằng 0 hoặc +84 và gồm 10-11 chữ số)',
-                    'Sai định dạng'
-                );
-                return;
-            }
-        }
 
         const payload: SupplierCreateRequest = {
             code: trimmedCode,
@@ -611,43 +612,15 @@ export default function SupplierList() {
     /**
      * Lưu chỉnh sửa nhà cung cấp
      */
-    const handleSaveEdit = async () => {
+    const handleSaveEdit = async (e?: React.FormEvent) => {
+        e?.preventDefault();
         if (!editForm) return;
+        if (!editValidation.validateAll(editForm)) return;
 
         const trimmedCode = editForm.code.trim().toUpperCase();
         const trimmedName = editForm.name.trim();
         const trimmedEmail = editForm.email.trim();
         const cleanPhone = editForm.phoneNumber.replace(/[\s\-.]/g, '');
-
-        if (!trimmedName) {
-            toast.error('Tên nhà cung cấp không được để trống', 'Thiếu thông tin');
-            return;
-        }
-        if (!trimmedCode) {
-            toast.error('Mã nhà cung cấp không được để trống', 'Thiếu thông tin');
-            return;
-        }
-        if (!trimmedEmail) {
-            toast.error('Email liên hệ không được để trống', 'Thiếu thông tin');
-            return;
-        }
-
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(trimmedEmail)) {
-            toast.error('Định dạng email không hợp lệ (ví dụ: contact@asus.vn)', 'Sai định dạng');
-            return;
-        }
-
-        if (cleanPhone) {
-            const phoneRegex = /^(0|\+84)[0-9]{9,10}$/;
-            if (!phoneRegex.test(cleanPhone)) {
-                toast.error(
-                    'Số điện thoại không hợp lệ (Phải bắt đầu bằng 0 hoặc +84 và gồm 10-11 chữ số)',
-                    'Sai định dạng'
-                );
-                return;
-            }
-        }
 
         const payload: SupplierUpdateRequest = {
             code: trimmedCode,
@@ -964,6 +937,7 @@ export default function SupplierList() {
                         type="button"
                         onClick={() => {
                             setAddForm(initialAddFormState);
+                            addValidation.resetErrors();
                             setIsAddModalOpen(true);
                         }}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
@@ -1004,10 +978,13 @@ export default function SupplierList() {
                 title="Thêm nhà cung cấp mới"
                 subtitle="Nhập thông tin doanh nghiệp, mã số thuế và đầu mối liên hệ"
                 size="lg"
+                formRef={addFormRef}
+                onSubmit={handleSaveAdd}
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsAddModalOpen(false)}
-                        onSubmit={handleSaveAdd}
+                        onSubmit={() => {}}
+                        submitType="submit"
                         cancelText="Hủy bỏ"
                         submitText="Lưu nhà cung cấp"
                         isSubmitting={isSubmitting}
@@ -1023,7 +1000,12 @@ export default function SupplierList() {
                                 required
                                 placeholder="Ví dụ: Công ty TNHH Asus Việt Nam..."
                                 value={addForm.name}
-                                onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
+                                error={addValidation.errors.name}
+                                onBlur={() => addValidation.handleBlur('name', addForm)}
+                                onChange={(e) => {
+                                    addValidation.clearFieldError('name');
+                                    setAddForm({ ...addForm, name: e.target.value });
+                                }}
                             />
                         </div>
                         <div className="md:col-span-5">
@@ -1032,9 +1014,12 @@ export default function SupplierList() {
                                 required
                                 placeholder="Ví dụ: NCC_ASUS, NCC_FPT..."
                                 value={addForm.code}
-                                onChange={(e) =>
-                                    setAddForm({ ...addForm, code: e.target.value.toUpperCase() })
-                                }
+                                error={addValidation.errors.code}
+                                onBlur={() => addValidation.handleBlur('code', addForm)}
+                                onChange={(e) => {
+                                    addValidation.clearFieldError('code');
+                                    setAddForm({ ...addForm, code: e.target.value.toUpperCase() });
+                                }}
                                 className="font-mono uppercase font-semibold tabular-nums"
                             />
                         </div>
@@ -1080,9 +1065,12 @@ export default function SupplierList() {
                                     type="tel"
                                     placeholder="0901234567 hoặc +84..."
                                     value={addForm.phoneNumber}
-                                    onChange={(e) =>
-                                        setAddForm({ ...addForm, phoneNumber: e.target.value })
-                                    }
+                                    error={addValidation.errors.phoneNumber}
+                                    onBlur={() => addValidation.handleBlur('phoneNumber', addForm)}
+                                    onChange={(e) => {
+                                        addValidation.clearFieldError('phoneNumber');
+                                        setAddForm({ ...addForm, phoneNumber: e.target.value });
+                                    }}
                                     className="font-mono tabular-nums"
                                 />
                             </div>
@@ -1093,7 +1081,12 @@ export default function SupplierList() {
                                     type="email"
                                     placeholder="contact@nhacungcap.vn"
                                     value={addForm.email}
-                                    onChange={(e) => setAddForm({ ...addForm, email: e.target.value })}
+                                    error={addValidation.errors.email}
+                                    onBlur={() => addValidation.handleBlur('email', addForm)}
+                                    onChange={(e) => {
+                                        addValidation.clearFieldError('email');
+                                        setAddForm({ ...addForm, email: e.target.value });
+                                    }}
                                 />
                             </div>
                             <div className="md:col-span-12">
@@ -1120,10 +1113,13 @@ export default function SupplierList() {
                     title={`Chỉnh sửa: ${editForm.name}`}
                     subtitle={`Cập nhật thông tin nhà cung cấp mã [${editForm.code}]`}
                     size="lg"
+                    formRef={editFormRef}
+                    onSubmit={handleSaveEdit}
                     footer={
                         <AdminModalFooter
                             onCancel={() => setIsEditModalOpen(false)}
-                            onSubmit={handleSaveEdit}
+                            onSubmit={() => {}}
+                            submitType="submit"
                             cancelText="Hủy bỏ"
                             submitText="Cập nhật nhà cung cấp"
                             isSubmitting={isSubmitting}
@@ -1138,7 +1134,12 @@ export default function SupplierList() {
                                     label="Tên nhà cung cấp"
                                     required
                                     value={editForm.name}
-                                    onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                                    error={editValidation.errors.name}
+                                    onBlur={() => editValidation.handleBlur('name', editForm)}
+                                    onChange={(e) => {
+                                        editValidation.clearFieldError('name');
+                                        setEditForm({ ...editForm, name: e.target.value });
+                                    }}
                                 />
                             </div>
                             <div className="md:col-span-5">
@@ -1146,12 +1147,15 @@ export default function SupplierList() {
                                     label="Mã nhà cung cấp"
                                     required
                                     value={editForm.code}
-                                    onChange={(e) =>
+                                    error={editValidation.errors.code}
+                                    onBlur={() => editValidation.handleBlur('code', editForm)}
+                                    onChange={(e) => {
+                                        editValidation.clearFieldError('code');
                                         setEditForm({
                                             ...editForm,
                                             code: e.target.value.toUpperCase(),
-                                        })
-                                    }
+                                        });
+                                    }}
                                     className="font-mono uppercase font-semibold tabular-nums"
                                 />
                             </div>
@@ -1196,9 +1200,12 @@ export default function SupplierList() {
                                         label="Số điện thoại liên hệ"
                                         type="tel"
                                         value={editForm.phoneNumber}
-                                        onChange={(e) =>
-                                            setEditForm({ ...editForm, phoneNumber: e.target.value })
-                                        }
+                                        error={editValidation.errors.phoneNumber}
+                                        onBlur={() => editValidation.handleBlur('phoneNumber', editForm)}
+                                        onChange={(e) => {
+                                            editValidation.clearFieldError('phoneNumber');
+                                            setEditForm({ ...editForm, phoneNumber: e.target.value });
+                                        }}
                                         className="font-mono tabular-nums"
                                     />
                                 </div>
@@ -1208,9 +1215,12 @@ export default function SupplierList() {
                                         required
                                         type="email"
                                         value={editForm.email}
-                                        onChange={(e) =>
-                                            setEditForm({ ...editForm, email: e.target.value })
-                                        }
+                                        error={editValidation.errors.email}
+                                        onBlur={() => editValidation.handleBlur('email', editForm)}
+                                        onChange={(e) => {
+                                            editValidation.clearFieldError('email');
+                                            setEditForm({ ...editForm, email: e.target.value });
+                                        }}
                                     />
                                 </div>
                                 <div className="md:col-span-12">

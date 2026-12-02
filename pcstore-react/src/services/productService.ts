@@ -364,6 +364,7 @@ export function formatProductToDetail(
   return {
     id: String(product.id),
     title: product.name,
+    imageUrl: product.imageUrl ?? '',
     images,
     thumbnails: images,
     price: priceStr,

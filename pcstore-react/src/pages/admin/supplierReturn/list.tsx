@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     RotateCcw,
@@ -63,6 +63,7 @@ import {
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
+import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import { adminSupplierService } from '../../../services/adminSupplierService';
 import { supplierReturnService } from '../../../services/supplierReturnService';
 import type {
@@ -250,7 +251,7 @@ export default function SupplierReturnList() {
     // Modal Workflow Action: Bàn giao ĐVVC (Giai đoạn 2 -> 3)
     const [isHandoverModalOpen, setIsHandoverModalOpen] = useState(false);
     const [handoverTargetOrder, setHandoverTargetOrder] = useState<SupplierReturnOrder | null>(null);
-    const [handoverCarrier, setHandoverCarrier] = useState('Viettel Post');
+    const [handoverCarrier, setHandoverCarrier] = useState('');
     const [handoverTracking, setHandoverTracking] = useState('');
     const [handoverPhone, setHandoverPhone] = useState('0988.112.334');
     const [handoverStaffName, setHandoverStaffName] = useState('Lê Kho Vận (Thủ kho)');
@@ -477,16 +478,38 @@ export default function SupplierReturnList() {
 
     const totalCandidatePages = Math.max(1, Math.ceil(filteredCandidates.length / candidatePageSize));
 
+    const createFormRef = useRef<HTMLFormElement>(null);
+    const handoverFormRef = useRef<HTMLFormElement>(null);
+
+    const createValidation = useFormValidation<{ supplierId: number; serials: string[] }>({
+        containerRef: createFormRef,
+        rules: {
+            supplierId: (val) =>
+                !suppliers.some((s) => s.id === val) ? 'Vui lòng chọn nhà cung cấp hợp lệ' : undefined,
+            serials: (val) =>
+                !val || val.length === 0 ? 'Vui lòng chọn ít nhất 1 mã Serial lỗi để hoàn trả' : undefined,
+        },
+    });
+
+    const handoverValidation = useFormValidation<{ carrierName: string; trackingNumber: string }>({
+        containerRef: handoverFormRef,
+        rules: {
+            carrierName: (val) => (isBlank(val) ? 'Vui lòng chọn đơn vị vận chuyển' : undefined),
+            trackingNumber: (val) => (isBlank(val) ? 'Vui lòng nhập mã vận đơn (Tracking number)' : undefined),
+        },
+    });
+
     /**
      * Mở modal tạo đơn hoàn hàng (Giai đoạn 1)
      */
     const handleOpenCreateModal = (preselectedSupplierId?: number, preselectedSerials?: string[]) => {
-        const defaultSupId = preselectedSupplierId || (suppliers.length > 0 ? suppliers[0].id : 1);
+        const defaultSupId = preselectedSupplierId || 0;
         setCreateSupplierId(defaultSupId);
         setCreateResolution('REPLACE');
         setCreateReason('Phát hiện lỗi không hoạt động / trầy xước ngoại quan khi kiểm đếm nhập kho');
         setCreateManagerNotes('Yêu cầu bọc xốp chống sốc 2 lớp, kiểm tra đúng serial trên thân máy và dán tem niêm phong.');
         setSelectedCandidateSerials(preselectedSerials || []);
+        createValidation.resetErrors();
         setIsCreateModalOpen(true);
     };
 
@@ -516,17 +539,13 @@ export default function SupplierReturnList() {
     /**
      * Xác nhận tạo đơn hoàn hàng (Giai đoạn 1: Quản lý cửa hàng hoàn tất & gửi kho)
      */
-    const handleConfirmCreateOrder = async () => {
+    const handleConfirmCreateOrder = async (e?: React.FormEvent) => {
+        e?.preventDefault();
+        if (!createValidation.validateAll({ supplierId: createSupplierId, serials: selectedCandidateSerials })) {
+            return;
+        }
         const sup = suppliers.find((s) => s.id === createSupplierId);
-        if (!sup) {
-            toast.warning('Vui lòng chọn Nhà cung cấp hợp lệ.');
-            return;
-        }
-
-        if (selectedCandidateSerials.length === 0) {
-            toast.warning('Vui lòng chọn ít nhất 01 mã Serial lỗi để xuất hoàn trả.');
-            return;
-        }
+        if (!sup) return;
 
         const chosenSerials = defectiveCandidates.filter((c) => selectedCandidateSerials.includes(c.serialNumber));
 
@@ -596,21 +615,19 @@ export default function SupplierReturnList() {
      */
     const handleOpenHandoverModal = (order: SupplierReturnOrder) => {
         setHandoverTargetOrder(order);
-        const randTracking = `VTP-${Math.floor(1000000000 + Math.random() * 9000000000)}VN`;
-        setHandoverCarrier('Viettel Post');
-        setHandoverTracking(randTracking);
+        setHandoverCarrier('');
+        setHandoverTracking('');
         setHandoverPhone('0988.112.334');
         setHandoverStaffName('Lê Kho Vận (Thủ kho)');
         setHandoverNotes('Bàn giao kiện hàng và chứng từ xuất hoàn trả có chữ ký hai bên.');
+        handoverValidation.resetErrors();
         setIsHandoverModalOpen(true);
     };
 
-    const handleConfirmHandover = async () => {
+    const handleConfirmHandover = async (e?: React.FormEvent) => {
+        e?.preventDefault();
         if (!handoverTargetOrder) return;
-        if (!handoverTracking.trim()) {
-            toast.warning('Vui lòng nhập Mã vận đơn (Tracking number).');
-            return;
-        }
+        if (!handoverValidation.validateAll({ carrierName: handoverCarrier, trackingNumber: handoverTracking })) return;
 
         try {
             const updated = await supplierReturnService.handoverToCarrier(handoverTargetOrder.id, {
@@ -1419,8 +1436,8 @@ export default function SupplierReturnList() {
                             <AdminButton
                                 type="button"
                                 variant="primary"
-                                onClick={handleConfirmCreateOrder}
-                                disabled={isSubmittingCreate || selectedCandidateSerials.length === 0}
+                                onClick={() => handleConfirmCreateOrder()}
+                                disabled={isSubmittingCreate}
                                 isLoading={isSubmittingCreate}
                                 icon={Send}
                             >
@@ -1434,11 +1451,21 @@ export default function SupplierReturnList() {
                     {/* Section 1: Nhà cung cấp & Hình thức xử lý (12-column grid) */}
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                         <div className="md:col-span-12">
-                            <AdminLabel required>Nhà cung cấp cần hoàn hàng</AdminLabel>
                             <AdminSelect
-                                value={createSupplierId}
+                                label="Nhà cung cấp cần hoàn hàng"
+                                placeholder="Chọn nhà cung cấp..."
+                                required
+                                value={createSupplierId || ''}
+                                error={createValidation.errors.supplierId}
+                                onBlur={() =>
+                                    createValidation.handleBlur('supplierId', {
+                                        supplierId: createSupplierId,
+                                        serials: selectedCandidateSerials,
+                                    })
+                                }
                                 onChange={(e) => {
-                                    setCreateSupplierId(Number(e.target.value));
+                                    createValidation.clearFieldError('supplierId');
+                                    setCreateSupplierId(Number(e.target.value) || 0);
                                     setSelectedCandidateSerials([]);
                                 }}
                             >
@@ -1473,7 +1500,10 @@ export default function SupplierReturnList() {
                     </div>
 
                     {/* Section 2: Chọn mã Serial cần hoàn trả */}
-                    <div className="border-t border-slate-200 pt-4 space-y-2.5">
+                    <div
+                        data-field-error={createValidation.errors.serials ? 'true' : undefined}
+                        className="border-t border-slate-200 pt-4 space-y-2.5"
+                    >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <AdminLabel required className="!mb-0">
                                 Danh sách mã Serial lỗi khả dụng ({availableSerialsForSelectedSupplier.length})
@@ -1508,7 +1538,10 @@ export default function SupplierReturnList() {
                                         <button
                                             key={item.serialNumber}
                                             type="button"
-                                            onClick={() => handleToggleSerialCandidate(item.serialNumber)}
+                                            onClick={() => {
+                                                createValidation.clearFieldError('serials');
+                                                handleToggleSerialCandidate(item.serialNumber);
+                                            }}
                                             className={`w-full text-left p-3 flex items-center justify-between gap-3 cursor-pointer transition-colors focus:outline-none focus:ring-1 focus:ring-inset focus:ring-blue-600 ${isSelected ? 'bg-blue-50/60' : 'hover:bg-slate-50'
                                                 }`}
                                         >
@@ -1542,6 +1575,11 @@ export default function SupplierReturnList() {
                                     );
                                 })}
                             </div>
+                        )}
+                        {createValidation.errors.serials && (
+                            <p role="alert" className="text-xs text-red-600 mt-1 leading-tight">
+                                {createValidation.errors.serials}
+                            </p>
                         )}
                     </div>
 
@@ -1651,10 +1689,13 @@ export default function SupplierReturnList() {
                     title="Bàn giao kiện hàng cho ĐVVC"
                     subtitle={`Phiếu: ${handoverTargetOrder.code} · ${handoverTargetOrder.supplierAddress || 'Kho trung tâm NCC'}`}
                     size="lg"
+                    formRef={handoverFormRef}
+                    onSubmit={handleConfirmHandover}
                     footer={
                         <AdminModalFooter
                             onCancel={() => setIsHandoverModalOpen(false)}
-                            onSubmit={handleConfirmHandover}
+                            onSubmit={() => {}}
+                            submitType="submit"
                             cancelText="Hủy bỏ"
                             submitText="Xác nhận bàn giao ĐVVC"
                             submitIcon={Truck}
@@ -1663,10 +1704,21 @@ export default function SupplierReturnList() {
                 >
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-4 text-xs">
                         <div className="md:col-span-6">
-                            <AdminLabel required>Đơn vị vận chuyển đối tác</AdminLabel>
                             <AdminSelect
+                                label="Đơn vị vận chuyển đối tác"
+                                placeholder="Chọn đơn vị vận chuyển..."
                                 value={handoverCarrier}
-                                onChange={(e) => setHandoverCarrier(e.target.value)}
+                                error={handoverValidation.errors.carrierName}
+                                onBlur={() =>
+                                    handoverValidation.handleBlur('carrierName', {
+                                        carrierName: handoverCarrier,
+                                        trackingNumber: handoverTracking,
+                                    })
+                                }
+                                onChange={(e) => {
+                                    handoverValidation.clearFieldError('carrierName');
+                                    setHandoverCarrier(e.target.value);
+                                }}
                                 required
                             >
                                 {POPULAR_CARRIERS.map((c) => (
@@ -1678,11 +1730,16 @@ export default function SupplierReturnList() {
                         </div>
 
                         <div className="md:col-span-6">
-                            <AdminLabel required>Mã vận đơn (Tracking)</AdminLabel>
                             <AdminInput
+                                label="Mã vận đơn (Tracking)"
                                 type="text"
                                 value={handoverTracking}
-                                onChange={(e) => setHandoverTracking(e.target.value)}
+                                error={handoverValidation.errors.trackingNumber}
+                                onBlur={() => handoverValidation.handleBlur('trackingNumber', { carrierName: handoverCarrier, trackingNumber: handoverTracking })}
+                                onChange={(e) => {
+                                    handoverValidation.clearFieldError('trackingNumber');
+                                    setHandoverTracking(e.target.value);
+                                }}
                                 className="font-mono font-semibold tabular-nums"
                                 placeholder="Ví dụ: VTP-8849201948VN"
                                 required

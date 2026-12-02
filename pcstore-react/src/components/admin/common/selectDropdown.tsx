@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Check, Search, X, Inbox } from 'lucide-react';
+import { getFieldBorderClass } from '../../common/FormField';
 
 /* Helper to render either a Lucide component or an instantiated React element */
 export const renderSelectIcon = (
@@ -63,6 +64,7 @@ export interface SelectDropdownMenuProps {
     searchPlaceholder?: string;
     emptyText?: string;
     size?: 'sm' | 'md' | 'lg';
+    variant?: 'default' | 'filter' | 'compact';
     minMenuWidth?: number;
     align?: 'left' | 'right';
     menuClassName?: string;
@@ -135,6 +137,7 @@ export const SelectDropdownMenu: React.FC<SelectDropdownMenuProps> = ({
     searchPlaceholder = 'Tìm kiếm lựa chọn...',
     emptyText = 'Không tìm thấy lựa chọn phù hợp',
     size = 'md',
+    variant = 'default',
     minMenuWidth = 180,
     align = 'left',
     menuClassName = '',
@@ -215,7 +218,8 @@ export const SelectDropdownMenu: React.FC<SelectDropdownMenuProps> = ({
             const currentIdx = options.findIndex(
                 (o) => String(o.value) === String(selectedValue ?? '') && !o.disabled
             );
-            setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
+            const firstEnabledIdx = options.findIndex((o) => !o.disabled);
+            setHighlightedIndex(currentIdx >= 0 ? currentIdx : firstEnabledIdx);
 
             if (searchable) {
                 requestAnimationFrame(() => {
@@ -372,6 +376,7 @@ export const SelectDropdownMenu: React.FC<SelectDropdownMenuProps> = ({
                     filteredOptions.map((opt, idx) => {
                         const isSelected = String(opt.value) === String(selectedValue ?? '');
                         const isHighlighted = idx === highlightedIndex;
+                        const isPlaceholderOption = variant === 'default' && String(opt.value) === '';
                         const prevGroup = idx > 0 ? filteredOptions[idx - 1].group : undefined;
                         const showGroupHeader = opt.group && opt.group !== prevGroup;
 
@@ -396,12 +401,18 @@ export const SelectDropdownMenu: React.FC<SelectDropdownMenuProps> = ({
                                     }}
                                     className={`w-full text-left rounded-md flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${itemTextClass} ${
                                         opt.disabled
-                                            ? 'opacity-45 cursor-not-allowed text-slate-400'
-                                            : isSelected
-                                              ? 'bg-blue-50/90 text-blue-700 font-semibold'
-                                              : isHighlighted
-                                                ? 'bg-slate-100/90 text-slate-900 font-medium'
-                                                : 'text-slate-700 font-medium hover:bg-slate-50'
+                                            ? 'opacity-50 cursor-not-allowed text-slate-400'
+                                            : isPlaceholderOption
+                                              ? isSelected
+                                                ? 'bg-slate-100 text-slate-500 font-normal'
+                                                : isHighlighted
+                                                  ? 'bg-slate-100/90 text-slate-500 font-normal'
+                                                  : 'text-slate-400 font-normal hover:bg-slate-50'
+                                              : isSelected
+                                                ? 'bg-blue-50/90 text-blue-700 font-semibold'
+                                                : isHighlighted
+                                                  ? 'bg-slate-100/90 text-slate-900 font-normal'
+                                                  : 'text-slate-900 font-normal hover:bg-slate-50'
                                     }`}
                                 >
                                     <div className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -463,10 +474,11 @@ export const SelectDropdownMenu: React.FC<SelectDropdownMenuProps> = ({
 export interface SelectDropdownProps {
     options?: AdminSelectOption[];
     children?: React.ReactNode;
-    value?: string | number;
-    defaultValue?: string | number;
+    value?: string | number | null;
+    defaultValue?: string | number | null;
     onChange?: (e: React.ChangeEvent<HTMLSelectElement>) => void;
     onValueChange?: (value: string, option?: AdminSelectOption) => void;
+    onBlur?: () => void;
     placeholder?: string;
     labelPrefix?: string;
     icon?: React.ReactNode | React.ElementType;
@@ -498,7 +510,8 @@ export const SelectDropdown = forwardRef<HTMLSelectElement, SelectDropdownProps>
             defaultValue,
             onChange,
             onValueChange,
-            placeholder = 'Chọn một mục...',
+            onBlur,
+            placeholder = 'Chọn...',
             labelPrefix,
             icon,
             searchable,
@@ -523,7 +536,7 @@ export const SelectDropdown = forwardRef<HTMLSelectElement, SelectDropdownProps>
     ) => {
         const [isOpen, setIsOpen] = useState(false);
         const [internalValue, setInternalValue] = useState<string | number>(
-            defaultValue !== undefined ? defaultValue : ''
+            defaultValue !== undefined && defaultValue !== null ? defaultValue : ''
         );
         const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
         const triggerRef = useRef<HTMLButtonElement>(null);
@@ -536,16 +549,30 @@ export const SelectDropdown = forwardRef<HTMLSelectElement, SelectDropdownProps>
             return parseOptionsFromChildren(children);
         }, [propOptions, children]);
 
-        const currentValue =
-            controlledValue !== undefined
-                ? controlledValue
-                : internalValue !== ''
-                  ? internalValue
-                  : parsedOptions[0]?.value ?? '';
+        // Prepend or normalize placeholder option for default form selects
+        const displayOptions = useMemo<AdminSelectOption[]>(() => {
+            if (variant !== 'default' || !placeholder) {
+                return parsedOptions;
+            }
+            const hasEmptyOption = parsedOptions.some((opt) => String(opt.value) === '');
+            if (hasEmptyOption) {
+                return parsedOptions.map((opt) =>
+                    String(opt.value) === ''
+                        ? { ...opt, disabled: required ? true : Boolean(opt.disabled) }
+                        : opt
+                );
+            }
+            return [{ label: placeholder, value: '', disabled: required }, ...parsedOptions];
+        }, [parsedOptions, variant, placeholder, required]);
+
+        // Never auto-select the first data option; empty/null/undefined always falls back to ""
+        const isControlled = controlledValue !== undefined;
+        const rawValue = isControlled ? controlledValue : internalValue;
+        const currentValue = rawValue === null || rawValue === undefined ? '' : rawValue;
 
         const selectedOption = useMemo(
-            () => parsedOptions.find((opt) => String(opt.value) === String(currentValue ?? '')),
-            [parsedOptions, currentValue]
+            () => displayOptions.find((opt) => String(opt.value) === String(currentValue)),
+            [displayOptions, currentValue]
         );
 
         const isSearchable =
@@ -609,8 +636,8 @@ export const SelectDropdown = forwardRef<HTMLSelectElement, SelectDropdownProps>
                 e.preventDefault();
                 if (!isOpen) {
                     setIsOpen(true);
-                } else if (highlightedIndex >= 0 && parsedOptions[highlightedIndex]) {
-                    const opt = parsedOptions[highlightedIndex];
+                } else if (highlightedIndex >= 0 && displayOptions[highlightedIndex]) {
+                    const opt = displayOptions[highlightedIndex];
                     if (!opt.disabled) {
                         handleSelectOption(opt);
                     }
@@ -619,16 +646,16 @@ export const SelectDropdown = forwardRef<HTMLSelectElement, SelectDropdownProps>
                 e.preventDefault();
                 if (!isOpen) {
                     setIsOpen(true);
-                } else if (parsedOptions.length > 0) {
-                    setHighlightedIndex((prev) => (prev + 1) % parsedOptions.length);
+                } else if (displayOptions.length > 0) {
+                    setHighlightedIndex((prev) => (prev + 1) % displayOptions.length);
                 }
             } else if (e.key === 'ArrowUp') {
                 e.preventDefault();
                 if (!isOpen) {
                     setIsOpen(true);
-                } else if (parsedOptions.length > 0) {
+                } else if (displayOptions.length > 0) {
                     setHighlightedIndex(
-                        (prev) => (prev - 1 + parsedOptions.length) % parsedOptions.length
+                        (prev) => (prev - 1 + displayOptions.length) % displayOptions.length
                     );
                 }
             }
@@ -646,13 +673,9 @@ export const SelectDropdown = forwardRef<HTMLSelectElement, SelectDropdownProps>
                       ? 'px-4 py-2.5 text-base rounded-md'
                       : 'px-3 py-2 text-sm rounded-md';
 
-        const stateBorderClass = error
-            ? 'border-red-500 focus:ring-1 focus:ring-red-600 focus:border-red-600'
-            : isOpen
-              ? 'border-blue-600 ring-1 ring-blue-600 bg-white'
-              : variant === 'filter' || variant === 'compact'
-                ? 'border-slate-300 hover:border-slate-400 focus:border-blue-600 focus:ring-1 focus:ring-blue-600'
-                : 'border-slate-300 hover:border-slate-400 focus:border-blue-600 focus:ring-1 focus:ring-blue-600';
+        const stateBorderClass = `${getFieldBorderClass(error, { isOpen })} ${
+            !error && !isOpen ? 'hover:border-slate-400' : ''
+        }`.trim();
 
         const displayIcon = selectedOption?.icon || icon;
         const hasValue =
@@ -678,9 +701,17 @@ export const SelectDropdown = forwardRef<HTMLSelectElement, SelectDropdownProps>
                     onChange={() => {}}
                     className="sr-only pointer-events-none"
                 >
-                    <option value="" />
-                    {parsedOptions.map((opt, idx) => (
-                        <option key={`${opt.value}-${idx}`} value={String(opt.value)}>
+                    {!displayOptions.some((opt) => String(opt.value) === '') && (
+                        <option value="" disabled={required}>
+                            {placeholder}
+                        </option>
+                    )}
+                    {displayOptions.map((opt, idx) => (
+                        <option
+                            key={`${opt.value}-${idx}`}
+                            value={String(opt.value)}
+                            disabled={opt.disabled}
+                        >
                             {opt.label}
                         </option>
                     ))}
@@ -694,10 +725,16 @@ export const SelectDropdown = forwardRef<HTMLSelectElement, SelectDropdownProps>
                     disabled={disabled}
                     aria-haspopup="listbox"
                     aria-expanded={isOpen}
+                    aria-invalid={Boolean(error)}
                     aria-label={ariaLabel || labelPrefix || placeholder}
                     onClick={() => !disabled && setIsOpen((prev) => !prev)}
+                    onBlur={() => {
+                        if (!isOpen) {
+                            onBlur?.();
+                        }
+                    }}
                     onKeyDown={handleTriggerKeyDown}
-                    className={`w-full flex items-center justify-between gap-2 bg-white border text-left transition-all focus:outline-none cursor-pointer disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed ${sizePaddingClass} ${stateBorderClass} ${triggerClassName}`}
+                    className={`w-full flex items-center justify-between gap-2 bg-white border font-sans text-left transition-colors focus:outline-none cursor-pointer disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed ${sizePaddingClass} ${stateBorderClass} ${triggerClassName}`}
                 >
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                         {displayIcon && (
@@ -718,12 +755,12 @@ export const SelectDropdown = forwardRef<HTMLSelectElement, SelectDropdownProps>
                             className={`truncate ${
                                 variant === 'filter' || variant === 'compact'
                                     ? 'font-medium text-slate-700'
-                                    : selectedOption
+                                    : hasValue
                                       ? 'text-slate-900 font-normal'
-                                      : 'text-slate-400'
+                                      : 'text-slate-400 font-normal'
                             }`}
                         >
-                            {labelPrefix && (!selectedOption || String(selectedOption.value) === '')
+                            {labelPrefix && !hasValue
                                 ? `${labelPrefix}: ${selectedOption ? selectedOption.label : placeholder}`
                                 : selectedOption
                                   ? selectedOption.label
@@ -759,15 +796,19 @@ export const SelectDropdown = forwardRef<HTMLSelectElement, SelectDropdownProps>
                 {/* Floating Dropdown Menu */}
                 <SelectDropdownMenu
                     isOpen={isOpen}
-                    options={parsedOptions}
+                    options={displayOptions}
                     selectedValue={currentValue}
                     onSelect={handleSelectOption}
-                    onClose={() => setIsOpen(false)}
+                    onClose={() => {
+                        setIsOpen(false);
+                        onBlur?.();
+                    }}
                     triggerRef={triggerRef}
                     searchable={isSearchable}
                     searchPlaceholder={searchPlaceholder}
                     emptyText={emptyText}
                     size={size}
+                    variant={variant}
                     minMenuWidth={minMenuWidth}
                     align={align}
                     menuClassName={menuClassName}

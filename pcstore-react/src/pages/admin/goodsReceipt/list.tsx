@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
     Ticket,
@@ -47,6 +47,7 @@ import {
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
+import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import { usePermission } from '../../../hooks/usePermission';
 import { PERMISSIONS } from '../../../config/rbac';
 import { adminGoodsReceiptService } from '../../../services/adminGoodsReceiptService';
@@ -625,6 +626,24 @@ export default function GoodsReceiptList() {
         }
     };
 
+    const addFormRef = useRef<HTMLFormElement>(null);
+    const editFormRef = useRef<HTMLFormElement>(null);
+
+    const addValidation = useFormValidation<{ poId: number; code: string }>({
+        containerRef: addFormRef,
+        rules: {
+            poId: (val) => (!val || Number(val) <= 0 ? 'Vui lòng chọn đơn đặt hàng (PO) cần nhập kho' : undefined),
+            code: (val) => (isBlank(val) ? 'Vui lòng nhập mã phiếu nhập hàng' : undefined),
+        },
+    });
+
+    const editValidation = useFormValidation<{ code: string }>({
+        containerRef: editFormRef,
+        rules: {
+            code: (val) => (isBlank(val) ? 'Vui lòng nhập mã phiếu nhập hàng' : undefined),
+        },
+    });
+
     /**
      * Open Add Modal (Order creation only - no serial scanning)
      */
@@ -636,6 +655,7 @@ export default function GoodsReceiptList() {
         setFormReceivedAt(toInputDateTime(null));
         setFormStatus('DRAFT');
         setFormItems([]);
+        addValidation.resetErrors();
         setIsAddModalOpen(true);
     };
 
@@ -658,6 +678,7 @@ export default function GoodsReceiptList() {
         setFormCode(receipt.code);
         setFormName(receipt.name);
         setFormReceivedAt(toInputDateTime(receipt.rawReceivedAt));
+        editValidation.resetErrors();
         setIsEditModalOpen(true);
     };
 
@@ -898,15 +919,7 @@ export default function GoodsReceiptList() {
      */
     const handleCreateReceipt = async (e: React.FormEvent) => {
         e.preventDefault();
-
-        if (!formPoId) {
-            toast.warning('Vui lòng chọn Đơn đặt hàng (Purchase Order) cần nhập kho.');
-            return;
-        }
-        if (!formCode.trim()) {
-            toast.warning('Vui lòng nhập mã phiếu nhập hàng.');
-            return;
-        }
+        if (!addValidation.validateAll({ poId: formPoId, code: formCode })) return;
 
         setIsSubmitting(true);
         try {
@@ -940,11 +953,7 @@ export default function GoodsReceiptList() {
     const handleEditReceiptInfo = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!editingReceiptId) return;
-
-        if (!formCode.trim()) {
-            toast.warning('Vui lòng nhập mã phiếu nhập hàng.');
-            return;
-        }
+        if (!editValidation.validateAll({ code: formCode })) return;
 
         setIsSubmitting(true);
         try {
@@ -1627,6 +1636,7 @@ export default function GoodsReceiptList() {
                 title="Tạo phiếu nhập hàng mới"
                 subtitle="Chọn đơn đặt hàng (PO) đã duyệt và thiết lập thông tin tiếp nhận ban đầu"
                 size="lg"
+                formRef={addFormRef}
                 onSubmit={handleCreateReceipt}
                 footer={
                     <AdminModalFooter>
@@ -1652,13 +1662,20 @@ export default function GoodsReceiptList() {
                 <div className="space-y-4">
                     {/* Select PO */}
                     <div>
-                        <AdminLabel required>Đơn đặt hàng liên kết (PO)</AdminLabel>
                         <AdminSelect
-                            value={formPoId}
-                            onChange={(e) => handleSelectPO(Number(e.target.value))}
+                            label="Đơn đặt hàng liên kết (PO)"
+                            placeholder="Chọn đơn đặt hàng (PO) đã duyệt..."
+                            value={formPoId || ''}
+                            error={addValidation.errors.poId}
+                            onBlur={() => addValidation.handleBlur('poId', { poId: formPoId, code: formCode })}
+                            onChange={(e) => {
+                                const poId = Number(e.target.value) || 0;
+                                if (poId > 0) addValidation.clearFieldError('poId');
+                                handleSelectPO(poId);
+                            }}
+                            hint="Hệ thống tự động đối chiếu danh sách mặt hàng, số lượng còn lại và đơn giá từ đơn PO đã duyệt."
                             required
                         >
-                            <option value={0}>-- Chọn Đơn đặt hàng (PO) đã duyệt cần nhập kho --</option>
                             {purchaseOrders
                                 .filter((po) => po.status === 'APPROVED')
                                 .map((po) => (
@@ -1667,9 +1684,6 @@ export default function GoodsReceiptList() {
                                     </option>
                                 ))}
                         </AdminSelect>
-                        <p className="text-xs text-slate-500 mt-1">
-                            Hệ thống tự động đối chiếu danh sách mặt hàng, số lượng còn lại và đơn giá từ đơn PO đã duyệt.
-                        </p>
                     </div>
 
                     {/* Metadata Summary Grid if PO selected */}
@@ -1753,21 +1767,31 @@ export default function GoodsReceiptList() {
                         {/* Receipt Code */}
                         <div className="md:col-span-5">
                             <AdminLabel required>Mã phiếu nhập</AdminLabel>
-                            <div className="flex gap-2">
-                                <AdminInput
-                                    type="text"
-                                    value={formCode}
-                                    onChange={(e) => setFormCode(e.target.value)}
-                                    placeholder="Ví dụ: GR-20261028-001"
-                                    className="font-mono tabular-nums"
-                                    required
-                                />
+                            <div className="flex items-start gap-2">
+                                <div className="flex-1 min-w-0">
+                                    <AdminInput
+                                        type="text"
+                                        value={formCode}
+                                        error={addValidation.errors.code}
+                                        onBlur={() => addValidation.handleBlur('code', { poId: formPoId, code: formCode })}
+                                        onChange={(e) => {
+                                            addValidation.clearFieldError('code');
+                                            setFormCode(e.target.value);
+                                        }}
+                                        placeholder="Ví dụ: GR-20261028-001"
+                                        className="font-mono tabular-nums"
+                                        required
+                                    />
+                                </div>
                                 <AdminButton
                                     type="button"
                                     variant="secondary"
-                                    onClick={() => setFormCode(generateReceiptCode())}
+                                    onClick={() => {
+                                        addValidation.clearFieldError('code');
+                                        setFormCode(generateReceiptCode());
+                                    }}
                                     size="sm"
-                                    className="shrink-0"
+                                    className="shrink-0 mt-0.5"
                                     title="Tự sinh mã ngẫu nhiên"
                                 >
                                     Sinh mã
@@ -1817,6 +1841,7 @@ export default function GoodsReceiptList() {
                 title={`Chỉnh sửa phiếu nhập: ${formCode}`}
                 subtitle="Cập nhật thông tin cơ bản của phiếu nhập hàng nháp"
                 size="md"
+                formRef={editFormRef}
                 onSubmit={handleEditReceiptInfo}
                 footer={
                     <AdminModalFooter>
@@ -1841,11 +1866,16 @@ export default function GoodsReceiptList() {
             >
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                     <div className="md:col-span-6">
-                        <AdminLabel required>Mã phiếu nhập</AdminLabel>
                         <AdminInput
+                            label="Mã phiếu nhập"
                             type="text"
                             value={formCode}
-                            onChange={(e) => setFormCode(e.target.value)}
+                            error={editValidation.errors.code}
+                            onBlur={() => editValidation.handleBlur('code', { code: formCode })}
+                            onChange={(e) => {
+                                editValidation.clearFieldError('code');
+                                setFormCode(e.target.value);
+                            }}
                             className="font-mono tabular-nums"
                             required
                         />

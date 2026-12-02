@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { KeyRound, Mail, ArrowLeft, CheckCircle2, AlertCircle, Loader2, Lock, Eye, EyeOff } from 'lucide-react';
+import { FormField, getFieldBorderClass } from '../../components/common/FormField';
+import { useFormValidation, isBlank } from '../../hooks/useFormValidation';
 
 export const ForgotPassword: React.FC = () => {
     const navigate = useNavigate();
@@ -16,21 +18,46 @@ export const ForgotPassword: React.FC = () => {
     const [successMsg, setSuccessMsg] = useState('');
     const [loading, setLoading] = useState(false);
 
+    const step1FormRef = useRef<HTMLFormElement>(null);
+    const step2FormRef = useRef<HTMLFormElement>(null);
+
+    const step1Validation = useFormValidation<{ email: string }>({
+        containerRef: step1FormRef,
+        rules: {
+            email: (val) => (isBlank(val) ? 'Vui lòng nhập email hoặc tên đăng nhập' : undefined),
+        },
+    });
+
+    const step2Values = { otp, newPassword, confirmPassword };
+    const step2Validation = useFormValidation<typeof step2Values>({
+        containerRef: step2FormRef,
+        rules: {
+            otp: (val) => (isBlank(val) ? 'Vui lòng nhập mã xác nhận OTP' : undefined),
+            newPassword: (val) => {
+                if (isBlank(val)) return 'Vui lòng nhập mật khẩu mới';
+                if (val.length < 6) return 'Mật khẩu mới phải có ít nhất 6 ký tự';
+                return undefined;
+            },
+            confirmPassword: (val, values) => {
+                if (isBlank(val)) return 'Vui lòng xác nhận mật khẩu mới';
+                if (val !== values.newPassword) return 'Xác nhận mật khẩu mới không khớp';
+                return undefined;
+            },
+        },
+    });
+
     // Handle Step 1: Send Request
     const handleSendResetEmail = (e: React.FormEvent) => {
         e.preventDefault();
         setErrorMsg('');
         setSuccessMsg('');
-
-        if (!email.trim()) {
-            setErrorMsg('Vui lòng nhập Email hoặc Tên đăng nhập của bạn.');
-            return;
-        }
+        if (!step1Validation.validateAll({ email })) return;
 
         setLoading(true);
         setTimeout(() => {
             setLoading(false);
             setSuccessMsg('Mã xác nhận (OTP) đã được gửi tới Email của bạn.');
+            step2Validation.resetErrors();
             setStep(2);
         }, 600);
     };
@@ -39,21 +66,7 @@ export const ForgotPassword: React.FC = () => {
     const handleResetPassword = (e: React.FormEvent) => {
         e.preventDefault();
         setErrorMsg('');
-
-        if (!otp.trim()) {
-            setErrorMsg('Vui lòng nhập mã xác nhận OTP.');
-            return;
-        }
-
-        if (newPassword.length < 6) {
-            setErrorMsg('Mật khẩu mới phải có ít nhất 6 ký tự.');
-            return;
-        }
-
-        if (newPassword !== confirmPassword) {
-            setErrorMsg('Xác nhận mật khẩu mới không khớp.');
-            return;
-        }
+        if (!step2Validation.validateAll(step2Values)) return;
 
         setLoading(true);
         setTimeout(() => {
@@ -96,23 +109,32 @@ export const ForgotPassword: React.FC = () => {
 
                 {/* STEP 1: Enter Email */}
                 {step === 1 && (
-                    <form onSubmit={handleSendResetEmail} className="space-y-4">
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">
-                                Email / Tên đăng nhập <span className="text-red-500">*</span>
-                            </label>
+                    <form ref={step1FormRef} onSubmit={handleSendResetEmail} noValidate className="space-y-4">
+                        <FormField
+                            label="Email / Tên đăng nhập"
+                            required
+                            htmlFor="forgot-email"
+                            error={step1Validation.errors.email}
+                        >
                             <div className="relative">
-                                <Mail className="w-4 h-4 text-gray-400 absolute left-3 top-3.5" />
+                                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                                 <input
+                                    id="forgot-email"
                                     type="text"
                                     value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
+                                    aria-invalid={Boolean(step1Validation.errors.email)}
+                                    onBlur={() => step1Validation.handleBlur('email', { email })}
+                                    onChange={(e) => {
+                                        step1Validation.clearFieldError('email');
+                                        setEmail(e.target.value);
+                                    }}
                                     placeholder="user@example.com hoặc username"
-                                    className="w-full text-xs pl-9 pr-3 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
-                                    required
+                                    className={`w-full text-sm pl-9 pr-3 py-2.5 border bg-white rounded-md font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors ${getFieldBorderClass(
+                                        Boolean(step1Validation.errors.email)
+                                    )}`}
                                 />
                             </div>
-                        </div>
+                        </FormField>
 
                         <button
                             type="submit"
@@ -133,62 +155,89 @@ export const ForgotPassword: React.FC = () => {
 
                 {/* STEP 2: Enter OTP & New Password */}
                 {step === 2 && (
-                    <form onSubmit={handleResetPassword} className="space-y-4">
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">
-                                Mã xác nhận OTP (6 chữ số) <span className="text-red-500">*</span>
-                            </label>
+                    <form ref={step2FormRef} onSubmit={handleResetPassword} noValidate className="space-y-4">
+                        <FormField
+                            label="Mã xác nhận OTP (6 chữ số)"
+                            required
+                            htmlFor="forgot-otp"
+                            error={step2Validation.errors.otp}
+                        >
                             <input
+                                id="forgot-otp"
                                 type="text"
                                 maxLength={6}
                                 value={otp}
-                                onChange={(e) => setOtp(e.target.value)}
+                                aria-invalid={Boolean(step2Validation.errors.otp)}
+                                onBlur={() => step2Validation.handleBlur('otp', step2Values)}
+                                onChange={(e) => {
+                                    step2Validation.clearFieldError('otp');
+                                    setOtp(e.target.value);
+                                }}
                                 placeholder="123456"
-                                className="w-full text-center tracking-[8px] font-mono text-base py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                                required
+                                className={`w-full text-center tracking-[8px] font-mono text-base py-2.5 border bg-white rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors ${getFieldBorderClass(
+                                    Boolean(step2Validation.errors.otp)
+                                )}`}
                             />
-                        </div>
+                        </FormField>
 
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">
-                                Mật khẩu mới <span className="text-red-500">*</span>
-                            </label>
+                        <FormField
+                            label="Mật khẩu mới"
+                            required
+                            htmlFor="forgot-new-password"
+                            error={step2Validation.errors.newPassword}
+                        >
                             <div className="relative">
-                                <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-3.5" />
+                                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                                 <input
+                                    id="forgot-new-password"
                                     type={showPassword ? 'text' : 'password'}
                                     value={newPassword}
-                                    onChange={(e) => setNewPassword(e.target.value)}
+                                    aria-invalid={Boolean(step2Validation.errors.newPassword)}
+                                    onBlur={() => step2Validation.handleBlur('newPassword', step2Values)}
+                                    onChange={(e) => {
+                                        step2Validation.clearFieldError('newPassword');
+                                        setNewPassword(e.target.value);
+                                    }}
                                     placeholder="Tối thiểu 6 ký tự"
-                                    className="w-full text-xs pl-9 pr-10 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                                    required
+                                    className={`w-full text-sm pl-9 pr-10 py-2.5 border bg-white rounded-md font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors ${getFieldBorderClass(
+                                        Boolean(step2Validation.errors.newPassword)
+                                    )}`}
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute right-3 top-3.5 text-gray-400 hover:text-gray-600"
+                                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                                 >
                                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                                 </button>
                             </div>
-                        </div>
+                        </FormField>
 
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">
-                                Xác nhận mật khẩu mới <span className="text-red-500">*</span>
-                            </label>
+                        <FormField
+                            label="Xác nhận mật khẩu mới"
+                            required
+                            htmlFor="forgot-confirm-password"
+                            error={step2Validation.errors.confirmPassword}
+                        >
                             <div className="relative">
-                                <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-3.5" />
+                                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                                 <input
+                                    id="forgot-confirm-password"
                                     type="password"
                                     value={confirmPassword}
-                                    onChange={(e) => setConfirmPassword(e.target.value)}
+                                    aria-invalid={Boolean(step2Validation.errors.confirmPassword)}
+                                    onBlur={() => step2Validation.handleBlur('confirmPassword', step2Values)}
+                                    onChange={(e) => {
+                                        step2Validation.clearFieldError('confirmPassword');
+                                        setConfirmPassword(e.target.value);
+                                    }}
                                     placeholder="••••••••"
-                                    className="w-full text-xs pl-9 pr-3 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                                    required
+                                    className={`w-full text-sm pl-9 pr-3 py-2.5 border bg-white rounded-md font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors ${getFieldBorderClass(
+                                        Boolean(step2Validation.errors.confirmPassword)
+                                    )}`}
                                 />
                             </div>
-                        </div>
+                        </FormField>
 
                         <button
                             type="submit"

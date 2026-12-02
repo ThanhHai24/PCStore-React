@@ -12,6 +12,7 @@ export interface SpecItem {
 export interface Product {
   id: string;
   title: string;
+  imageUrl?: string;
   images: string[];
   thumbnails?: string[];
   price: string; // e.g. "136.000.000đ"

@@ -37,9 +37,15 @@ import {
   AdminModalHeader,
   AdminInput,
   AdminButton,
+  FormField,
+  getFieldBorderClass,
 } from './common/modal';
 
 export interface DynamicSpecFormProps {
+  label?: React.ReactNode;
+  required?: boolean;
+  error?: string;
+  hint?: string;
   value: string;
   onChange: (value: string) => void;
   productType?: ProductType | string;
@@ -50,6 +56,10 @@ export interface DynamicSpecFormProps {
 }
 
 export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
+  label,
+  required,
+  error,
+  hint,
   value,
   onChange,
   productType = 'COMPONENT',
@@ -614,8 +624,12 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
   // =========================================================================
   // EDIT / FORM MODE
   // =========================================================================
-  return (
-    <div className="space-y-3.5">
+  const hasError = Boolean(error);
+  const editorBody = (
+    <div
+      aria-invalid={hasError}
+      className={`space-y-3.5 ${hasError ? `p-3 rounded-md border ${getFieldBorderClass(true)}` : ''}`}
+    >
       {/* Slim Top Template Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md bg-slate-50 border border-slate-200">
         <div className="flex items-center gap-2 text-xs text-slate-700 min-w-0">
@@ -979,7 +993,7 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
                     {hasOptions && !isCustom ? (
                       <div className="flex items-center gap-1.5 w-full">
                         <select
-                          value={item.name}
+                          value={item.name ?? ''}
                           onChange={(e) => {
                             if (e.target.value === '__custom__') {
                               setCustomModeFields((prev) => ({ ...prev, [item.key]: true }));
@@ -987,20 +1001,22 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
                               handleUpdateItem(idx, 'name', e.target.value);
                             }
                           }}
-                          className="flex-1 px-3 py-1.5 rounded-md border border-slate-300 text-xs text-slate-900 bg-white focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 cursor-pointer transition-colors"
+                          className={`flex-1 px-3 py-1.5 rounded-md border border-slate-300 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 cursor-pointer transition-colors ${
+                            item.name ? 'text-slate-900' : 'text-slate-400'
+                          }`}
                         >
-                          <option value="">
-                            -- {fieldDef?.placeholder || `Chọn ${fieldDef?.label || item.key}`} --
+                          <option value="" className="text-slate-400">
+                            {fieldDef?.placeholder || `Chọn ${fieldDef?.label || item.key}...`}
                           </option>
                           {fieldDef?.options?.map((opt) => (
-                            <option key={opt} value={opt}>
+                            <option key={opt} value={opt} className="text-slate-900">
                               {opt}
                             </option>
                           ))}
                           {item.name && !fieldDef?.options?.includes(item.name) && (
-                            <option value={item.name}>{item.name}</option>
+                            <option value={item.name} className="text-slate-900">{item.name}</option>
                           )}
-                          <option value="__custom__">Nhập giá trị khác (Tự do)...</option>
+                          <option value="__custom__" className="text-slate-900">Nhập giá trị khác (Tự do)...</option>
                         </select>
                         <button
                           type="button"
@@ -1202,4 +1218,14 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
       )}
     </div>
   );
+
+  if (label || error || hint) {
+    return (
+      <FormField label={label} required={required} error={error} hint={hint}>
+        {editorBody}
+      </FormField>
+    );
+  }
+
+  return editorBody;
 };

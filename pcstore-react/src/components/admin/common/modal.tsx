@@ -10,6 +10,10 @@ import {
     AdminTextarea,
     SelectDropdown,
     SelectDropdownMenu,
+    FormField,
+    getFieldControlClass,
+    getFieldBorderClass,
+    CategoryMultiSelect,
     renderIconNode,
 } from './formElements';
 
@@ -24,6 +28,10 @@ export {
     AdminTextarea,
     SelectDropdown,
     SelectDropdownMenu,
+    FormField,
+    getFieldControlClass,
+    getFieldBorderClass,
+    CategoryMultiSelect,
     renderIconNode,
 };
 export type {
@@ -39,6 +47,9 @@ export type {
     SelectDropdownProps,
     SelectDropdownMenuProps,
     AdminTextareaProps,
+    FormFieldProps,
+    CategoryMultiSelectProps,
+    CategoryOptionItem,
 } from './formElements';
 
 export interface ModalTab {
@@ -73,6 +84,7 @@ export interface AdminModalProps {
 
     // Form & Footer
     onSubmit?: (e: React.FormEvent) => void;
+    formRef?: React.RefObject<HTMLFormElement | null>;
     footer?: React.ReactNode;
     showFooter?: boolean;
     submitText?: string;
@@ -113,6 +125,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     bodyClassName = '',
     size = 'lg',
     onSubmit,
+    formRef,
     footer,
     showFooter = true,
     submitText = 'Lưu thông tin',
@@ -292,7 +305,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             aria-modal="true"
         >
             {onSubmit ? (
-                <form onSubmit={onSubmit} className="contents">
+                <form ref={formRef} onSubmit={onSubmit} noValidate className="contents">
                     {modalContent}
                 </form>
             ) : (

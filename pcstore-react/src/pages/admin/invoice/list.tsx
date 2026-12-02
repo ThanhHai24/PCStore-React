@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useFormValidation, isBlank, isValidPhoneVN } from '../../../hooks/useFormValidation';
 import {
     Receipt,
     FileText,
@@ -348,37 +349,36 @@ export default function InvoiceList() {
         }));
     };
 
+    const createFormRef = useRef<HTMLFormElement>(null);
+    const invoiceValidation = useFormValidation<typeof createForm>({
+        containerRef: createFormRef,
+        rules: {
+            customerName: (val) => (isBlank(val) ? 'Vui lòng nhập họ tên khách hàng' : undefined),
+            customerPhone: (val) => {
+                if (isBlank(val)) return 'Vui lòng nhập số điện thoại';
+                if (!isValidPhoneVN(val)) return 'Số điện thoại không hợp lệ';
+                return undefined;
+            },
+            totalAmount: (val) => (Number(val) <= 0 ? 'Tổng tiền hàng phải lớn hơn 0' : undefined),
+            companyName: (val, values) =>
+                values.invoiceType === 'VAT_COMPANY' && isBlank(val)
+                    ? 'Vui lòng nhập tên doanh nghiệp'
+                    : undefined,
+            taxCode: (val, values) =>
+                values.invoiceType === 'VAT_COMPANY' && isBlank(val)
+                    ? 'Vui lòng nhập mã số thuế'
+                    : undefined,
+        },
+    });
+
     // Submit Create Invoice
     const handleCreateInvoice = (e: React.FormEvent) => {
         e.preventDefault();
+        if (!invoiceValidation.validateAll(createForm)) return;
+
         const totalNum = Number(createForm.totalAmount) || 0;
         const discountNum = Number(createForm.discountAmount) || 0;
         const taxRateNum = Number(createForm.taxRate) || 0;
-
-        if (!createForm.customerName.trim() || !createForm.customerPhone.trim()) {
-            addToast({
-                type: 'warning',
-                title: 'Thiếu thông tin khách hàng',
-                message: 'Vui lòng nhập đầy đủ họ tên và số điện thoại người mua hàng.',
-            });
-            return;
-        }
-        if (totalNum <= 0) {
-            addToast({
-                type: 'warning',
-                title: 'Giá trị hóa đơn không hợp lệ',
-                message: 'Tổng tiền hàng phải lớn hơn 0 ₫.',
-            });
-            return;
-        }
-        if (createForm.invoiceType === 'VAT_COMPANY' && (!createForm.companyName.trim() || !createForm.taxCode.trim())) {
-            addToast({
-                type: 'warning',
-                title: 'Thiếu thông tin VAT doanh nghiệp',
-                message: 'Vui lòng nhập Tên đơn vị và Mã số thuế khi xuất hóa đơn GTGT.',
-            });
-            return;
-        }
 
         const matchedOrder = recentOrders.find((o) => o.code === createForm.orderCode);
         const created = adminInvoiceService.createInvoice({
@@ -1509,10 +1509,14 @@ export default function InvoiceList() {
             {/* MODAL 2: PHÁT HÀNH HÓA ĐƠN MỚI */}
             <AdminModal
                 isOpen={isCreateOpen}
-                onClose={() => setIsCreateOpen(false)}
+                onClose={() => {
+                    invoiceValidation.resetErrors();
+                    setIsCreateOpen(false);
+                }}
                 title="Phát hành hóa đơn mới"
                 subtitle="Lập hóa đơn bán lẻ hoặc hóa đơn GTGT (VAT) từ đơn hàng có sẵn hoặc nhập trực tiếp"
                 size="lg"
+                formRef={createFormRef}
                 onSubmit={handleCreateInvoice}
                 submitText="Phát hành hóa đơn"
                 submitIcon={FileCheck}
@@ -1575,9 +1579,12 @@ export default function InvoiceList() {
                                     required
                                     placeholder="Nguyễn Văn A"
                                     value={createForm.customerName}
-                                    onChange={(e) =>
-                                        setCreateForm({ ...createForm, customerName: e.target.value })
-                                    }
+                                    error={invoiceValidation.errors.customerName}
+                                    onBlur={() => invoiceValidation.handleBlur('customerName', createForm)}
+                                    onChange={(e) => {
+                                        invoiceValidation.clearFieldError('customerName');
+                                        setCreateForm({ ...createForm, customerName: e.target.value });
+                                    }}
                                 />
                             </div>
                             <div className="md:col-span-6">
@@ -1586,9 +1593,12 @@ export default function InvoiceList() {
                                     required
                                     placeholder="0987654321"
                                     value={createForm.customerPhone}
-                                    onChange={(e) =>
-                                        setCreateForm({ ...createForm, customerPhone: e.target.value })
-                                    }
+                                    error={invoiceValidation.errors.customerPhone}
+                                    onBlur={() => invoiceValidation.handleBlur('customerPhone', createForm)}
+                                    onChange={(e) => {
+                                        invoiceValidation.clearFieldError('customerPhone');
+                                        setCreateForm({ ...createForm, customerPhone: e.target.value });
+                                    }}
                                     className="font-mono tabular-nums"
                                 />
                             </div>
@@ -1628,9 +1638,12 @@ export default function InvoiceList() {
                                             required
                                             placeholder="Công ty Cổ phần..."
                                             value={createForm.companyName}
-                                            onChange={(e) =>
-                                                setCreateForm({ ...createForm, companyName: e.target.value })
-                                            }
+                                            error={invoiceValidation.errors.companyName}
+                                            onBlur={() => invoiceValidation.handleBlur('companyName', createForm)}
+                                            onChange={(e) => {
+                                                invoiceValidation.clearFieldError('companyName');
+                                                setCreateForm({ ...createForm, companyName: e.target.value });
+                                            }}
                                         />
                                     </div>
                                     <div className="md:col-span-4">
@@ -1639,9 +1652,12 @@ export default function InvoiceList() {
                                             required
                                             placeholder="010xxxxxxx"
                                             value={createForm.taxCode}
-                                            onChange={(e) =>
-                                                setCreateForm({ ...createForm, taxCode: e.target.value })
-                                            }
+                                            error={invoiceValidation.errors.taxCode}
+                                            onBlur={() => invoiceValidation.handleBlur('taxCode', createForm)}
+                                            onChange={(e) => {
+                                                invoiceValidation.clearFieldError('taxCode');
+                                                setCreateForm({ ...createForm, taxCode: e.target.value });
+                                            }}
                                             className="font-mono tabular-nums"
                                         />
                                     </div>
@@ -1667,9 +1683,12 @@ export default function InvoiceList() {
                                     required
                                     min={0}
                                     value={createForm.totalAmount}
-                                    onChange={(e) =>
-                                        setCreateForm({ ...createForm, totalAmount: e.target.value })
-                                    }
+                                    error={invoiceValidation.errors.totalAmount}
+                                    onBlur={() => invoiceValidation.handleBlur('totalAmount', createForm)}
+                                    onChange={(e) => {
+                                        invoiceValidation.clearFieldError('totalAmount');
+                                        setCreateForm({ ...createForm, totalAmount: e.target.value });
+                                    }}
                                     className="font-mono tabular-nums"
                                 />
                             </div>

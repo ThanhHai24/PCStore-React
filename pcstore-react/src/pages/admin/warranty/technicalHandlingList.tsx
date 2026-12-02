@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useFormValidation } from '../../../hooks/useFormValidation';
 import {
     Wrench,
     CheckCircle2,
@@ -176,7 +177,7 @@ export default function TechnicalHandlingList() {
     // Open Handling Modal
     const handleOpenHandling = (r: WarrantyRequestItem) => {
         setSelectedRequest(r);
-        setTechId(r.technicianId ? String(r.technicianId) : (technicians[0] ? String(technicians[0].id) : ''));
+        setTechId(r.technicianId ? String(r.technicianId) : '');
         setFaultType(r.faultType || 'MANUFACTURER');
         setInspectionNotes(r.inspectionNotes || '');
         setSolution(r.solution || '');
@@ -184,12 +185,23 @@ export default function TechnicalHandlingList() {
         setSparePartProductId('');
         setSparePartQty(1);
         setSparePartCost(0);
+        handlingValidation.resetErrors();
+        partValidation.resetErrors();
         setIsHandlingOpen(true);
     };
+
+    const handlingFormRef = useRef<HTMLDivElement>(null);
+    const handlingValidation = useFormValidation<{ techId: string }>({
+        containerRef: handlingFormRef,
+        rules: {
+            techId: (val) => (!val ? 'Vui lòng chọn kỹ thuật viên phụ trách' : undefined),
+        },
+    });
 
     // Submit Handling Update
     const handleSubmitHandling = async () => {
         if (!selectedRequest) return;
+        if (!handlingValidation.validateAll({ techId })) return;
         setIsSubmitting(true);
         try {
             const tech = technicians.find((t) => String(t.id) === techId);
@@ -222,18 +234,27 @@ export default function TechnicalHandlingList() {
         }
     };
 
+    const partSectionRef = useRef<HTMLDivElement>(null);
+    const partValidation = useFormValidation<{
+        sparePartProductId: string;
+        sparePartQty: number;
+    }>({
+        containerRef: partSectionRef,
+        rules: {
+            sparePartProductId: (val) =>
+                !val || Number.isNaN(Number(val)) || Number(val) <= 0
+                    ? 'Vui lòng chọn linh kiện thay thế'
+                    : undefined,
+            sparePartQty: (val) =>
+                !val || Number(val) < 1 ? 'Số lượng phải lớn hơn hoặc bằng 1' : undefined,
+        },
+    });
+
     // Add Spare Part to Request
     const handleAddPart = async () => {
         if (!selectedRequest) return;
+        if (!partValidation.validateAll({ sparePartProductId, sparePartQty })) return;
         const parsedProductId = Number(sparePartProductId);
-        if (!sparePartProductId || isNaN(parsedProductId) || parsedProductId <= 0) {
-            addToast({ type: 'warning', title: 'Thiếu linh kiện', message: 'Vui lòng chọn linh kiện thay thế từ danh mục sản phẩm.' });
-            return;
-        }
-        if (!sparePartQty || sparePartQty < 1) {
-            addToast({ type: 'warning', title: 'Số lượng không hợp lệ', message: 'Số lượng linh kiện phải lớn hơn hoặc bằng 1.' });
-            return;
-        }
 
         setIsAddingPart(true);
         try {
@@ -614,7 +635,7 @@ export default function TechnicalHandlingList() {
                     />
                 }
             >
-                <div className="space-y-4">
+                <div ref={handlingFormRef} className="space-y-4">
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 bg-slate-50/60 rounded-md border border-slate-200 text-xs">
                         <div>
                             <div className="text-slate-500">Mã phiếu</div>
@@ -641,14 +662,18 @@ export default function TechnicalHandlingList() {
 
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                         <div className="md:col-span-4">
-                            <AdminLabel required>Kỹ thuật viên phụ trách</AdminLabel>
                             <AdminSelect
+                                label="Kỹ thuật viên phụ trách"
+                                placeholder="Chọn kỹ thuật viên..."
+                                required
                                 value={techId}
-                                onChange={(e) => setTechId(e.target.value)}
-                                options={[
-                                    { label: '-- Chọn kỹ thuật viên --', value: '' },
-                                    ...technicians.map((t) => ({ label: t.name, value: String(t.id) })),
-                                ]}
+                                error={handlingValidation.errors.techId}
+                                onBlur={() => handlingValidation.handleBlur('techId', { techId })}
+                                onChange={(e) => {
+                                    handlingValidation.clearFieldError('techId');
+                                    setTechId(e.target.value);
+                                }}
+                                options={technicians.map((t) => ({ label: t.name, value: String(t.id) }))}
                             />
                         </div>
 
@@ -702,7 +727,7 @@ export default function TechnicalHandlingList() {
                     </div>
 
                     {/* Section Add Spare Part quickly */}
-                    <div className="border-t border-slate-200 pt-4">
+                    <div ref={partSectionRef} className="border-t border-slate-200 pt-4">
                         <div className="text-xs font-semibold text-slate-900 uppercase tracking-wider mb-3 flex items-center justify-between">
                             <span>Linh kiện xuất dùng cho ca này</span>
                             <span className="text-slate-500 font-normal normal-case tabular-nums">
@@ -710,35 +735,47 @@ export default function TechnicalHandlingList() {
                             </span>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
                             <div className="md:col-span-6">
-                                <AdminLabel>Chọn linh kiện từ kho</AdminLabel>
                                 <AdminSelect
+                                    label="Chọn linh kiện từ kho"
+                                    placeholder="Chọn sản phẩm / linh kiện..."
+                                    required
                                     value={sparePartProductId}
+                                    error={partValidation.errors.sparePartProductId}
+                                    onBlur={() =>
+                                        partValidation.handleBlur('sparePartProductId', {
+                                            sparePartProductId,
+                                            sparePartQty,
+                                        })
+                                    }
                                     onChange={(e) => {
                                         const val = e.target.value;
+                                        partValidation.clearFieldError('sparePartProductId');
                                         setSparePartProductId(val);
                                         const matched = catalogProducts.find((p) => String(p.id) === val);
                                         if (matched && matched.price !== undefined) {
                                             setSparePartCost(matched.price);
                                         }
                                     }}
-                                    options={[
-                                        { label: '-- Chọn sản phẩm / linh kiện --', value: '' },
-                                        ...catalogProducts.map((p) => ({
-                                            label: `${p.code ? `[${p.code}] ` : ''}${p.name}`,
-                                            value: String(p.id),
-                                        })),
-                                    ]}
+                                    options={catalogProducts.map((p) => ({
+                                        label: `${p.code ? `[${p.code}] ` : ''}${p.name}`,
+                                        value: String(p.id),
+                                    }))}
                                 />
                             </div>
                             <div className="md:col-span-2">
-                                <AdminLabel>SL</AdminLabel>
                                 <AdminInput
+                                    label="SL"
                                     type="number"
                                     min={1}
                                     value={sparePartQty}
-                                    onChange={(e) => setSparePartQty(Math.max(1, Number(e.target.value) || 1))}
+                                    error={partValidation.errors.sparePartQty}
+                                    onBlur={() => partValidation.handleBlur('sparePartQty', { sparePartProductId, sparePartQty })}
+                                    onChange={(e) => {
+                                        partValidation.clearFieldError('sparePartQty');
+                                        setSparePartQty(Math.max(1, Number(e.target.value) || 1));
+                                    }}
                                     className="font-mono tabular-nums"
                                 />
                             </div>

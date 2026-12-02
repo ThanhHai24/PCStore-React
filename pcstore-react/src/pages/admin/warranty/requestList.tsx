@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import {
     ClipboardList,
     Plus,
@@ -126,12 +127,11 @@ export default function WarrantyRequestList() {
         try {
             const res = await adminWarrantyService.getAllWarranties({ size: 100 });
             setWarrantyCandidates(res.content || []);
-            if (res.content?.length > 0) {
-                setSelectedWarrantyId(String(res.content[0].id));
-            }
+            setSelectedWarrantyId('');
             setIssueDescription('');
             setIntakeAccessories('Thân máy, vỏ hộp, phụ kiện theo máy');
             setDeviceCondition('Ngoại quan đẹp, tem bảo hành niêm phong nguyên vẹn');
+            createValidation.resetErrors();
             setIsCreateOpen(true);
         } catch (err: any) {
             addToast({
@@ -142,16 +142,22 @@ export default function WarrantyRequestList() {
         }
     };
 
+    const createFormRef = useRef<HTMLFormElement>(null);
+    const createValidation = useFormValidation<{
+        selectedWarrantyId: string;
+        issueDescription: string;
+    }>({
+        containerRef: createFormRef,
+        rules: {
+            selectedWarrantyId: (val) => (isBlank(val) ? 'Vui lòng chọn thiết bị được bảo hành' : undefined),
+            issueDescription: (val) => (isBlank(val) ? 'Vui lòng nhập mô tả hiện tượng lỗi' : undefined),
+        },
+    });
+
     // Submit Create
-    const handleSubmitCreate = async () => {
-        if (!selectedWarrantyId) {
-            addToast({ type: 'warning', title: 'Thiếu thiết bị bảo hành', message: 'Vui lòng chọn thiết bị được bảo hành.' });
-            return;
-        }
-        if (!issueDescription.trim()) {
-            addToast({ type: 'warning', title: 'Thiếu mô tả lỗi', message: 'Vui lòng nhập mô tả hiện tượng lỗi.' });
-            return;
-        }
+    const handleSubmitCreate = async (e?: React.FormEvent) => {
+        e?.preventDefault();
+        if (!createValidation.validateAll({ selectedWarrantyId, issueDescription })) return;
 
         setIsSubmitting(true);
         try {
@@ -577,8 +583,15 @@ export default function WarrantyRequestList() {
                         <div className="md:col-span-12">
                             <AdminLabel required>Chọn thiết bị / Số serial cần bảo hành</AdminLabel>
                             <AdminSelect
+                                required
+                                placeholder="Chọn thiết bị / Số serial cần bảo hành..."
                                 value={selectedWarrantyId}
-                                onChange={(e) => setSelectedWarrantyId(e.target.value)}
+                                error={createValidation.errors.selectedWarrantyId}
+                                onBlur={() => createValidation.handleBlur('selectedWarrantyId', { selectedWarrantyId, issueDescription })}
+                                onChange={(e) => {
+                                    createValidation.clearFieldError('selectedWarrantyId');
+                                    setSelectedWarrantyId(e.target.value);
+                                }}
                                 options={warrantyCandidates.map((w) => ({
                                     label: `[${w.serialNumber}] - ${w.productName} (Khách: ${w.customerName})`,
                                     value: String(w.id),
@@ -624,12 +637,18 @@ export default function WarrantyRequestList() {
 
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                         <div className="md:col-span-12">
-                            <AdminLabel required>Mô tả hiện tượng lỗi khách hàng phản ánh</AdminLabel>
                             <AdminTextarea
+                                label="Mô tả hiện tượng lỗi khách hàng phản ánh"
+                                required
                                 rows={3}
                                 placeholder="Mô tả chi tiết: máy không lên hình, sập nguồn ngẫu nhiên, cổng mạng không nhận..."
                                 value={issueDescription}
-                                onChange={(e) => setIssueDescription(e.target.value)}
+                                error={createValidation.errors.issueDescription}
+                                onBlur={() => createValidation.handleBlur('issueDescription', { selectedWarrantyId, issueDescription })}
+                                onChange={(e) => {
+                                    createValidation.clearFieldError('issueDescription');
+                                    setIssueDescription(e.target.value);
+                                }}
                             />
                         </div>
 

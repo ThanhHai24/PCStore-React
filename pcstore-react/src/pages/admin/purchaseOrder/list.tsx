@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { escapeHtml } from '../../../utils/sanitize';
 import {
@@ -53,6 +53,7 @@ import {
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
+import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import { Can } from '../../../components/auth/Can';
 import { usePermission } from '../../../hooks/usePermission';
 import { PERMISSIONS } from '../../../config/rbac';
@@ -305,6 +306,36 @@ export default function PurchaseOrderList() {
     const [deleteTargetOrder, setDeleteTargetOrder] = useState<PurchaseOrderItemUI | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
 
+    const poFormRef = useRef<HTMLFormElement>(null);
+    const poValidation = useFormValidation<{
+        code: string;
+        supplierId: number;
+        items: FormOrderItemRow[];
+    }>({
+        containerRef: poFormRef,
+        fieldTabMap: {
+            code: 'general',
+            supplierId: 'general',
+            items: 'items',
+        },
+        onSwitchTab: (tab) => setActiveFormTab(tab as any),
+        rules: {
+            code: (val) => (isBlank(val) ? 'Vui lòng nhập mã đơn nhập hàng' : undefined),
+            supplierId: (val) => (!val || Number(val) <= 0 ? 'Vui lòng chọn nhà cung cấp' : undefined),
+            items: (items) => {
+                for (const it of items || []) {
+                    if (it.quantityOrder <= 0) {
+                        return `Số lượng đặt của "${it.productName}" phải lớn hơn 0`;
+                    }
+                    if (it.unitCost < 0) {
+                        return `Đơn giá của "${it.productName}" không được âm`;
+                    }
+                }
+                return undefined;
+            },
+        },
+    });
+
     // Map dictionaries
     const supplierMap = useMemo(() => {
         const map = new Map<number, SupplierResponse>();
@@ -509,9 +540,10 @@ export default function PurchaseOrderList() {
         setAddForm({
             ...initialAddForm,
             code: generateNewOrderCode(),
-            supplierId: suppliers.length > 0 ? suppliers[0].id : 0,
+            supplierId: 0,
         });
         setActiveFormTab('general');
+        poValidation.resetErrors();
         setIsAddModalOpen(true);
     };
 
@@ -566,6 +598,7 @@ export default function PurchaseOrderList() {
             items: rows,
         });
         setActiveFormTab('general');
+        poValidation.resetErrors();
         setIsEditModalOpen(true);
     };
 
@@ -650,36 +683,27 @@ export default function PurchaseOrderList() {
      * Lưu thêm mới đơn nhập
      */
     const handleSaveAdd = async (sendForApproval = false) => {
+        const isValid = poValidation.validateAll(addForm, {
+            code: (val) => (isBlank(val) ? 'Vui lòng nhập mã đơn nhập hàng' : undefined),
+            supplierId: (val) => (!val || Number(val) <= 0 ? 'Vui lòng chọn nhà cung cấp' : undefined),
+            items: (items) => {
+                if (sendForApproval && (!items || items.length === 0)) {
+                    return 'Đơn cần có ít nhất 1 mặt hàng để gửi duyệt';
+                }
+                for (const it of items || []) {
+                    if (it.quantityOrder <= 0) {
+                        return `Số lượng đặt của "${it.productName}" phải lớn hơn 0`;
+                    }
+                    if (it.unitCost < 0) {
+                        return `Đơn giá của "${it.productName}" không được âm`;
+                    }
+                }
+                return undefined;
+            },
+        });
+        if (!isValid) return;
+
         const trimmedCode = addForm.code.trim().toUpperCase();
-        if (!trimmedCode) {
-            toast.error('Vui lòng nhập mã đơn nhập hàng', 'Thiếu thông tin');
-            setActiveFormTab('general');
-            return;
-        }
-        if (!addForm.supplierId) {
-            toast.error('Vui lòng chọn nhà cung cấp hợp tác', 'Thiếu thông tin');
-            setActiveFormTab('general');
-            return;
-        }
-
-        if (sendForApproval && addForm.items.length === 0) {
-            toast.error('Đơn cần có ít nhất 1 mặt hàng để gửi duyệt.', 'Danh sách trống');
-            setActiveFormTab('items');
-            return;
-        }
-
-        for (const it of addForm.items) {
-            if (it.quantityOrder <= 0) {
-                toast.error(`Số lượng đặt của "${it.productName}" phải lớn hơn 0.`, 'Số lượng không hợp lệ');
-                setActiveFormTab('items');
-                return;
-            }
-            if (it.unitCost < 0) {
-                toast.error(`Đơn giá của "${it.productName}" không được âm.`, 'Đơn giá không hợp lệ');
-                setActiveFormTab('items');
-                return;
-            }
-        }
 
         setIsSubmitting(true);
         try {
@@ -723,31 +747,9 @@ export default function PurchaseOrderList() {
      */
     const handleSaveEdit = async () => {
         if (!editForm) return;
+        if (!poValidation.validateAll(editForm)) return;
 
         const trimmedCode = editForm.code.trim().toUpperCase();
-        if (!trimmedCode) {
-            toast.error('Vui lòng nhập mã đơn nhập hàng', 'Thiếu thông tin');
-            setActiveFormTab('general');
-            return;
-        }
-        if (!editForm.supplierId) {
-            toast.error('Vui lòng chọn nhà cung cấp', 'Thiếu thông tin');
-            setActiveFormTab('general');
-            return;
-        }
-
-        for (const it of editForm.items) {
-            if (it.quantityOrder <= 0) {
-                toast.error(`Số lượng đặt của "${it.productName}" phải lớn hơn 0.`, 'Số lượng không hợp lệ');
-                setActiveFormTab('items');
-                return;
-            }
-            if (it.unitCost < 0) {
-                toast.error(`Đơn giá của "${it.productName}" không được âm.`, 'Đơn giá không hợp lệ');
-                setActiveFormTab('items');
-                return;
-            }
-        }
 
         setIsSubmitting(true);
         try {
@@ -1864,7 +1866,15 @@ export default function PurchaseOrderList() {
                     onTabChange={(t) => setActiveFormTab(t as any)}
                     isSubmitting={isSubmitting}
                     submitText={isEditModalOpen ? 'Cập nhật đơn đặt hàng' : 'Tạo đơn đặt hàng'}
-                    onSubmit={() => (isEditModalOpen ? handleSaveEdit() : handleSaveAdd(false))}
+                    formRef={poFormRef}
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (isEditModalOpen) {
+                            handleSaveEdit();
+                        } else {
+                            handleSaveAdd(false);
+                        }
+                    }}
                     footer={
                         <AdminModalFooter className="justify-between">
                             <div className="text-xs text-slate-600 tabular-nums">
@@ -1936,35 +1946,46 @@ export default function PurchaseOrderList() {
                             {/* Order Code */}
                             <div className="md:col-span-5">
                                 <AdminLabel required>Mã đơn nhập (PO Code)</AdminLabel>
-                                <div className="flex items-center gap-2">
-                                    <AdminInput
-                                        type="text"
-                                        value={isEditModalOpen && editForm ? editForm.code : addForm.code}
-                                        onChange={(e) => {
-                                            const val = e.target.value.toUpperCase();
-                                            if (isEditModalOpen && editForm) {
-                                                setEditForm({ ...editForm, code: val });
-                                            } else {
-                                                setAddForm({ ...addForm, code: val });
+                                <div className="flex items-start gap-2">
+                                    <div className="flex-1 min-w-0">
+                                        <AdminInput
+                                            type="text"
+                                            value={isEditModalOpen && editForm ? editForm.code : addForm.code}
+                                            error={poValidation.errors.code}
+                                            onBlur={() =>
+                                                poValidation.handleBlur(
+                                                    'code',
+                                                    isEditModalOpen && editForm ? editForm : addForm
+                                                )
                                             }
-                                        }}
-                                        placeholder="PO-YYYYMMDD-XXX"
-                                        className="font-mono font-semibold tabular-nums"
-                                        required
-                                    />
+                                            onChange={(e) => {
+                                                const val = e.target.value.toUpperCase();
+                                                poValidation.clearFieldError('code');
+                                                if (isEditModalOpen && editForm) {
+                                                    setEditForm({ ...editForm, code: val });
+                                                } else {
+                                                    setAddForm({ ...addForm, code: val });
+                                                }
+                                            }}
+                                            placeholder="PO-YYYYMMDD-XXX"
+                                            className="font-mono font-semibold tabular-nums"
+                                            required
+                                        />
+                                    </div>
                                     <AdminButton
                                         type="button"
                                         variant="secondary"
                                         size="sm"
                                         onClick={() => {
                                             const newCode = generateNewOrderCode();
+                                            poValidation.clearFieldError('code');
                                             if (isEditModalOpen && editForm) {
                                                 setEditForm({ ...editForm, code: newCode });
                                             } else {
                                                 setAddForm({ ...addForm, code: newCode });
                                             }
                                         }}
-                                        className="shrink-0"
+                                        className="shrink-0 mt-0.5"
                                         title="Sinh mã tự động"
                                     >
                                         Sinh mã
@@ -1974,15 +1995,24 @@ export default function PurchaseOrderList() {
 
                             {/* Supplier Select */}
                             <div className="md:col-span-6">
-                                <AdminLabel required>Nhà cung cấp</AdminLabel>
                                 <AdminSelect
+                                    label="Nhà cung cấp"
+                                    placeholder="Chọn nhà cung cấp..."
                                     value={
-                                        isEditModalOpen && editForm
+                                        (isEditModalOpen && editForm
                                             ? editForm.supplierId
-                                            : addForm.supplierId
+                                            : addForm.supplierId) || ''
+                                    }
+                                    error={poValidation.errors.supplierId}
+                                    onBlur={() =>
+                                        poValidation.handleBlur(
+                                            'supplierId',
+                                            isEditModalOpen && editForm ? editForm : addForm
+                                        )
                                     }
                                     onChange={(e) => {
-                                        const sid = Number(e.target.value);
+                                        const sid = Number(e.target.value) || 0;
+                                        if (sid > 0) poValidation.clearFieldError('supplierId');
                                         if (isEditModalOpen && editForm) {
                                             setEditForm({ ...editForm, supplierId: sid });
                                         } else {
@@ -1991,7 +2021,6 @@ export default function PurchaseOrderList() {
                                     }}
                                     required
                                 >
-                                    <option value={0}>-- Chọn nhà cung cấp --</option>
                                     {suppliers.map((s) => (
                                         <option key={s.id} value={s.id}>
                                             {s.name} ({s.code})
@@ -2092,9 +2121,10 @@ export default function PurchaseOrderList() {
                             </div>
 
                             {/* Items Table */}
+                            <div data-field-error={poValidation.errors.items ? 'true' : undefined}>
                             {((isEditModalOpen && editForm ? editForm.items : addForm.items) || [])
                                 .length === 0 ? (
-                                <div className="p-8 text-center border border-dashed border-slate-300 rounded-md bg-slate-50/70 space-y-2">
+                                <div className={`p-8 text-center border border-dashed rounded-md bg-slate-50/70 space-y-2 ${poValidation.errors.items ? 'border-red-500' : 'border-slate-300'}`}>
                                     <Package className="w-7 h-7 text-slate-400 mx-auto" />
                                     <p className="text-xs text-slate-500">
                                         Chưa có mặt hàng nào trong đơn đặt này.
@@ -2159,15 +2189,21 @@ export default function PurchaseOrderList() {
                                                         <input
                                                             type="number"
                                                             min={1}
+                                                            aria-invalid={item.quantityOrder <= 0 && Boolean(poValidation.errors.items)}
                                                             value={item.quantityOrder}
-                                                            onChange={(e) =>
+                                                            onChange={(e) => {
+                                                                poValidation.clearFieldError('items');
                                                                 handleUpdateFormItem(
                                                                     item.productId,
                                                                     'quantityOrder',
                                                                     parseInt(e.target.value) || 0
-                                                                )
-                                                            }
-                                                            className="w-20 px-2 py-1 text-right font-medium tabular-nums rounded-md border border-slate-300 text-xs focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
+                                                                );
+                                                            }}
+                                                            className={`w-20 px-2 py-1 text-right font-medium tabular-nums rounded-md border text-xs focus:outline-none focus:ring-1 ${
+                                                                item.quantityOrder <= 0 && poValidation.errors.items
+                                                                    ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20'
+                                                                    : 'border-slate-300 focus:ring-blue-600/20 focus:border-blue-600'
+                                                            }`}
                                                         />
                                                     </td>
                                                     <td className="py-2 px-3 text-right">
@@ -2207,6 +2243,12 @@ export default function PurchaseOrderList() {
                                     </table>
                                 </div>
                             )}
+                            {poValidation.errors.items && (
+                                <p role="alert" className="text-xs text-red-600 mt-1 leading-tight">
+                                    {poValidation.errors.items}
+                                </p>
+                            )}
+                            </div>
                         </div>
                     )}
                 </AdminModal>

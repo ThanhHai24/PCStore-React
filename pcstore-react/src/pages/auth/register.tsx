@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom'
+import React, { useState, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { User, Lock, Mail, Phone, AtSign, Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { FormField, getFieldBorderClass } from '../../components/common/FormField';
+import { useFormValidation, isBlank, isValidEmail, isValidPhoneVN } from '../../hooks/useFormValidation';
 
 export const Register: React.FC = () => {
     const { register } = useAuth();
@@ -19,36 +21,43 @@ export const Register: React.FC = () => {
     const [errorMsg, setErrorMsg] = useState('');
     const [isRegistering, setIsRegistering] = useState(false);
 
+    const formRef = useRef<HTMLFormElement>(null);
+    const formValues = { fullName, username, email, phone, password, confirmPassword };
+    const validation = useFormValidation<typeof formValues>({
+        containerRef: formRef,
+        rules: {
+            fullName: (val) => (isBlank(val) ? 'Vui lòng nhập họ và tên' : undefined),
+            username: (val) => (isBlank(val) ? 'Vui lòng nhập tên đăng nhập' : undefined),
+            email: (val) => {
+                if (isBlank(val)) return 'Vui lòng nhập địa chỉ email';
+                if (!isValidEmail(val)) return 'Định dạng email không hợp lệ';
+                return undefined;
+            },
+            phone: (val) => {
+                if (isBlank(val)) return undefined;
+                return !isValidPhoneVN(val) ? 'Số điện thoại không hợp lệ' : undefined;
+            },
+            password: (val) => {
+                if (isBlank(val)) return 'Vui lòng nhập mật khẩu';
+                if (val.length < 8) return 'Mật khẩu phải có ít nhất 8 ký tự';
+                const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)[A-Za-z\d@$!%*?&]{8,}$/;
+                if (!passwordRegex.test(val)) {
+                    return 'Mật khẩu phải gồm chữ hoa, chữ thường và số';
+                }
+                return undefined;
+            },
+            confirmPassword: (val, values) => {
+                if (isBlank(val)) return 'Vui lòng xác nhận mật khẩu';
+                if (val !== values.password) return 'Xác nhận mật khẩu không khớp';
+                return undefined;
+            },
+        },
+    });
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setErrorMsg('');
-
-        if (!fullName.trim() || !username.trim() || !email.trim() || !password) {
-            setErrorMsg('Vui lòng điền đầy đủ các thông tin bắt buộc.');
-            return;
-        }
-
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(email.trim())) {
-            setErrorMsg('Định dạng email không hợp lệ.');
-            return;
-        }
-
-        if (password.length < 8) {
-            setErrorMsg('Mật khẩu phải chứa ít nhất 8 ký tự.');
-            return;
-        }
-
-        const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)[A-Za-z\d@$!%*?&]{8,}$/;
-        if (!passwordRegex.test(password)) {
-            setErrorMsg('Mật khẩu phải chứa ít nhất 8 ký tự, bao gồm chữ hoa, chữ thường và số.');
-            return;
-        }
-
-        if (password !== confirmPassword) {
-            setErrorMsg('Xác nhận mật khẩu không khớp.');
-            return;
-        }
+        if (!validation.validateAll(formValues)) return;
 
         setIsRegistering(true);
         try {
@@ -85,119 +94,175 @@ export const Register: React.FC = () => {
                     </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">
-                            Họ và tên <span className="text-red-500">*</span>
-                        </label>
+                <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-4">
+                    <FormField
+                        label="Họ và tên"
+                        required
+                        htmlFor="reg-fullname"
+                        error={validation.errors.fullName}
+                    >
                         <div className="relative">
-                            <User className="w-4 h-4 text-gray-400 absolute left-3 top-3.5" />
+                            <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                             <input
+                                id="reg-fullname"
                                 type="text"
                                 value={fullName}
-                                onChange={(e) => setFullName(e.target.value)}
+                                aria-invalid={Boolean(validation.errors.fullName)}
+                                onBlur={() => validation.handleBlur('fullName', formValues)}
+                                onChange={(e) => {
+                                    validation.clearFieldError('fullName');
+                                    setFullName(e.target.value);
+                                }}
                                 placeholder="Nguyễn Văn A"
-                                className="w-full text-xs pl-9 pr-3 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent focus:outline-none transition-all"
-                                required
+                                className={`w-full text-sm pl-9 pr-3 py-2.5 border bg-white rounded-md font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors ${getFieldBorderClass(
+                                    Boolean(validation.errors.fullName)
+                                )}`}
                             />
                         </div>
-                    </div>
+                    </FormField>
 
-                    <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">
-                            Tên đăng nhập (Username) <span className="text-red-500">*</span>
-                        </label>
+                    <FormField
+                        label="Tên đăng nhập (Username)"
+                        required
+                        htmlFor="reg-username"
+                        error={validation.errors.username}
+                    >
                         <div className="relative">
-                            <AtSign className="w-4 h-4 text-gray-400 absolute left-3 top-3.5" />
+                            <AtSign className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                             <input
+                                id="reg-username"
                                 type="text"
                                 value={username}
-                                onChange={(e) => setUsername(e.target.value)}
+                                aria-invalid={Boolean(validation.errors.username)}
+                                onBlur={() => validation.handleBlur('username', formValues)}
+                                onChange={(e) => {
+                                    validation.clearFieldError('username');
+                                    setUsername(e.target.value);
+                                }}
                                 placeholder="nguyenvana"
-                                className="w-full text-xs pl-9 pr-3 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent focus:outline-none transition-all"
-                                required
+                                className={`w-full text-sm pl-9 pr-3 py-2.5 border bg-white rounded-md font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors ${getFieldBorderClass(
+                                    Boolean(validation.errors.username)
+                                )}`}
                             />
                         </div>
-                    </div>
+                    </FormField>
 
-                    <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">
-                            Email <span className="text-red-500">*</span>
-                        </label>
+                    <FormField
+                        label="Email"
+                        required
+                        htmlFor="reg-email"
+                        error={validation.errors.email}
+                    >
                         <div className="relative">
-                            <Mail className="w-4 h-4 text-gray-400 absolute left-3 top-3.5" />
+                            <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                             <input
+                                id="reg-email"
                                 type="email"
                                 value={email}
-                                onChange={(e) => setEmail(e.target.value)}
+                                aria-invalid={Boolean(validation.errors.email)}
+                                onBlur={() => validation.handleBlur('email', formValues)}
+                                onChange={(e) => {
+                                    validation.clearFieldError('email');
+                                    setEmail(e.target.value);
+                                }}
                                 placeholder="user@example.com"
-                                className="w-full text-xs pl-9 pr-3 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent focus:outline-none transition-all"
-                                required
+                                className={`w-full text-sm pl-9 pr-3 py-2.5 border bg-white rounded-md font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors ${getFieldBorderClass(
+                                    Boolean(validation.errors.email)
+                                )}`}
                             />
                         </div>
-                    </div>
+                    </FormField>
 
-                    <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">Số điện thoại</label>
+                    <FormField
+                        label="Số điện thoại"
+                        htmlFor="reg-phone"
+                        error={validation.errors.phone}
+                    >
                         <div className="relative">
-                            <Phone className="w-4 h-4 text-gray-400 absolute left-3 top-3.5" />
+                            <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                             <input
-                                type="text"
+                                id="reg-phone"
+                                type="tel"
                                 value={phone}
-                                onChange={(e) => setPhone(e.target.value)}
+                                aria-invalid={Boolean(validation.errors.phone)}
+                                onBlur={() => validation.handleBlur('phone', formValues)}
+                                onChange={(e) => {
+                                    validation.clearFieldError('phone');
+                                    setPhone(e.target.value);
+                                }}
                                 placeholder="0987654321"
-                                className="w-full text-xs pl-9 pr-3 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                                className={`w-full text-sm pl-9 pr-3 py-2.5 border bg-white rounded-md font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors ${getFieldBorderClass(
+                                    Boolean(validation.errors.phone)
+                                )}`}
                             />
                         </div>
-                    </div>
+                    </FormField>
 
-                    <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">
-                            Mật khẩu <span className="text-red-500">*</span>
-                        </label>
+                    <FormField
+                        label="Mật khẩu"
+                        required
+                        htmlFor="reg-password"
+                        error={validation.errors.password}
+                    >
                         <div className="relative">
-                            <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-3.5" />
+                            <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                             <input
+                                id="reg-password"
                                 type={showPassword ? 'text' : 'password'}
                                 value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                placeholder="•••••••• (tối thiểu 6 ký tự)"
-                                className="w-full text-xs pl-9 pr-10 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent focus:outline-none transition-all"
-                                required
+                                aria-invalid={Boolean(validation.errors.password)}
+                                onBlur={() => validation.handleBlur('password', formValues)}
+                                onChange={(e) => {
+                                    validation.clearFieldError('password');
+                                    setPassword(e.target.value);
+                                }}
+                                placeholder="•••••••• (tối thiểu 8 ký tự)"
+                                className={`w-full text-sm pl-9 pr-10 py-2.5 border bg-white rounded-md font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors ${getFieldBorderClass(
+                                    Boolean(validation.errors.password)
+                                )}`}
                             />
                             <button
                                 type="button"
                                 onClick={() => setShowPassword(!showPassword)}
-                                className="absolute right-3 top-3.5 text-gray-400 hover:text-gray-600"
+                                className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                             >
                                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                             </button>
                         </div>
-                    </div>
+                    </FormField>
 
-                    <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">
-                            Xác nhận mật khẩu <span className="text-red-500">*</span>
-                        </label>
+                    <FormField
+                        label="Xác nhận mật khẩu"
+                        required
+                        htmlFor="reg-confirm-password"
+                        error={validation.errors.confirmPassword}
+                    >
                         <div className="relative">
-                            <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-3.5" />
+                            <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                             <input
+                                id="reg-confirm-password"
                                 type={showConfirmPassword ? 'text' : 'password'}
                                 value={confirmPassword}
-                                onChange={(e) => setConfirmPassword(e.target.value)}
+                                aria-invalid={Boolean(validation.errors.confirmPassword)}
+                                onBlur={() => validation.handleBlur('confirmPassword', formValues)}
+                                onChange={(e) => {
+                                    validation.clearFieldError('confirmPassword');
+                                    setConfirmPassword(e.target.value);
+                                }}
                                 placeholder="••••••••"
-                                className="w-full text-xs pl-9 pr-10 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent focus:outline-none transition-all"
-                                required
+                                className={`w-full text-sm pl-9 pr-10 py-2.5 border bg-white rounded-md font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors ${getFieldBorderClass(
+                                    Boolean(validation.errors.confirmPassword)
+                                )}`}
                             />
                             <button
                                 type="button"
                                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                className="absolute right-3 top-3.5 text-gray-400 hover:text-gray-600"
+                                className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                             >
                                 {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                             </button>
                         </div>
-                    </div>
+                    </FormField>
 
                     <button
                         type="submit"

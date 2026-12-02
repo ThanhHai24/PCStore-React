@@ -279,7 +279,11 @@ export const ProductDetail: React.FC = () => {
             {/* Main Top Grid (Gallery on Left, Info on Right) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-white rounded-2xl p-4 sm:p-6 border border-gray-100 shadow-sm">
                 <div className="lg:col-span-6">
-                    <ProductGallery images={product.images} title={product.title} />
+                    <ProductGallery
+                        imageUrl={product.imageUrl}
+                        images={product.images}
+                        title={product.title}
+                    />
                 </div>
                 <div className="lg:col-span-6">
                     <ProductInfo product={product} />

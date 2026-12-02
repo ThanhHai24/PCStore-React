@@ -59,6 +59,7 @@ import {
     cleanEmptySpecsForSaving,
 } from '../../../config/specTemplates';
 import { uploadImage, validateImageFile } from '../../../services/imgbbService';
+import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 
 export interface ProductImageItem {
     id: string;
@@ -497,6 +498,48 @@ export default function PCConfigList() {
     // Edit Form State
     const [editForm, setEditForm] = useState<AdminProductItem | null>(null);
 
+    const addFormRef = useRef<HTMLFormElement>(null);
+    const editFormRef = useRef<HTMLFormElement>(null);
+
+    const addValidation = useFormValidation<typeof addForm>({
+        containerRef: addFormRef,
+        fieldTabMap: {
+            name: 'basic',
+            sku: 'basic',
+            slug: 'basic',
+            primaryCategoryId: 'basic',
+            price: 'pricing',
+            specification: 'specs',
+        },
+        onSwitchTab: setActiveAddTab,
+        rules: {
+            name: (val) => (isBlank(val) ? 'Vui lòng nhập tên cấu hình PC' : undefined),
+            sku: (val) => (isBlank(val) ? 'Vui lòng nhập mã SKU cấu hình PC' : undefined),
+            slug: (val) => (isBlank(val) ? 'Vui lòng nhập đường dẫn tĩnh' : undefined),
+            primaryCategoryId: (val) => (isBlank(val) ? 'Vui lòng chọn danh mục PC' : undefined),
+            price: (val) => (Number(val) <= 0 ? 'Giá bán phải lớn hơn 0' : undefined),
+            specification: (val) =>
+                extractPcItemsFromSpecs(val).length === 0
+                    ? 'Vui lòng chọn ít nhất 1 linh kiện từ kho cho cấu hình PC'
+                    : undefined,
+        },
+    });
+
+    const editValidation = useFormValidation<AdminProductItem>({
+        containerRef: editFormRef,
+        fieldTabMap: {
+            name: 'basic',
+            sku: 'basic',
+            price: 'pricing',
+        },
+        onSwitchTab: setActiveEditTab,
+        rules: {
+            name: (val) => (isBlank(val) ? 'Vui lòng nhập tên cấu hình PC' : undefined),
+            sku: (val) => (isBlank(val) ? 'Vui lòng nhập mã SKU cấu hình PC' : undefined),
+            price: (val) => (Number(val) <= 0 ? 'Giá bán phải lớn hơn 0' : undefined),
+        },
+    });
+
     // Image Input references & upload states
     const [addGallery, setAddGallery] = useState<ProductImageItem[]>([]);
     const [editGallery, setEditGallery] = useState<ProductImageItem[]>([]);
@@ -825,6 +868,7 @@ export default function PCConfigList() {
             }))
         );
         setActiveEditTab('basic');
+        editValidation.resetErrors();
         setIsEditModalOpen(true);
     };
 
@@ -944,17 +988,7 @@ export default function PCConfigList() {
     const handleEditSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!editForm) return;
-
-        if (!editForm.name.trim()) {
-            showToast('Vui lòng nhập tên cấu hình PC', 'error');
-            setActiveEditTab('basic');
-            return;
-        }
-        if (!editForm.sku.trim()) {
-            showToast('Vui lòng nhập mã SKU cấu hình PC', 'error');
-            setActiveEditTab('basic');
-            return;
-        }
+        if (!editValidation.validateAll(editForm)) return;
 
         setIsSubmitting(true);
         let finalAvatarUrl = editForm.image;
@@ -1051,24 +1085,9 @@ export default function PCConfigList() {
     // Add Product Submit (Luôn gửi productType = 'PC')
     const handleAddSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!addForm.name.trim()) {
-            showToast('Vui lòng nhập tên cấu hình PC', 'error');
-            setActiveAddTab('basic');
-            return;
-        }
-        if (!addForm.sku.trim()) {
-            showToast('Vui lòng nhập mã SKU cấu hình PC', 'error');
-            setActiveAddTab('basic');
-            return;
-        }
+        if (!addValidation.validateAll(addForm)) return;
 
-        // Kiểm tra linh kiện PC
         const pcItems = extractPcItemsFromSpecs(addForm.specification);
-        if (pcItems.length === 0) {
-            showToast('Cấu hình PC cần chọn ít nhất 1 linh kiện từ kho (tại Tab "Linh kiện cấu hình")', 'warning');
-            setActiveAddTab('specs');
-            return;
-        }
 
         setIsSubmitting(true);
         let finalAvatarUrl = addForm.image;
@@ -1157,15 +1176,14 @@ export default function PCConfigList() {
             setIsAddModalOpen(false);
 
             // Reset Add Form
-            const defaultCat = pcCategories[0] || categories[0];
             const defaultSpecs = getSpecTemplateForCategory('PC').defaultSpecsJson;
 
             setAddForm({
                 name: '',
                 sku: '',
                 slug: '',
-                brandId: brands[0]?.id || '',
-                primaryCategoryId: defaultCat?.id || '',
+                brandId: '',
+                primaryCategoryId: '',
                 productType: 'PC',
                 price: 15000000,
                 status: 'ACTIVE',
@@ -1381,15 +1399,14 @@ export default function PCConfigList() {
     ];
 
     const handleOpenAddModal = () => {
-        const defaultCat = pcCategories[0] || categories[0];
         const defaultSpecs = getSpecTemplateForCategory('PC').defaultSpecsJson;
 
         setAddForm({
             name: '',
             sku: `PC-${Date.now().toString(36).slice(-5).toUpperCase()}`,
             slug: '',
-            brandId: brands[0]?.id || '',
-            primaryCategoryId: defaultCat?.id || '',
+            brandId: '',
+            primaryCategoryId: '',
             productType: 'PC',
             price: 15000000,
             status: 'ACTIVE',
@@ -1400,6 +1417,7 @@ export default function PCConfigList() {
         setAddSelectedFile(null);
         setAddGallery([]);
         setActiveAddTab('basic');
+        addValidation.resetErrors();
         setIsAddModalOpen(true);
     };
 
@@ -1519,10 +1537,13 @@ export default function PCConfigList() {
                 tabs={modalTabs}
                 activeTab={activeAddTab}
                 onTabChange={setActiveAddTab}
+                formRef={addFormRef}
+                onSubmit={handleAddSubmit}
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsAddModalOpen(false)}
-                        onSubmit={handleAddSubmit}
+                        onSubmit={() => {}}
+                        submitType="submit"
                         isSubmitting={isSubmitting || isUploadingProductImage}
                         submittingText={isUploadingProductImage ? 'Đang tải ảnh lên...' : 'Đang lưu cấu hình PC...'}
                         cancelText="Hủy bỏ"
@@ -1534,119 +1555,136 @@ export default function PCConfigList() {
                     {/* TAB 1: THÔNG TIN CƠ BẢN */}
                     {activeAddTab === 'basic' && (
                         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                            <div className="md:col-span-8">
-                                <AdminLabel required>Tên cấu hình PC</AdminLabel>
-                                <AdminInput
-                                    type="text"
-                                    required
-                                    placeholder="Ví dụ: PC Gaming MSI Intel Core i5 14400F / RTX 4060 8GB / 16GB DDR5"
-                                    value={addForm.name}
-                                    onChange={(e) => {
-                                        const newName = e.target.value;
-                                        setAddForm((prev) => ({
-                                            ...prev,
-                                            name: newName,
-                                            slug: generateSlug(newName),
-                                        }));
-                                    }}
-                                />
-                            </div>
+                            <AdminInput
+                                containerClassName="md:col-span-8"
+                                label="Tên cấu hình PC"
+                                type="text"
+                                required
+                                placeholder="Ví dụ: PC Gaming MSI Intel Core i5 14400F / RTX 4060 8GB / 16GB DDR5"
+                                value={addForm.name}
+                                error={addValidation.errors.name}
+                                onBlur={() => addValidation.handleBlur('name', addForm)}
+                                onChange={(e) => {
+                                    const newName = e.target.value;
+                                    const nextSlug = generateSlug(newName);
+                                    addValidation.clearFieldError('name');
+                                    if (nextSlug) addValidation.clearFieldError('slug');
+                                    setAddForm((prev) => ({
+                                        ...prev,
+                                        name: newName,
+                                        slug: nextSlug,
+                                    }));
+                                }}
+                            />
 
-                            <div className="md:col-span-4">
-                                <AdminLabel required>Mã SKU cấu hình</AdminLabel>
-                                <AdminInput
-                                    type="text"
-                                    required
-                                    placeholder="PC-GAMING-01"
-                                    value={addForm.sku}
-                                    onChange={(e) => setAddForm({ ...addForm, sku: e.target.value.toUpperCase() })}
-                                    className="font-mono uppercase"
-                                />
-                            </div>
+                            <AdminInput
+                                containerClassName="md:col-span-4"
+                                label="Mã SKU cấu hình"
+                                type="text"
+                                required
+                                placeholder="PC-GAMING-01"
+                                value={addForm.sku}
+                                error={addValidation.errors.sku}
+                                onBlur={() => addValidation.handleBlur('sku', addForm)}
+                                onChange={(e) => {
+                                    addValidation.clearFieldError('sku');
+                                    setAddForm({ ...addForm, sku: e.target.value.toUpperCase() });
+                                }}
+                                className="font-mono uppercase"
+                            />
 
-                            <div className="md:col-span-12">
-                                <AdminLabel
-                                    required
-                                    action={
-                                        <AdminButton
-                                            type="button"
-                                            variant="ghost"
-                                            size="sm"
-                                            icon={RefreshCw}
-                                            onClick={() => setAddForm((prev) => ({ ...prev, slug: generateSlug(prev.name) }))}
-                                        >
-                                            Tạo lại slug
-                                        </AdminButton>
-                                    }
-                                >
-                                    Đường dẫn tĩnh (Slug URL)
-                                </AdminLabel>
-                                <AdminInput
-                                    type="text"
-                                    required
-                                    prefixText="/pc/"
-                                    value={addForm.slug}
-                                    onChange={(e) => setAddForm({ ...addForm, slug: e.target.value })}
-                                    className="font-mono"
-                                />
-                            </div>
+                            <AdminInput
+                                containerClassName="md:col-span-12"
+                                label="Đường dẫn tĩnh (Slug URL)"
+                                type="text"
+                                required
+                                action={
+                                    <AdminButton
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        icon={RefreshCw}
+                                        onClick={() => {
+                                            const nextSlug = generateSlug(addForm.name);
+                                            if (nextSlug) addValidation.clearFieldError('slug');
+                                            setAddForm((prev) => ({ ...prev, slug: nextSlug }));
+                                        }}
+                                    >
+                                        Tạo lại slug
+                                    </AdminButton>
+                                }
+                                prefixText="/pc/"
+                                value={addForm.slug}
+                                error={addValidation.errors.slug}
+                                onBlur={() => addValidation.handleBlur('slug', addForm)}
+                                onChange={(e) => {
+                                    addValidation.clearFieldError('slug');
+                                    setAddForm({ ...addForm, slug: e.target.value });
+                                }}
+                                className="font-mono"
+                            />
 
-                            <div className="md:col-span-6">
-                                <AdminLabel required>Danh mục PC</AdminLabel>
-                                <AdminSelect
-                                    value={addForm.primaryCategoryId}
-                                    onChange={(e) => {
-                                        const catId = e.target.value;
-                                        setAddForm((prev) => ({
-                                            ...prev,
-                                            primaryCategoryId: catId,
-                                        }));
-                                    }}
-                                    required
-                                >
-                                    <option value="">-- Chọn danh mục PC --</option>
-                                    {pcCategories.map((c) => (
-                                        <option key={c.id} value={c.id}>
-                                            {c.name}
-                                        </option>
-                                    ))}
-                                </AdminSelect>
-                            </div>
+                            <AdminSelect
+                                containerClassName="md:col-span-6"
+                                label="Danh mục PC"
+                                placeholder="Chọn danh mục PC..."
+                                required
+                                value={addForm.primaryCategoryId}
+                                error={addValidation.errors.primaryCategoryId}
+                                onBlur={() => addValidation.handleBlur('primaryCategoryId', addForm)}
+                                onChange={(e) => {
+                                    const catId = e.target.value;
+                                    addValidation.clearFieldError('primaryCategoryId');
+                                    setAddForm((prev) => ({
+                                        ...prev,
+                                        primaryCategoryId: catId,
+                                    }));
+                                }}
+                            >
+                                {pcCategories.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                        {c.name}
+                                    </option>
+                                ))}
+                            </AdminSelect>
 
-                            <div className="md:col-span-6">
-                                <AdminLabel>Thương hiệu / Hãng lắp ráp</AdminLabel>
-                                <AdminSelect
-                                    value={addForm.brandId}
-                                    onChange={(e) => setAddForm({ ...addForm, brandId: e.target.value })}
-                                >
-                                    <option value="">-- Chọn thương hiệu --</option>
-                                    {brands.map((b) => (
-                                        <option key={b.id} value={b.id}>
-                                            {b.name}
-                                        </option>
-                                    ))}
-                                </AdminSelect>
-                            </div>
+                            <AdminSelect
+                                containerClassName="md:col-span-6"
+                                label="Thương hiệu / Hãng lắp ráp"
+                                placeholder="Chọn thương hiệu..."
+                                value={addForm.brandId}
+                                onChange={(e) => setAddForm({ ...addForm, brandId: e.target.value })}
+                            >
+                                {brands.map((b) => (
+                                    <option key={b.id} value={b.id}>
+                                        {b.name}
+                                    </option>
+                                ))}
+                            </AdminSelect>
                         </div>
                     )}
 
                     {/* TAB 2: GIÁ & TRẠNG THÁI */}
                     {activeAddTab === 'pricing' && (
                         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                            <div className="md:col-span-6">
-                                <AdminLabel required>Giá niêm yết trọn bộ (VNĐ)</AdminLabel>
-                                <AdminInput
-                                    type="number"
-                                    required
-                                    min="0"
-                                    step="50000"
-                                    value={addForm.price}
-                                    onChange={(e) => setAddForm({ ...addForm, price: Number(e.target.value) || 0 })}
-                                    suffixText="VNĐ"
-                                    helperText={`Hiển thị: ${formatVND(addForm.price)}`}
-                                    className="font-semibold tabular-nums"
-                                />
-                            </div>
+                            <AdminInput
+                                containerClassName="md:col-span-6"
+                                label="Giá niêm yết trọn bộ (VNĐ)"
+                                type="number"
+                                required
+                                min="0"
+                                step="50000"
+                                value={addForm.price}
+                                error={addValidation.errors.price}
+                                onBlur={() => addValidation.handleBlur('price', addForm)}
+                                onChange={(e) => {
+                                    addValidation.clearFieldError('price');
+                                    setAddForm({ ...addForm, price: Number(e.target.value) || 0 });
+                                }}
+                                suffixText="VNĐ"
+                                helperText={`Hiển thị: ${formatVND(addForm.price)}`}
+                                className="font-semibold tabular-nums"
+                            />
 
                             <div className="md:col-span-6">
                                 <AdminLabel>Trạng thái bán</AdminLabel>
@@ -1701,7 +1739,13 @@ export default function PCConfigList() {
                         <div className="space-y-3">
                             <DynamicSpecForm
                                 value={addForm.specification}
-                                onChange={(newSpec) => setAddForm({ ...addForm, specification: newSpec })}
+                                error={addValidation.errors.specification}
+                                onChange={(newSpec) => {
+                                    if (extractPcItemsFromSpecs(newSpec).length > 0) {
+                                        addValidation.clearFieldError('specification');
+                                    }
+                                    setAddForm({ ...addForm, specification: newSpec });
+                                }}
                                 productType="PC"
                                 categoryName="PC"
                                 availableProducts={availableComponentProducts}
@@ -1724,10 +1768,13 @@ export default function PCConfigList() {
                     tabs={modalTabs}
                     activeTab={activeEditTab}
                     onTabChange={setActiveEditTab}
+                    formRef={editFormRef}
+                    onSubmit={handleEditSubmit}
                     footer={
                         <AdminModalFooter
                             onCancel={() => setIsEditModalOpen(false)}
-                            onSubmit={handleEditSubmit}
+                            onSubmit={() => {}}
+                            submitType="submit"
                             isSubmitting={isSubmitting || isUploadingProductImage}
                             submittingText={isUploadingProductImage ? 'Đang tải ảnh lên...' : 'Đang lưu cấu hình PC...'}
                             cancelText="Hủy bỏ"
@@ -1739,26 +1786,34 @@ export default function PCConfigList() {
                         {/* TAB 1: THÔNG TIN CƠ BẢN */}
                         {activeEditTab === 'basic' && (
                             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                                <div className="md:col-span-8">
-                                    <AdminLabel required>Tên cấu hình PC</AdminLabel>
-                                    <AdminInput
-                                        type="text"
-                                        required
-                                        value={editForm.name}
-                                        onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                                    />
-                                </div>
+                                <AdminInput
+                                    containerClassName="md:col-span-8"
+                                    label="Tên cấu hình PC"
+                                    type="text"
+                                    required
+                                    value={editForm.name}
+                                    error={editValidation.errors.name}
+                                    onBlur={() => editValidation.handleBlur('name', editForm)}
+                                    onChange={(e) => {
+                                        editValidation.clearFieldError('name');
+                                        setEditForm({ ...editForm, name: e.target.value });
+                                    }}
+                                />
 
-                                <div className="md:col-span-4">
-                                    <AdminLabel required>Mã SKU</AdminLabel>
-                                    <AdminInput
-                                        type="text"
-                                        required
-                                        value={editForm.sku}
-                                        onChange={(e) => setEditForm({ ...editForm, sku: e.target.value.toUpperCase() })}
-                                        className="font-mono uppercase"
-                                    />
-                                </div>
+                                <AdminInput
+                                    containerClassName="md:col-span-4"
+                                    label="Mã SKU"
+                                    type="text"
+                                    required
+                                    value={editForm.sku}
+                                    error={editValidation.errors.sku}
+                                    onBlur={() => editValidation.handleBlur('sku', editForm)}
+                                    onChange={(e) => {
+                                        editValidation.clearFieldError('sku');
+                                        setEditForm({ ...editForm, sku: e.target.value.toUpperCase() });
+                                    }}
+                                    className="font-mono uppercase"
+                                />
 
                                 <div className="md:col-span-12">
                                     <AdminLabel
@@ -1788,6 +1843,7 @@ export default function PCConfigList() {
                                 <div className="md:col-span-6">
                                     <AdminLabel>Danh mục PC</AdminLabel>
                                     <AdminSelect
+                                        placeholder="Chọn danh mục PC..."
                                         value={editForm.primaryCategoryId ?? ''}
                                         onChange={(e) => {
                                             const catId = e.target.value ? Number(e.target.value) : null;
@@ -1807,7 +1863,6 @@ export default function PCConfigList() {
                                             });
                                         }}
                                     >
-                                        <option value="">-- Chọn danh mục PC --</option>
                                         {pcCategories.map((c) => (
                                             <option key={c.id} value={c.id}>
                                                 {c.name}
@@ -1819,10 +1874,10 @@ export default function PCConfigList() {
                                 <div className="md:col-span-6">
                                     <AdminLabel>Thương hiệu</AdminLabel>
                                     <AdminSelect
+                                        placeholder="Chọn thương hiệu..."
                                         value={editForm.brandId ?? ''}
                                         onChange={(e) => setEditForm({ ...editForm, brandId: e.target.value ? Number(e.target.value) : null })}
                                     >
-                                        <option value="">-- Chọn thương hiệu --</option>
                                         {brands.map((b) => (
                                             <option key={b.id} value={b.id}>
                                                 {b.name}
@@ -1836,20 +1891,24 @@ export default function PCConfigList() {
                         {/* TAB 2: GIÁ & TRẠNG THÁI */}
                         {activeEditTab === 'pricing' && (
                             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                                <div className="md:col-span-6">
-                                    <AdminLabel required>Giá niêm yết (VNĐ)</AdminLabel>
-                                    <AdminInput
-                                        type="number"
-                                        required
-                                        min="0"
-                                        step="50000"
-                                        value={editForm.price}
-                                        onChange={(e) => setEditForm({ ...editForm, price: Number(e.target.value) || 0 })}
-                                        suffixText="VNĐ"
-                                        helperText={`Hiển thị: ${formatVND(editForm.price)}`}
-                                        className="font-semibold tabular-nums"
-                                    />
-                                </div>
+                                <AdminInput
+                                    containerClassName="md:col-span-6"
+                                    label="Giá niêm yết (VNĐ)"
+                                    type="number"
+                                    required
+                                    min="0"
+                                    step="50000"
+                                    value={editForm.price}
+                                    error={editValidation.errors.price}
+                                    onBlur={() => editValidation.handleBlur('price', editForm)}
+                                    onChange={(e) => {
+                                        editValidation.clearFieldError('price');
+                                        setEditForm({ ...editForm, price: Number(e.target.value) || 0 });
+                                    }}
+                                    suffixText="VNĐ"
+                                    helperText={`Hiển thị: ${formatVND(editForm.price)}`}
+                                    className="font-semibold tabular-nums"
+                                />
 
                                 <div className="md:col-span-6">
                                     <AdminLabel>Trạng thái bán</AdminLabel>

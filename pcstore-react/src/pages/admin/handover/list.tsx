@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     Truck,
@@ -42,6 +42,7 @@ import {
     AdminButton,
 } from '../../../components/admin/common/modal';
 import { useToast } from '../../../components/admin/common/toast';
+import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import { ConfirmModal, useConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useAuth } from '../../../context/AuthContext';
 import { Can } from '../../../components/auth/Can';
@@ -127,7 +128,7 @@ export default function HandoverList() {
     const [targetRecord, setTargetRecord] = useState<OrderFulfillmentRecord | null>(null);
 
     // Form Bàn giao ĐVVC ngoài hệ thống
-    const [selectedCarrier, setSelectedCarrier] = useState(POPULAR_LOGISTICS_CARRIERS[0].name);
+    const [selectedCarrier, setSelectedCarrier] = useState('');
     const [trackingNumber, setTrackingNumber] = useState('');
     const [driverName, setDriverName] = useState('Nguyễn Văn Tuấn');
     const [driverPhone, setDriverPhone] = useState('0988.112.334');
@@ -299,38 +300,47 @@ export default function HandoverList() {
      */
     const handleOpenHandoverModal = (record: OrderFulfillmentRecord) => {
         setTargetRecord(record);
-        setSelectedCarrier(POPULAR_LOGISTICS_CARRIERS[0].name);
-        // Sinh mã tracking mẫu tự động
-        const randomDigits = Math.floor(10000000 + Math.random() * 90000000);
-        setTrackingNumber(`VTP-${randomDigits}VN`);
+        setSelectedCarrier('');
+        setTrackingNumber('');
         setDriverName('Nguyễn Văn Tuấn (Tài xế giao vận)');
         setDriverPhone('0988.112.334');
         setLicensePlate('29C-881.92');
         setHandoverStaff(user?.fullName || record.warehouseStaffName || 'Lê Kho Vận (Thủ kho)');
         setShippingFee(45000);
+        handoverValidation.resetErrors();
         setIsHandoverModalOpen(true);
     };
+
+    const handoverFormRef = useRef<HTMLFormElement>(null);
+    const handoverValidation = useFormValidation<{ selectedCarrier: string; trackingNumber: string }>({
+        containerRef: handoverFormRef,
+        rules: {
+            selectedCarrier: (val) => (isBlank(val) ? 'Vui lòng chọn đơn vị vận chuyển' : undefined),
+            trackingNumber: (val) => (isBlank(val) ? 'Vui lòng nhập mã vận đơn do ĐVVC cấp' : undefined),
+        },
+    });
 
     /**
      * Khi thay đổi ĐVVC ngoài, tự sinh mã vận đơn mẫu theo tiền tố của ĐVVC
      */
     const handleCarrierChange = (carrierName: string) => {
         setSelectedCarrier(carrierName);
+        handoverValidation.clearFieldError('selectedCarrier');
+        if (!carrierName) return;
         const carrierObj = POPULAR_LOGISTICS_CARRIERS.find((c) => c.name === carrierName);
         const prefix = carrierObj?.trackingPrefix || 'TRK-';
         const randomDigits = Math.floor(10000000 + Math.random() * 90000000);
         setTrackingNumber(`${prefix}${randomDigits}${carrierObj?.code === 'VTP' ? 'VN' : ''}`);
+        handoverValidation.clearFieldError('trackingNumber');
     };
 
     /**
      * Xác nhận bàn giao đơn hàng cho ĐVVC ngoài hệ thống
      */
-    const handleConfirmHandover = async () => {
+    const handleConfirmHandover = async (e?: React.FormEvent) => {
+        e?.preventDefault();
         if (!targetRecord) return;
-        if (!trackingNumber.trim()) {
-            toast.error('Vui lòng nhập mã vận đơn do ĐVVC ngoài cấp!');
-            return;
-        }
+        if (!handoverValidation.validateAll({ selectedCarrier, trackingNumber })) return;
 
         setIsSubmitting(true);
         try {
@@ -849,14 +859,23 @@ export default function HandoverList() {
             {/* ======================================================== */}
             <AdminModal
                 isOpen={isHandoverModalOpen && !!targetRecord}
-                onClose={() => setIsHandoverModalOpen(false)}
+                onClose={() => {
+                    handoverValidation.resetErrors();
+                    setIsHandoverModalOpen(false);
+                }}
                 title={`Bàn giao đơn hàng cho ĐVVC: ${targetRecord?.orderCode || ''}`}
                 subtitle="Đơn vị vận chuyển là đối tác dịch vụ bên ngoài hệ thống"
                 size="lg"
+                formRef={handoverFormRef}
+                onSubmit={handleConfirmHandover}
                 footer={
                     <AdminModalFooter
-                        onCancel={() => setIsHandoverModalOpen(false)}
-                        onSubmit={handleConfirmHandover}
+                        onCancel={() => {
+                            handoverValidation.resetErrors();
+                            setIsHandoverModalOpen(false);
+                        }}
+                        onSubmit={() => {}}
+                        submitType="submit"
                         cancelText="Hủy bỏ"
                         submitText="Xác nhận bàn giao"
                         isSubmitting={isSubmitting}
@@ -902,8 +921,16 @@ export default function HandoverList() {
                             <div className="md:col-span-6">
                                 <AdminSelect
                                     label="Đơn vị vận chuyển"
+                                    placeholder="Chọn đơn vị vận chuyển..."
                                     required
                                     value={selectedCarrier}
+                                    error={handoverValidation.errors.selectedCarrier}
+                                    onBlur={() =>
+                                        handoverValidation.handleBlur('selectedCarrier', {
+                                            selectedCarrier,
+                                            trackingNumber,
+                                        })
+                                    }
                                     onChange={(e) => handleCarrierChange(e.target.value)}
                                     className="font-medium"
                                     helperText={(() => {
@@ -920,11 +947,17 @@ export default function HandoverList() {
                             </div>
 
                             <div className="md:col-span-6">
-                                <AdminLabel required>Mã vận đơn</AdminLabel>
                                 <AdminInput
+                                    label="Mã vận đơn"
+                                    required
                                     type="text"
                                     value={trackingNumber}
-                                    onChange={(e) => setTrackingNumber(e.target.value)}
+                                    error={handoverValidation.errors.trackingNumber}
+                                    onBlur={() => handoverValidation.handleBlur('trackingNumber', { selectedCarrier, trackingNumber })}
+                                    onChange={(e) => {
+                                        handoverValidation.clearFieldError('trackingNumber');
+                                        setTrackingNumber(e.target.value);
+                                    }}
                                     placeholder="VD: VTP-8849201948VN, GHTK-990142851..."
                                     className="font-mono font-semibold tabular-nums"
                                 />

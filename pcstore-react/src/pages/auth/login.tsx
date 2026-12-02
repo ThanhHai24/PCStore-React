@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
     User as UserIcon,
@@ -9,6 +9,8 @@ import {
     Loader2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { FormField, getFieldBorderClass } from '../../components/common/FormField';
+import { useFormValidation, isBlank } from '../../hooks/useFormValidation';
 import {
     isAdminPortalRole,
     getDefaultRouteForRole,
@@ -52,13 +54,19 @@ export const Login: React.FC = () => {
     const [loginError, setLoginError] = useState('');
     const [isLoggingIn, setIsLoggingIn] = useState(false);
 
+    const formRef = useRef<HTMLFormElement>(null);
+    const validation = useFormValidation<{ identifier: string; loginPassword: string }>({
+        containerRef: formRef,
+        rules: {
+            identifier: (val) => (isBlank(val) ? 'Vui lòng nhập tên đăng nhập hoặc email' : undefined),
+            loginPassword: (val) => (isBlank(val) ? 'Vui lòng nhập mật khẩu' : undefined),
+        },
+    });
+
     const handleLoginSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoginError('');
-        if (!identifier.trim() || !loginPassword.trim()) {
-            setLoginError('Vui lòng nhập đầy đủ Tên đăng nhập và Mật khẩu');
-            return;
-        }
+        if (!validation.validateAll({ identifier, loginPassword })) return;
 
         setIsLoggingIn(true);
         try {
@@ -94,50 +102,70 @@ export const Login: React.FC = () => {
                     </div>
                 )}
 
-                <form onSubmit={handleLoginSubmit} className="space-y-4">
-                    <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">
-                            Tên đăng nhập / Email
-                        </label>
+                <form ref={formRef} onSubmit={handleLoginSubmit} noValidate className="space-y-4">
+                    <FormField
+                        label="Tên đăng nhập / Email"
+                        required
+                        htmlFor="login-identifier"
+                        error={validation.errors.identifier}
+                    >
                         <div className="relative">
-                            <UserIcon className="w-4 h-4 text-gray-400 absolute left-3 top-3.5" />
+                            <UserIcon className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                             <input
+                                id="login-identifier"
                                 type="text"
                                 value={identifier}
-                                onChange={(e) => setIdentifier(e.target.value)}
+                                aria-invalid={Boolean(validation.errors.identifier)}
+                                onBlur={() => validation.handleBlur('identifier', { identifier, loginPassword })}
+                                onChange={(e) => {
+                                    validation.clearFieldError('identifier');
+                                    setIdentifier(e.target.value);
+                                }}
                                 placeholder="Tên đăng nhập"
-                                className="w-full text-xs pl-9 pr-3 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent focus:outline-none transition-all"
-                                required
+                                className={`w-full text-sm pl-9 pr-3 py-2.5 border bg-white rounded-md font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors ${getFieldBorderClass(
+                                    Boolean(validation.errors.identifier)
+                                )}`}
                             />
                         </div>
-                    </div>
+                    </FormField>
 
-                    <div>
-                        <div className="flex justify-between items-center mb-1">
-                            <label className="block text-xs font-semibold text-gray-700">Mật khẩu</label>
-                        </div>
+                    <FormField
+                        label="Mật khẩu"
+                        required
+                        htmlFor="login-password"
+                        error={validation.errors.loginPassword}
+                        action={
+                            <Link to="/forgot-password" className="text-xs text-blue-600 font-medium hover:underline">
+                                Quên mật khẩu?
+                            </Link>
+                        }
+                    >
                         <div className="relative">
-                            <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-3.5" />
+                            <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                             <input
+                                id="login-password"
                                 type={showLoginPassword ? 'text' : 'password'}
                                 value={loginPassword}
-                                onChange={(e) => setLoginPassword(e.target.value)}
+                                aria-invalid={Boolean(validation.errors.loginPassword)}
+                                onBlur={() => validation.handleBlur('loginPassword', { identifier, loginPassword })}
+                                onChange={(e) => {
+                                    validation.clearFieldError('loginPassword');
+                                    setLoginPassword(e.target.value);
+                                }}
                                 placeholder="••••••••"
-                                className="w-full text-xs pl-9 pr-10 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent focus:outline-none transition-all"
-                                required
+                                className={`w-full text-sm pl-9 pr-10 py-2.5 border bg-white rounded-md font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors ${getFieldBorderClass(
+                                    Boolean(validation.errors.loginPassword)
+                                )}`}
                             />
                             <button
                                 type="button"
                                 onClick={() => setShowLoginPassword(!showLoginPassword)}
-                                className="absolute right-3 top-3 text-gray-400 hover:text-gray-600 cursor-pointer"
+                                className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                             >
                                 {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                             </button>
                         </div>
-                        <Link to="/forgot-password" className="text-[11px] text-blue-600 font-semibold hover:underline">
-                            Quên mật khẩu?
-                        </Link>
-                    </div>
+                    </FormField>
 
                     <button
                         type="submit"

@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import suneditor, { plugins } from 'suneditor';
 import 'suneditor/css/editor';
 import 'suneditor/css/contents';
-import { AdminLabel } from './formElements';
+import { FormField, getFieldBorderClass } from '../../common/FormField';
 import { uploadImage, validateImageFile } from '../../../services/imgbbService';
 
 export interface SunEditorFieldProps {
@@ -10,9 +10,11 @@ export interface SunEditorFieldProps {
     required?: boolean;
     value: string;
     onChange: (html: string) => void;
+    onBlur?: () => void;
     placeholder?: string;
     height?: string;
     minHeight?: string;
+    hint?: string;
     helperText?: string;
     error?: string;
     className?: string;
@@ -57,9 +59,11 @@ export const SunEditorField: React.FC<SunEditorFieldProps> = ({
     required,
     value,
     onChange,
+    onBlur,
     placeholder = 'Nhập mô tả chi tiết sản phẩm...',
     height = '320px',
     minHeight = '240px',
+    hint,
     helperText,
     error,
     className = '',
@@ -67,9 +71,11 @@ export const SunEditorField: React.FC<SunEditorFieldProps> = ({
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
     const editorRef = useRef<SunEditor.Instance | null>(null);
     const onChangeRef = useRef(onChange);
+    const onBlurRef = useRef(onBlur);
     const lastValueRef = useRef<string>(value || '');
 
     onChangeRef.current = onChange;
+    onBlurRef.current = onBlur;
 
     useEffect(() => {
         const target = textareaRef.current;
@@ -96,6 +102,9 @@ export const SunEditorField: React.FC<SunEditorFieldProps> = ({
                     const nextValue = data === '<p><br></p>' ? '' : data;
                     lastValueRef.current = nextValue;
                     onChangeRef.current(nextValue);
+                },
+                onBlur: () => {
+                    onBlurRef.current?.();
                 },
                 onImageUploadBefore: async ({ $, info }) => {
                     const files = info?.files;
@@ -192,18 +201,22 @@ export const SunEditorField: React.FC<SunEditorFieldProps> = ({
                     color: #0f172a !important;
                 }
             `}</style>
-            {label && <AdminLabel required={required}>{label}</AdminLabel>}
-            <div
-                className={`rounded-md overflow-hidden border transition-colors bg-white ${
-                    error
-                        ? 'border-red-500 focus-within:ring-1 focus-within:ring-red-600 focus-within:border-red-600'
-                        : 'border-slate-300 focus-within:border-blue-600 focus-within:ring-1 focus-within:ring-blue-600'
-                }`}
+            <FormField
+                label={label}
+                required={required}
+                error={error}
+                hint={hint ?? helperText}
             >
-                <textarea ref={textareaRef} className="hidden" defaultValue={value || ''} />
-            </div>
-            {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}
-            {!error && helperText && <p className="mt-1.5 text-xs text-slate-500">{helperText}</p>}
+                <div
+                    aria-invalid={Boolean(error)}
+                    className={`rounded-md overflow-hidden border transition-colors bg-white ${getFieldBorderClass(
+                        Boolean(error),
+                        { focusWithin: true }
+                    )}`}
+                >
+                    <textarea ref={textareaRef} className="hidden" defaultValue={value || ''} />
+                </div>
+            </FormField>
         </div>
     );
 };

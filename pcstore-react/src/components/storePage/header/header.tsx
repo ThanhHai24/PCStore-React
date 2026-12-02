@@ -23,7 +23,13 @@ import {
     Clock,
     Loader2,
     Trash2,
-    Layers
+    Layers,
+    Laptop,
+    Monitor,
+    MemoryStick,
+    Gamepad2,
+    Keyboard,
+    CircuitBoard
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useCart } from '../../../context/CartContext';
@@ -43,8 +49,6 @@ import {
     removeRecentSearch,
     clearRecentSearches,
     normalizeText,
-    collectDescendantCategoryIds,
-    productMatchesDbCategory,
 } from '../../../utils/productFilterHelper';
 
 const POPULAR_SEARCHES = [
@@ -60,6 +64,19 @@ const SHOWROOMS = [
     { city: 'Hà Nội', address: '17 Hà Kế Tấn, Phường Phương Liệt, Q. Thanh Xuân', phone: '098.741.4899' },
     { city: 'Hà Nội', address: '83b Nguyễn Văn Cừ, Q. Long Biên', phone: '098.122.6969' },
     { city: 'TP. Hồ Chí Minh', address: '249 Lý Thường Kiệt, Phường 15, Quận 11', phone: '0707.08.6666' },
+];
+
+const HORIZONTAL_PINNED_CATEGORIES: {
+    key: string;
+    label: string;
+    slugs: string[];
+    keywords: string[];
+}[] = [
+    { key: 'laptop', label: 'Laptop', slugs: ['laptop'], keywords: ['laptop'] },
+    { key: 'pc', label: 'PC', slugs: ['pc', 'pc-may-tinh-de-ban'], keywords: ['pc - may tinh', 'may tinh de ban'] },
+    { key: 'linh-kien', label: 'Linh kiện', slugs: ['linh-kien-may-tinh', 'linh-kien'], keywords: ['linh kien'] },
+    { key: 'man-hinh', label: 'Màn hình', slugs: ['man-hinh', 'man-hinh-may-tinh'], keywords: ['man hinh', 'monitor'] },
+    { key: 'gaming-gear', label: 'Gaming Gear', slugs: ['gaming-gear'], keywords: ['gaming gear'] },
 ];
 
 const isCategoryActive = (status: CategoryTreeResponse['status']): boolean =>
@@ -103,24 +120,42 @@ const getCategoryIcon = (cat: Pick<CategoryTreeResponse, 'name' | 'slug'>, varia
     const text = normalizeText(`${cat.name} ${cat.slug}`);
     const cls =
         variant === 'bar'
-            ? 'w-4 h-4 text-blue-200 group-hover:text-white transition-colors'
-            : 'w-4 h-4 text-blue-500';
+            ? 'w-4 h-4 text-blue-200 group-hover:text-white transition-colors shrink-0'
+            : 'w-4 h-4 text-blue-500 shrink-0';
 
     if (text.includes('ai')) {
         return (
             <Sparkles
                 className={
                     variant === 'bar'
-                        ? 'w-4 h-4 text-amber-300 group-hover:text-amber-200 transition-colors'
-                        : 'w-4 h-4 text-amber-500'
+                        ? 'w-4 h-4 text-amber-300 group-hover:text-amber-200 transition-colors shrink-0'
+                        : 'w-4 h-4 text-amber-500 shrink-0'
                 }
             />
         );
     }
+    if (text.includes('laptop')) {
+        return <Laptop className={cls} />;
+    }
+    if (text.includes('man hinh') || text.includes('monitor')) {
+        return <Monitor className={cls} />;
+    }
+    if (text.includes('gaming')) {
+        return <Gamepad2 className={cls} />;
+    }
+    if (text.includes('ram') || text.includes('bo nho')) {
+        return <MemoryStick className={cls} />;
+    }
+    if (text.includes('mainboard') || text.includes('bo mach chu') || text.includes('vga') || text.includes('card do hoa')) {
+        return <CircuitBoard className={cls} />;
+    }
     if (text.includes('ssd') || text.includes('hdd') || text.includes('o cung') || text.includes('luu tru') || text.includes('mini')) {
         return <HardDrive className={cls} />;
     }
-    if (text.includes('cpu') || text.includes('linh kien') || text.includes('vga') || text.includes('ram') || text.includes('main')) {
+    if (text.includes('phu kien') || text.includes('ban phim') || text.includes('chuot') || text.includes('tai nghe') || text.includes('gear')) {
+        return <Keyboard className={cls} />;
+    }
+    if (text.includes('cpu') || text.includes('linh kien') || text.includes('vi xu ly')) {
         return <Cpu className={cls} />;
     }
     if (text.includes('pc') || text.includes('may tinh')) {
@@ -139,8 +174,13 @@ export const Header: React.FC = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [dbCategories, setDbCategories] = useState<CategoryTreeResponse[]>([]);
+    const [categoriesLoading, setCategoriesLoading] = useState(true);
     const [dbBrands, setDbBrands] = useState<BrandResponse[]>([]);
-    const [catalogProducts, setCatalogProducts] = useState<ProductResponse[]>([]);
+    const [topBrandsByCategory, setTopBrandsByCategory] = useState<
+        Record<number, { brand: BrandResponse; count: number }[]>
+    >({});
+    const [loadingBrandsForRoot, setLoadingBrandsForRoot] = useState<Record<number, boolean>>({});
+    const loadedBrandCatIdsRef = useRef<Set<number>>(new Set());
     const [activeCategory, setActiveCategory] = useState<CategoryTreeResponse | null>(null);
     const [activeHorizontalCategory, setActiveHorizontalCategory] = useState<CategoryTreeResponse | null>(null);
     const [isMegaMenuOpen, setIsMegaMenuOpen] = useState(false);
@@ -152,15 +192,15 @@ export const Header: React.FC = () => {
     const [loadedQuery, setLoadedQuery] = useState('');
     const [recentSearches, setRecentSearches] = useState<string[]>(() => getRecentSearches());
 
-    // Tải cây danh mục, thương hiệu và sản phẩm từ DB để tính Top 10 hãng theo từng danh mục
+    // Tải cây danh mục và danh sách thương hiệu từ DB (nhẹ, không tải toàn bộ sản phẩm lúc mount)
     useEffect(() => {
         let cancelled = false;
 
         const loadHeaderCatalog = async () => {
-            const [treeRes, brandsRes, firstProductsRes] = await Promise.allSettled([
+            const [treeRes, allBrandsRes, brandsRes] = await Promise.allSettled([
                 categoryService.getCategoryTree(),
+                brandService.getAllBrands(),
                 brandService.getBrands(),
-                getProducts({ page: 0, size: 100, sort: ['id,desc'] }),
             ]);
 
             if (cancelled) return;
@@ -169,7 +209,8 @@ export const Header: React.FC = () => {
             let resolvedTree: CategoryTreeResponse[] = [];
             if (treeRes.status === 'fulfilled' && Array.isArray(treeRes.value) && treeRes.value.length > 0) {
                 resolvedTree = filterActiveCategoryTree(treeRes.value);
-            } else {
+            }
+            if (resolvedTree.length === 0) {
                 try {
                     const flatRes = await categoryService.getCategories();
                     if (!cancelled && flatRes?.content) {
@@ -202,32 +243,26 @@ export const Header: React.FC = () => {
             }
             if (!cancelled) {
                 setDbCategories(resolvedTree);
+                setCategoriesLoading(false);
             }
 
-            // 2. Brands
-            if (brandsRes.status === 'fulfilled' && brandsRes.value?.content) {
-                const activeBrands = brandsRes.value.content.filter((b) => b.status !== 0 && !b.isDeleted);
+            // 2. Brands (ưu tiên /api/brands/all, fallback sang /api/brands)
+            let rawBrands: BrandResponse[] = [];
+            if (allBrandsRes.status === 'fulfilled' && Array.isArray(allBrandsRes.value) && allBrandsRes.value.length > 0) {
+                rawBrands = allBrandsRes.value;
+            } else if (brandsRes.status === 'fulfilled') {
+                const val = brandsRes.value as BrandResponse[] | { content?: BrandResponse[] };
+                rawBrands = Array.isArray(val) ? val : (val?.content || []);
+            }
+            if (rawBrands.length > 0) {
+                const activeBrands = rawBrands.filter(
+                    (b) =>
+                        b.status !== 0 &&
+                        String(b.status).toUpperCase() !== 'INACTIVE' &&
+                        b.isDeleted !== true &&
+                        b.isDeleted !== 1
+                );
                 if (!cancelled) setDbBrands(activeBrands);
-            }
-
-            // 3. Products (for top-10 brand counts per category)
-            if (firstProductsRes.status === 'fulfilled' && firstProductsRes.value?.content) {
-                let allProds = firstProductsRes.value.content;
-                const totalPages = Math.min(firstProductsRes.value.totalPages || 1, 5);
-                if (totalPages > 1) {
-                    const extraPromises = [];
-                    for (let p = 1; p < totalPages; p++) {
-                        extraPromises.push(getProducts({ page: p, size: 100, sort: ['id,desc'] }));
-                    }
-                    const extraResults = await Promise.allSettled(extraPromises);
-                    extraResults.forEach((r) => {
-                        if (r.status === 'fulfilled' && r.value?.content) {
-                            allProds = [...allProds, ...r.value.content];
-                        }
-                    });
-                }
-                const visibleProds = allProds.filter((p) => String(p.status).toUpperCase() !== 'INACTIVE');
-                if (!cancelled) setCatalogProducts(visibleProds);
             }
         };
 
@@ -237,27 +272,97 @@ export const Header: React.FC = () => {
         };
     }, []);
 
-    // Lấy tối đa 10 hãng có nhiều sản phẩm nhất trong 1 danh mục (bao gồm danh mục con)
-    const getTopBrandsForCategory = useCallback(
-        (cat: CategoryTreeResponse, limit = 10): { brand: BrandResponse; count: number }[] => {
-            if (dbBrands.length === 0 || catalogProducts.length === 0) return [];
-            const catIds = collectDescendantCategoryIds(cat.id, dbCategories, []);
-            const counts = new Map<number, number>();
+    // Tải lười (lazy load + cache) Top 5 hãng có nhiều sản phẩm nhất cho từng danh mục / subcategory khi mở menu
+    const ensureTopBrandsLoaded = useCallback(
+        async (rootCat: CategoryTreeResponse) => {
+            if (dbBrands.length === 0) return;
 
-            for (const prod of catalogProducts) {
-                if (prod.brandId && productMatchesDbCategory(prod, catIds)) {
-                    counts.set(prod.brandId, (counts.get(prod.brandId) || 0) + 1);
+            const targets =
+                rootCat.children && rootCat.children.length > 0 ? rootCat.children : [rootCat];
+            const missingTargets = targets.filter((t) => !loadedBrandCatIdsRef.current.has(t.id));
+            if (missingTargets.length === 0) return;
+
+            missingTargets.forEach((t) => loadedBrandCatIdsRef.current.add(t.id));
+            setLoadingBrandsForRoot((prev) => ({ ...prev, [rootCat.id]: true }));
+
+            const brandMap = new Map<number, BrandResponse>();
+            dbBrands.forEach((b) => brandMap.set(Number(b.id), b));
+
+            const fetchTop5ForCategory = async (
+                target: CategoryTreeResponse
+            ): Promise<[number, { brand: BrandResponse; count: number }[]]> => {
+                try {
+                    const firstPage = await getProducts({ categoryId: target.id, page: 0, size: 100 });
+                    let prods: ProductResponse[] = firstPage?.content || [];
+                    const totalPages = Math.min(firstPage?.totalPages || 1, 3);
+                    if (totalPages > 1) {
+                        const extraPromises = [];
+                        for (let p = 1; p < totalPages; p++) {
+                            extraPromises.push(getProducts({ categoryId: target.id, page: p, size: 100 }));
+                        }
+                        const extraResults = await Promise.allSettled(extraPromises);
+                        extraResults.forEach((r) => {
+                            if (r.status === 'fulfilled' && r.value?.content) {
+                                prods = [...prods, ...r.value.content];
+                            }
+                        });
+                    }
+
+                    const counts = new Map<number, number>();
+                    for (const prod of prods) {
+                        if (String(prod.status).toUpperCase() === 'INACTIVE') continue;
+                        const brandId = prod.brandId != null ? Number(prod.brandId) : null;
+                        if (brandId && brandMap.has(brandId)) {
+                            counts.set(brandId, (counts.get(brandId) || 0) + 1);
+                        }
+                    }
+
+                    const top5 = Array.from(counts.entries())
+                        .map(([brandId, count]) => ({ brand: brandMap.get(brandId)!, count }))
+                        .sort((a, b) => b.count - a.count || a.brand.name.localeCompare(b.brand.name, 'vi'))
+                        .slice(0, 5);
+
+                    return [target.id, top5];
+                } catch (err) {
+                    console.error(`Lỗi tải top hãng cho danh mục ${target.name}:`, err);
+                    loadedBrandCatIdsRef.current.delete(target.id);
+                    return [target.id, []];
                 }
-            }
+            };
 
-            return dbBrands
-                .map((brand) => ({ brand, count: counts.get(brand.id) || 0 }))
-                .filter((entry) => entry.count > 0)
-                .sort((a, b) => b.count - a.count || a.brand.name.localeCompare(b.brand.name, 'vi'))
-                .slice(0, limit);
+            try {
+                const batchSize = 4;
+                for (let i = 0; i < missingTargets.length; i += batchSize) {
+                    const batch = missingTargets.slice(i, i + batchSize);
+                    const results = await Promise.all(batch.map(fetchTop5ForCategory));
+                    setTopBrandsByCategory((prev) => {
+                        const next = { ...prev };
+                        results.forEach(([catId, list]) => {
+                            next[catId] = list;
+                        });
+                        return next;
+                    });
+                }
+            } finally {
+                setLoadingBrandsForRoot((prev) => ({ ...prev, [rootCat.id]: false }));
+            }
         },
-        [dbBrands, catalogProducts, dbCategories]
+        [dbBrands]
     );
+
+    // Tự động tải Top 5 hãng khi mở Mega Menu hoặc hover danh mục trên thanh ngang
+    useEffect(() => {
+        if (!isMegaMenuOpen || dbBrands.length === 0) return;
+        const currentCat = activeCategory ?? dbCategories[0] ?? null;
+        if (currentCat) {
+            ensureTopBrandsLoaded(currentCat);
+        }
+    }, [isMegaMenuOpen, activeCategory, dbCategories, dbBrands, ensureTopBrandsLoaded]);
+
+    useEffect(() => {
+        if (!activeHorizontalCategory || dbBrands.length === 0) return;
+        ensureTopBrandsLoaded(activeHorizontalCategory);
+    }, [activeHorizontalCategory, dbBrands, ensureTopBrandsLoaded]);
 
     const isListingRoute =
         location.pathname.startsWith('/products') ||
@@ -380,13 +485,15 @@ export const Header: React.FC = () => {
         onClose: () => void
     ) => {
         const hasChildren = Boolean(category.children && category.children.length > 0);
-        const categoryTopBrands = !hasChildren ? getTopBrandsForCategory(category, 10) : [];
+        const isLoadingBrands = Boolean(loadingBrandsForRoot[category.id]);
+        const categoryTopBrands = topBrandsByCategory[category.id];
 
         return (
-            <div className="grid grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
                 {hasChildren ? (
                     category.children!.map((sub) => {
-                        const subTopBrands = getTopBrandsForCategory(sub, 10);
+                        const grandChildren = sub.children || [];
+                        const subTopBrands = topBrandsByCategory[sub.id];
                         return (
                             <div key={sub.id} className="space-y-2">
                                 <Link
@@ -396,7 +503,28 @@ export const Header: React.FC = () => {
                                 >
                                     {sub.name}
                                 </Link>
-                                {subTopBrands.length > 0 && (
+                                {grandChildren.length > 0 && (
+                                    <ul className="space-y-1 text-xs text-gray-700 pl-2">
+                                        {grandChildren.map((child) => (
+                                            <li key={child.id}>
+                                                <Link
+                                                    to={getCategoryLink(child)}
+                                                    onClick={onClose}
+                                                    className="hover:text-blue-600 hover:underline transition-colors block py-0.5 font-medium"
+                                                >
+                                                    {child.name}
+                                                </Link>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                {subTopBrands === undefined && isLoadingBrands ? (
+                                    <div className="space-y-1.5 pl-2 pt-0.5">
+                                        <div className="h-3 w-24 bg-gray-100 rounded animate-pulse" />
+                                        <div className="h-3 w-20 bg-gray-100 rounded animate-pulse" />
+                                        <div className="h-3 w-28 bg-gray-100 rounded animate-pulse" />
+                                    </div>
+                                ) : subTopBrands && subTopBrands.length > 0 ? (
                                     <ul className="space-y-1.5 text-xs text-gray-600 pl-2">
                                         {subTopBrands.map(({ brand, count }) => (
                                             <li key={brand.id}>
@@ -411,11 +539,22 @@ export const Header: React.FC = () => {
                                             </li>
                                         ))}
                                     </ul>
-                                )}
+                                ) : null}
                             </div>
                         );
                     })
-                ) : categoryTopBrands.length > 0 ? (
+                ) : categoryTopBrands === undefined && isLoadingBrands ? (
+                    <div className="space-y-2">
+                        <div className="font-bold text-xs text-gray-900 uppercase tracking-wide border-l-2 border-blue-600 pl-2">
+                            Chọn theo Hãng
+                        </div>
+                        <div className="space-y-1.5 pl-2 pt-0.5">
+                            <div className="h-3 w-24 bg-gray-100 rounded animate-pulse" />
+                            <div className="h-3 w-20 bg-gray-100 rounded animate-pulse" />
+                            <div className="h-3 w-28 bg-gray-100 rounded animate-pulse" />
+                        </div>
+                    </div>
+                ) : categoryTopBrands && categoryTopBrands.length > 0 ? (
                     <div className="space-y-2">
                         <div className="font-bold text-xs text-gray-900 uppercase tracking-wide border-l-2 border-blue-600 pl-2">
                             Chọn theo Hãng
@@ -461,76 +600,97 @@ export const Header: React.FC = () => {
     };
 
     // Reusable Mega Menu Panel Renderer (strictly using DB categories & DB slugs)
-    const renderMegaMenuDropdown = () => (
-        <div
-            onMouseLeave={() => {
-                setIsMegaMenuOpen(false);
-                setActiveCategory(null);
-            }}
-            className="absolute left-0 top-full mt-1.5 w-[1100px] xl:w-[1250px] bg-white text-gray-800 rounded-xl shadow-2xl border border-gray-200 flex z-50 overflow-hidden animate-in fade-in duration-150"
-        >
-            {/* Left side: Category List */}
-            <div className="w-1/5 bg-gray-50 border-r border-gray-200 py-2 shrink-0 max-h-[420px] overflow-y-auto">
-                {dbCategories.length === 0 ? (
-                    <div className="px-4 py-6 text-xs text-gray-400 text-center">
-                        Chưa có danh mục
-                    </div>
-                ) : (
-                    dbCategories.map((cat) => (
-                        <Link
-                            key={cat.id}
-                            to={getCategoryLink(cat)}
-                            onClick={() => {
-                                setIsMegaMenuOpen(false);
-                                setActiveCategory(null);
-                            }}
-                            onMouseEnter={() => setActiveCategory(cat)}
-                            className={`w-full flex items-center justify-between px-4 py-2.5 text-xs font-semibold transition-colors text-left ${activeCategory?.id === cat.id
-                                ? 'bg-blue-600 text-white'
-                                : 'text-gray-700 hover:bg-blue-50 hover:text-blue-600'
-                                }`}
-                        >
-                            <div className="flex items-center space-x-2.5 min-w-0">
-                                <span className={activeCategory?.id === cat.id ? '[&_svg]:text-white shrink-0' : 'shrink-0'}>
-                                    {getCategoryIcon(cat, 'menu')}
-                                </span>
-                                <span className="truncate">{cat.name}</span>
-                            </div>
-                            <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${activeCategory?.id === cat.id ? 'text-white' : 'text-gray-400'}`} />
-                        </Link>
-                    ))
-                )}
-            </div>
+    const renderMegaMenuDropdown = () => {
+        const currentCategory = activeCategory ?? dbCategories[0] ?? null;
 
-            {/* Right side: Subcategories Content */}
-            <div className="w-4/5 p-5 bg-white overflow-y-auto max-h-[420px]">
-                {activeCategory ? (
-                    <div>
-                        <Link
-                            to={getCategoryLink(activeCategory)}
-                            onClick={() => {
-                                setIsMegaMenuOpen(false);
-                                setActiveCategory(null);
-                            }}
-                            className="flex items-center space-x-2 pb-3 mb-4 border-b border-gray-100 font-bold text-sm text-blue-700 hover:underline"
-                        >
-                            <span>{getCategoryIcon(activeCategory, 'menu')}</span>
-                            <span>{activeCategory.name}</span>
-                        </Link>
-                        {renderCategoryDropdownColumns(activeCategory, () => {
-                            setIsMegaMenuOpen(false);
-                            setActiveCategory(null);
-                        })}
+        return (
+            <div className="absolute left-0 top-full pt-1.5 z-50">
+                <div className="w-[min(1100px,calc(100vw-2rem))] xl:w-[min(1250px,calc(100vw-2rem))] bg-white text-gray-800 rounded-xl shadow-2xl border border-gray-200 flex overflow-hidden animate-in fade-in duration-150">
+                    {/* Left side: Category List */}
+                    <div className="w-60 bg-gray-50 border-r border-gray-200 py-2 shrink-0 max-h-[440px] overflow-y-auto">
+                        {categoriesLoading ? (
+                            <div className="px-4 py-8 flex flex-col items-center justify-center gap-2 text-xs text-gray-400">
+                                <Loader2 className="w-4 h-4 text-blue-500 animate-spin" />
+                                <span>Đang tải danh mục...</span>
+                            </div>
+                        ) : dbCategories.length === 0 ? (
+                            <div className="px-4 py-6 text-xs text-gray-400 text-center">
+                                Chưa có danh mục
+                            </div>
+                        ) : (
+                            dbCategories.map((cat) => {
+                                const isSelected = currentCategory?.id === cat.id;
+                                return (
+                                    <Link
+                                        key={cat.id}
+                                        to={getCategoryLink(cat)}
+                                        onClick={() => {
+                                            setIsMegaMenuOpen(false);
+                                            setActiveCategory(null);
+                                        }}
+                                        onMouseEnter={() => setActiveCategory(cat)}
+                                        className={`w-full flex items-center justify-between px-4 py-2.5 text-xs font-semibold transition-colors text-left ${isSelected
+                                            ? 'bg-blue-600 text-white'
+                                            : 'text-gray-700 hover:bg-blue-50 hover:text-blue-600'
+                                            }`}
+                                    >
+                                        <div className="flex items-center space-x-2.5 min-w-0">
+                                            <span className={isSelected ? '[&_svg]:text-white shrink-0' : 'shrink-0'}>
+                                                {getCategoryIcon(cat, 'menu')}
+                                            </span>
+                                            <span className="truncate">{cat.name}</span>
+                                        </div>
+                                        <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-white' : 'text-gray-400'}`} />
+                                    </Link>
+                                );
+                            })
+                        )}
                     </div>
-                ) : (
-                    <div className="flex flex-col items-center justify-center h-full text-gray-400 space-y-2 py-12">
-                        <Menu className="w-8 h-8 stroke-1 text-gray-300" />
-                        <span className="text-xs">Rê chuột vào danh mục bên trái để xem chi tiết</span>
+
+                    {/* Right side: Subcategories Content */}
+                    <div className="flex-1 p-5 bg-white overflow-y-auto max-h-[440px]">
+                        {currentCategory ? (
+                            <div>
+                                <div className="flex items-center justify-between pb-3 mb-4 border-b border-gray-100">
+                                    <Link
+                                        to={getCategoryLink(currentCategory)}
+                                        onClick={() => {
+                                            setIsMegaMenuOpen(false);
+                                            setActiveCategory(null);
+                                        }}
+                                        className="flex items-center space-x-2 font-bold text-sm text-blue-700 hover:underline"
+                                    >
+                                        <span>{getCategoryIcon(currentCategory, 'menu')}</span>
+                                        <span>{currentCategory.name}</span>
+                                    </Link>
+                                    <Link
+                                        to={getCategoryLink(currentCategory)}
+                                        onClick={() => {
+                                            setIsMegaMenuOpen(false);
+                                            setActiveCategory(null);
+                                        }}
+                                        className="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-0.5"
+                                    >
+                                        <span>Xem tất cả</span>
+                                        <ChevronRight className="w-3.5 h-3.5" />
+                                    </Link>
+                                </div>
+                                {renderCategoryDropdownColumns(currentCategory, () => {
+                                    setIsMegaMenuOpen(false);
+                                    setActiveCategory(null);
+                                })}
+                            </div>
+                        ) : (
+                            <div className="flex flex-col items-center justify-center h-full text-gray-400 space-y-2 py-12">
+                                <Menu className="w-8 h-8 stroke-1 text-gray-300" />
+                                <span className="text-xs">Rê chuột vào danh mục bên trái để xem chi tiết</span>
+                            </div>
+                        )}
                     </div>
-                )}
+                </div>
             </div>
-        </div>
-    );
+        );
+    };
 
     return (
         <>
@@ -561,10 +721,18 @@ export const Header: React.FC = () => {
                                     PC
                                 </Link>
 
-                                <div ref={categoryRef} className="relative">
+                                <div
+                                    ref={categoryRef}
+                                    className="relative"
+                                    onMouseLeave={() => {
+                                        setIsMegaMenuOpen(false);
+                                        setActiveCategory(null);
+                                    }}
+                                >
                                     <button
+                                        type="button"
                                         onClick={() => {
-                                            setIsMegaMenuOpen(!isMegaMenuOpen);
+                                            setIsMegaMenuOpen((prev) => !prev);
                                             if (!activeCategory && dbCategories.length > 0) setActiveCategory(dbCategories[0]);
                                             setActiveHorizontalCategory(null);
                                         }}
@@ -722,10 +890,6 @@ export const Header: React.FC = () => {
                                                         priceNum > 0
                                                             ? `${priceNum.toLocaleString('vi-VN')}đ`
                                                             : 'Liên hệ';
-                                                    const marketStr =
-                                                        priceNum > 0
-                                                            ? `${Math.round(priceNum * 1.15).toLocaleString('vi-VN')}đ`
-                                                            : undefined;
                                                     const inStock = String(item.status).toUpperCase() !== 'OUT_OF_STOCK';
 
                                                     return (
@@ -757,11 +921,6 @@ export const Header: React.FC = () => {
                                                                     <span className="font-extrabold text-[#d02c2c] text-xs">
                                                                         {priceStr}
                                                                     </span>
-                                                                    {marketStr && (
-                                                                        <span className="text-[11px] text-gray-400 line-through">
-                                                                            {marketStr}
-                                                                        </span>
-                                                                    )}
                                                                     <span
                                                                         className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${inStock
                                                                             ? 'bg-emerald-50 text-emerald-700'
@@ -1140,7 +1299,8 @@ export const Header: React.FC = () => {
                             </div>
                             <div className="space-y-1">
                                 {dbCategories.map((cat) => {
-                                    const topBrands = getTopBrandsForCategory(cat, 10);
+                                    const subCategories = cat.children || [];
+                                    const topBrands = subCategories.length === 0 ? (topBrandsByCategory[cat.id] || []) : [];
                                     return (
                                         <div key={cat.id} className="border-b border-gray-100 pb-1">
                                             <Link
@@ -1154,6 +1314,20 @@ export const Header: React.FC = () => {
                                                 </div>
                                                 <ChevronRight className="w-3.5 h-3.5 text-gray-400" />
                                             </Link>
+                                            {subCategories.length > 0 && (
+                                                <div className="pl-6 flex flex-wrap gap-1.5 pb-1.5">
+                                                    {subCategories.map((sub) => (
+                                                        <Link
+                                                            key={sub.id}
+                                                            to={getCategoryLink(sub)}
+                                                            onClick={() => setIsMobileMenuOpen(false)}
+                                                            className="px-2 py-0.5 rounded-full bg-blue-50 text-[11px] text-blue-700 font-medium hover:bg-blue-100 transition-colors"
+                                                        >
+                                                            {sub.name}
+                                                        </Link>
+                                                    ))}
+                                                </div>
+                                            )}
                                             {topBrands.length > 0 && (
                                                 <div className="pl-6 flex flex-wrap gap-1.5 pb-1.5">
                                                     {topBrands.map(({ brand }) => (
@@ -1187,10 +1361,18 @@ export const Header: React.FC = () => {
                 >
                     <div className="max-w-[1250px] mx-auto px-4 lg:px-6 flex items-center relative">
                         {/* MEGA MENU CATEGORIES BUTTON */}
-                        <div ref={categoryRef} className="relative py-1.5 pr-3">
+                        <div
+                            ref={categoryRef}
+                            className="relative py-1.5 pr-3 shrink-0"
+                            onMouseLeave={() => {
+                                setIsMegaMenuOpen(false);
+                                setActiveCategory(null);
+                            }}
+                        >
                             <button
+                                type="button"
                                 onClick={() => {
-                                    setIsMegaMenuOpen(!isMegaMenuOpen);
+                                    setIsMegaMenuOpen((prev) => !prev);
                                     if (!activeCategory && dbCategories.length > 0) setActiveCategory(dbCategories[0]);
                                     setActiveHorizontalCategory(null);
                                 }}
@@ -1209,27 +1391,47 @@ export const Header: React.FC = () => {
                             {isMegaMenuOpen && renderMegaMenuDropdown()}
                         </div>
 
-                        {/* HORIZONTAL CATEGORIES LINKS (DB Categories) */}
-                        <nav className="flex-1 w-full flex items-center justify-start py-2 text-xs font-semibold ml-4 overflow-x-auto no-scrollbar gap-2">
-                            {dbCategories.slice(0, 7).map((cat) => (
-                                <div key={cat.id} className="relative">
-                                    <Link
-                                        to={getCategoryLink(cat)}
-                                        onClick={() => setActiveHorizontalCategory(null)}
-                                        onMouseEnter={() => {
-                                            setIsMegaMenuOpen(false);
-                                            setActiveHorizontalCategory(cat);
-                                        }}
-                                        className={`group flex items-center space-x-2 px-3 py-1.5 rounded-md text-white whitespace-nowrap transition-colors ${activeHorizontalCategory?.id === cat.id ? 'bg-white/20' : 'hover:bg-white/15'
-                                            }`}
-                                    >
-                                        {getCategoryIcon(cat, 'bar')}
-                                        <span>{cat.name}</span>
-                                        <ChevronDown className={`w-3 h-3 text-blue-200 transition-transform duration-200 ${activeHorizontalCategory?.id === cat.id ? 'rotate-180 text-white' : ''
-                                            }`} />
-                                    </Link>
-                                </div>
-                            ))}
+                        {/* HORIZONTAL CATEGORIES LINKS (Fixed 5 main categories mapped to DB) */}
+                        <nav className="flex-1 min-w-0 grid grid-cols-5 items-center py-2 text-xs font-semibold ml-4 gap-2">
+                            {HORIZONTAL_PINNED_CATEGORIES.map((pinned) => {
+                                const matchedCat =
+                                    dbCategories.find((c) =>
+                                        pinned.slugs.includes((c.slug || '').toLowerCase())
+                                    ) ||
+                                    dbCategories.find((c) => {
+                                        const normName = normalizeText(c.name);
+                                        return pinned.keywords.some((kw) => normName.includes(kw));
+                                    }) ||
+                                    null;
+
+                                const isActive = Boolean(
+                                    matchedCat && activeHorizontalCategory?.id === matchedCat.id
+                                );
+                                const targetLink = matchedCat
+                                    ? getCategoryLink(matchedCat)
+                                    : `/category/${pinned.slugs[0]}`;
+                                const iconTarget = matchedCat ?? { name: pinned.label, slug: pinned.slugs[0] };
+
+                                return (
+                                    <div key={pinned.key} className="relative">
+                                        <Link
+                                            to={targetLink}
+                                            onClick={() => setActiveHorizontalCategory(null)}
+                                            onMouseEnter={() => {
+                                                setIsMegaMenuOpen(false);
+                                                setActiveHorizontalCategory(matchedCat);
+                                            }}
+                                            className={`group w-full flex items-center justify-center space-x-1.5 px-3 py-1.5 rounded-md text-white whitespace-nowrap transition-colors ${isActive ? 'bg-white/20' : 'hover:bg-white/15'
+                                                }`}
+                                        >
+                                            {getCategoryIcon(iconTarget, 'bar')}
+                                            <span>{pinned.label}</span>
+                                            <ChevronDown className={`w-3 h-3 text-blue-200 transition-transform duration-200 ${isActive ? 'rotate-180 text-white' : ''
+                                                }`} />
+                                        </Link>
+                                    </div>
+                                );
+                            })}
                         </nav>
 
                         {/* SHARED DROPDOWN PANEL FOR HORIZONTAL CATEGORIES */}

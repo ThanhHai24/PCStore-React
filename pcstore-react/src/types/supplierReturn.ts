@@ -14,7 +14,7 @@ export type SupplierReturnStatus =
 /**
  * Hình thức xử lý hoàn hàng / bồi hoàn mong muốn
  */
-export type ReturnResolutionType = 'REPLACE' | 'REFUND' | 'REPAIR';
+export type ReturnResolutionType = 'REPLACE' | 'REFUND' | 'REPAIR' | (string & {});
 
 /**
  * Từng cá thể sản phẩm (Serial) nằm trong đơn hoàn trả

@@ -16,6 +16,7 @@ import {
     Copy,
     RefreshCw,
     DollarSign,
+    FileText,
     Image as ImageIcon,
     Tag,
     Cpu,
@@ -486,7 +487,7 @@ export default function ProductList() {
             slug: 'basic',
             sku: 'basic',
             categoryIds: 'basic',
-            price: 'pricing',
+            price: 'basic',
         },
         onSwitchTab: setActiveAddTab,
         rules: {
@@ -505,7 +506,7 @@ export default function ProductList() {
             slug: 'basic',
             sku: 'basic',
             categoryIds: 'basic',
-            price: 'pricing',
+            price: 'basic',
         },
         onSwitchTab: setActiveEditTab,
         rules: {
@@ -1398,11 +1399,11 @@ export default function ProductList() {
         },
     ];
 
-    // Tabs for Add Modal
+    // Tabs for Add & Edit Modal
     const addModalTabs: ModalTab[] = [
         { id: 'basic', label: 'Thông tin cơ bản', icon: Package },
-        { id: 'pricing', label: 'Giá & Trạng thái', icon: DollarSign },
         { id: 'media', label: 'Hình ảnh', icon: ImageIcon },
+        { id: 'description', label: 'Mô tả sản phẩm', icon: FileText },
         { id: 'specs', label: 'Thông số kỹ thuật', icon: Cpu },
     ];
 
@@ -1550,16 +1551,17 @@ export default function ProductList() {
                         onCancel={() => setIsAddModalOpen(false)}
                         onSubmit={() => {}}
                         submitType="submit"
+                        cancelText="Hủy"
                         isSubmitting={isSubmitting || isUploadingProductImage}
-                        submittingText={isUploadingProductImage ? "Đang tải ảnh lên..." : "Đang lưu sản phẩm..."}
-                        submitText="Lưu sản phẩm"
+                        submittingText={isUploadingProductImage ? "Đang tải ảnh lên..." : "Đang thêm..."}
+                        submitText="Thêm"
                     />
                 }
             >
                 <div className="space-y-5">
                     {/* TAB 1: THÔNG TIN CƠ BẢN */}
                     {activeAddTab === 'basic' && (
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                             {/* Row 1: Tên sản phẩm */}
                             <AdminInput
                                 containerClassName="md:col-span-12"
@@ -1675,53 +1677,42 @@ export default function ProductList() {
                                     </option>
                                 ))}
                             </AdminSelect>
-                        </div>
-                    )}
 
-                    {/* TAB 2: GIÁ & TRẠNG THÁI */}
-                    {activeAddTab === 'pricing' && (
-                        <div className="space-y-5">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <AdminInput
-                                    label="Giá bán niêm yết (VNĐ)"
-                                    required
-                                    type="number"
-                                    min="0"
-                                    step="10000"
-                                    suffixText="VNĐ"
-                                    value={addForm.price}
-                                    error={addValidation.errors.price}
-                                    onBlur={() => addValidation.handleBlur('price', addForm)}
-                                    onChange={(e) => {
-                                        addValidation.clearFieldError('price');
-                                        setAddForm({ ...addForm, price: Number(e.target.value) || 0 });
-                                    }}
-                                    helperText={`Hiển thị: ${formatVND(addForm.price)}`}
-                                    inputClassName="font-semibold text-slate-900 tabular-nums"
-                                />
-
-                                <AdminSelect
-                                    label="Trạng thái ban đầu"
-                                    required
-                                    value={addForm.status}
-                                    onChange={(e) => setAddForm({ ...addForm, status: e.target.value as BackendProductStatus })}
-                                >
-                                    <option value="ACTIVE">Đang bán</option>
-                                    <option value="OUT_OF_STOCK">Hết hàng</option>
-                                    <option value="INACTIVE">Đang ẩn</option>
-                                </AdminSelect>
-                            </div>
-
-                            <SunEditorField
-                                label="Mô tả chi tiết sản phẩm"
-                                placeholder="Nhập thông tin giới thiệu, ưu điểm công nghệ, chế độ bảo hành..."
-                                value={addForm.description}
-                                onChange={(html) => setAddForm((prev) => ({ ...prev, description: html }))}
+                            {/* Row 4: Giá bán niêm yết + Trạng thái */}
+                            <AdminInput
+                                containerClassName="md:col-span-7"
+                                label="Giá bán niêm yết (VNĐ)"
+                                required
+                                type="number"
+                                min="0"
+                                step="10000"
+                                suffixText="VNĐ"
+                                value={addForm.price}
+                                error={addValidation.errors.price}
+                                onBlur={() => addValidation.handleBlur('price', addForm)}
+                                onChange={(e) => {
+                                    addValidation.clearFieldError('price');
+                                    setAddForm({ ...addForm, price: Number(e.target.value) || 0 });
+                                }}
+                                helperText={`Hiển thị: ${formatVND(addForm.price)}`}
+                                inputClassName="font-semibold text-slate-900 tabular-nums"
                             />
+
+                            <AdminSelect
+                                containerClassName="md:col-span-5"
+                                label="Trạng thái kinh doanh"
+                                required
+                                value={addForm.status}
+                                onChange={(e) => setAddForm({ ...addForm, status: e.target.value as BackendProductStatus })}
+                            >
+                                <option value="ACTIVE">Đang bán</option>
+                                <option value="OUT_OF_STOCK">Hết hàng</option>
+                                <option value="INACTIVE">Ngừng kinh doanh</option>
+                            </AdminSelect>
                         </div>
                     )}
 
-                    {/* TAB 3: HÌNH ẢNH (Phần 1: Ảnh đại diện | Phần 2: Ảnh sản phẩm tối đa 10) */}
+                    {/* TAB 2: HÌNH ẢNH (Phần 1: Ảnh đại diện | Phần 2: Ảnh sản phẩm tối đa 10) */}
                     {activeAddTab === 'media' && (
                         <ProductMediaTab
                             avatarUrl={addForm.image}
@@ -1742,6 +1733,16 @@ export default function ProductList() {
                         />
                     )}
 
+                    {/* TAB 3: MÔ TẢ SẢN PHẨM */}
+                    {activeAddTab === 'description' && (
+                        <SunEditorField
+                            label="Mô tả chi tiết sản phẩm"
+                            placeholder="Nhập thông tin giới thiệu, ưu điểm công nghệ, chế độ bảo hành..."
+                            value={addForm.description}
+                            onChange={(html) => setAddForm((prev) => ({ ...prev, description: html }))}
+                        />
+                    )}
+
                     {/* TAB 4: THÔNG SỐ KỸ THUẬT */}
                     {activeAddTab === 'specs' && (
                         <DynamicSpecForm
@@ -1749,6 +1750,7 @@ export default function ProductList() {
                             onChange={(newSpec) => setAddForm({ ...addForm, specification: newSpec })}
                             productType={addForm.productType}
                             categoryName={categories.find((c) => String(c.id) === String(addForm.primaryCategoryId))?.name || ''}
+                            categories={categories}
                             availableProducts={products}
                         />
                     )}
@@ -1775,9 +1777,10 @@ export default function ProductList() {
                             onCancel={() => setIsEditModalOpen(false)}
                             onSubmit={() => {}}
                             submitType="submit"
+                            cancelText="Hủy"
                             isSubmitting={isSubmitting || isUploadingProductImage}
-                            submittingText={isUploadingProductImage ? "Đang tải ảnh lên..." : "Đang lưu thay đổi..."}
-                            submitText="Lưu sản phẩm"
+                            submittingText={isUploadingProductImage ? "Đang tải ảnh lên..." : "Đang lưu..."}
+                            submitText="Lưu"
                             submitIcon={Check}
                         />
                     }
@@ -1785,7 +1788,7 @@ export default function ProductList() {
                     <div className="space-y-5">
                         {/* TAB 1: THÔNG TIN CƠ BẢN */}
                         {activeEditTab === 'basic' && (
-                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                                 {/* Row 1: Tên sản phẩm */}
                                 <AdminInput
                                     containerClassName="md:col-span-12"
@@ -1899,50 +1902,42 @@ export default function ProductList() {
                                         </option>
                                     ))}
                                 </AdminSelect>
-                            </div>
-                        )}
 
-                        {/* TAB 2: GIÁ & TRẠNG THÁI */}
-                        {activeEditTab === 'pricing' && (
-                            <div className="space-y-5">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <AdminInput
-                                        label="Giá bán niêm yết (VNĐ)"
-                                        required
-                                        type="number"
-                                        suffixText="VNĐ"
-                                        value={editForm.price}
-                                        error={editValidation.errors.price}
-                                        onBlur={() => editValidation.handleBlur('price', editForm)}
-                                        onChange={(e) => {
-                                            editValidation.clearFieldError('price');
-                                            setEditForm({ ...editForm, price: Number(e.target.value) || 0 });
-                                        }}
-                                        helperText={`Hiển thị: ${formatVND(editForm.price)}`}
-                                        inputClassName="font-semibold text-slate-900 tabular-nums"
-                                    />
-
-                                    <AdminSelect
-                                        label="Trạng thái kinh doanh"
-                                        value={editForm.status}
-                                        onChange={(e) => setEditForm({ ...editForm, status: e.target.value as BackendProductStatus })}
-                                    >
-                                        <option value="ACTIVE">Đang bán</option>
-                                        <option value="OUT_OF_STOCK">Hết hàng</option>
-                                        <option value="INACTIVE">Ngừng kinh doanh</option>
-                                    </AdminSelect>
-                                </div>
-
-                                <SunEditorField
-                                    label="Mô tả chi tiết sản phẩm"
-                                    placeholder="Nhập thông tin giới thiệu, ưu điểm công nghệ, chế độ bảo hành..."
-                                    value={editForm.description}
-                                    onChange={(html) => setEditForm((prev) => (prev ? { ...prev, description: html } : null))}
+                                {/* Row 4: Giá bán niêm yết + Trạng thái */}
+                                <AdminInput
+                                    containerClassName="md:col-span-7"
+                                    label="Giá bán niêm yết (VNĐ)"
+                                    required
+                                    type="number"
+                                    min="0"
+                                    step="10000"
+                                    suffixText="VNĐ"
+                                    value={editForm.price}
+                                    error={editValidation.errors.price}
+                                    onBlur={() => editValidation.handleBlur('price', editForm)}
+                                    onChange={(e) => {
+                                        editValidation.clearFieldError('price');
+                                        setEditForm({ ...editForm, price: Number(e.target.value) || 0 });
+                                    }}
+                                    helperText={`Hiển thị: ${formatVND(editForm.price)}`}
+                                    inputClassName="font-semibold text-slate-900 tabular-nums"
                                 />
+
+                                <AdminSelect
+                                    containerClassName="md:col-span-5"
+                                    label="Trạng thái kinh doanh"
+                                    required
+                                    value={editForm.status}
+                                    onChange={(e) => setEditForm({ ...editForm, status: e.target.value as BackendProductStatus })}
+                                >
+                                    <option value="ACTIVE">Đang bán</option>
+                                    <option value="OUT_OF_STOCK">Hết hàng</option>
+                                    <option value="INACTIVE">Ngừng kinh doanh</option>
+                                </AdminSelect>
                             </div>
                         )}
 
-                        {/* TAB 3: HÌNH ẢNH (Phần 1: Ảnh đại diện | Phần 2: Ảnh sản phẩm tối đa 10) */}
+                        {/* TAB 2: HÌNH ẢNH (Phần 1: Ảnh đại diện | Phần 2: Ảnh sản phẩm tối đa 10) */}
                         {activeEditTab === 'media' && (
                             <ProductMediaTab
                                 avatarUrl={editForm.image}
@@ -1963,6 +1958,16 @@ export default function ProductList() {
                             />
                         )}
 
+                        {/* TAB 3: MÔ TẢ SẢN PHẨM */}
+                        {activeEditTab === 'description' && (
+                            <SunEditorField
+                                label="Mô tả chi tiết sản phẩm"
+                                placeholder="Nhập thông tin giới thiệu, ưu điểm công nghệ, chế độ bảo hành..."
+                                value={editForm.description}
+                                onChange={(html) => setEditForm((prev) => (prev ? { ...prev, description: html } : null))}
+                            />
+                        )}
+
                         {/* TAB 4: THÔNG SỐ KỸ THUẬT */}
                         {activeEditTab === 'specs' && (
                             <DynamicSpecForm
@@ -1970,6 +1975,7 @@ export default function ProductList() {
                                 onChange={(newSpec) => setEditForm({ ...editForm, specification: newSpec })}
                                 productType={editForm.productType}
                                 categoryName={categories.find((c) => c.id === Number(editForm.primaryCategoryId))?.name || editForm.category || ''}
+                                categories={categories}
                                 availableProducts={products}
                             />
                         )}
@@ -1991,16 +1997,22 @@ export default function ProductList() {
                     activeTab={activeDetailTab}
                     onTabChange={setActiveDetailTab}
                     footer={
-                        <div className="flex items-center justify-between w-full">
-                            <div className="flex items-center gap-2 text-xs text-gray-500">
-                                <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                        <AdminModalFooter className="justify-between">
+                            <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
+                                <Calendar className="w-3.5 h-3.5 text-slate-400" />
                                 <span>Thêm vào: {selectedProduct.createdAt}</span>
                             </div>
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-2.5">
                                 <AdminButton
                                     type="button"
-                                    variant="outline"
-                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() => setIsDetailModalOpen(false)}
+                                >
+                                    Đóng
+                                </AdminButton>
+                                <AdminButton
+                                    type="button"
+                                    variant="primary"
                                     onClick={() => {
                                         setIsDetailModalOpen(false);
                                         handleOpenEdit(selectedProduct);
@@ -2009,16 +2021,8 @@ export default function ProductList() {
                                 >
                                     Chỉnh sửa
                                 </AdminButton>
-                                <AdminButton
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={() => setIsDetailModalOpen(false)}
-                                >
-                                    Đóng
-                                </AdminButton>
                             </div>
-                        </div>
+                        </AdminModalFooter>
                     }
                 >
                     <div className="space-y-5">

@@ -99,7 +99,7 @@ export const BoxProductCategory: React.FC<BoxProductCategoryProps> = ({
                         className="py-1 px-0.5"
                     >
                         {tabContent.map((product, index) => (
-                            <SwiperSlide key={product.id || index} className="h-auto">
+                            <SwiperSlide key={product.id || index} className="!h-auto">
                                 <ProductCard {...product} />
                             </SwiperSlide>
                         ))}

@@ -735,17 +735,6 @@ export default function PaymentManagementList() {
                                 <Download className="w-3.5 h-3.5 text-slate-500" />
                                 <span>Xuất CSV</span>
                             </button>
-
-                            <Can perform={PERMISSIONS.PAYMENT_METHODS_CREATE}>
-                                <button
-                                    type="button"
-                                    onClick={handleOpenCreate}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
-                                >
-                                    <Plus className="w-3.5 h-3.5" />
-                                    <span>Tạo giao dịch</span>
-                                </button>
-                            </Can>
                         </>
                     )}
                 </div>
@@ -990,6 +979,17 @@ export default function PaymentManagementList() {
                                     <RotateCw className="w-3.5 h-3.5" />
                                 </button>
                             )}
+
+                            <Can perform={PERMISSIONS.PAYMENT_METHODS_CREATE}>
+                                <button
+                                    type="button"
+                                    onClick={handleOpenCreate}
+                                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                                >
+                                    <Plus className="w-3.5 h-3.5 text-white" />
+                                    <span>Tạo giao dịch</span>
+                                </button>
+                            </Can>
                         </div>
 
                         {showAdvancedFilters && (
@@ -1378,13 +1378,10 @@ export default function PaymentManagementList() {
                             onCancel={() => setIsCreateOpen(false)}
                             onSubmit={() => {}}
                             submitType="submit"
+                            cancelText="Hủy"
                             isSubmitting={creating}
                             submittingText="Đang xử lý..."
-                            submitText={
-                                selectedMethod === 'ZALOPAY'
-                                    ? 'Tạo link ZaloPay'
-                                    : 'Xác nhận thanh toán COD'
-                            }
+                            submitText="Thêm"
                         />
                     )
                 }
@@ -1437,7 +1434,7 @@ export default function PaymentManagementList() {
                                 )}
                             </div>
                         ) : (
-                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                                 <div className="md:col-span-7">
                                     <AdminSelect
                                         label="Chọn đơn hàng"

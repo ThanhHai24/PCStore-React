@@ -484,9 +484,6 @@ export default function WarrantyRequestList() {
                     <AdminButton variant="secondary" icon={<Download className="w-4 h-4" />} onClick={handleExport}>
                         Xuất file
                     </AdminButton>
-                    <AdminButton variant="primary" icon={<Plus className="w-4 h-4" />} onClick={handleOpenCreate}>
-                        Lập phiếu tiếp nhận
-                    </AdminButton>
                 </div>
             </div>
 
@@ -541,6 +538,16 @@ export default function WarrantyRequestList() {
                         setQuickStatusTab('ALL');
                         setPage(1);
                     }}
+                    actions={
+                        <button
+                            type="button"
+                            onClick={handleOpenCreate}
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                        >
+                            <Plus className="w-3.5 h-3.5 text-white" />
+                            <span>Lập phiếu tiếp nhận</span>
+                        </button>
+                    }
                 />
 
                 <AdminTable
@@ -571,15 +578,15 @@ export default function WarrantyRequestList() {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsCreateOpen(false)}
-                        cancelText="Hủy bỏ"
+                        cancelText="Hủy"
                         onSubmit={handleSubmitCreate}
                         isSubmitting={isSubmitting}
-                        submitText="Lập phiếu tiếp nhận bảo hành"
+                        submitText="Thêm"
                     />
                 }
             >
                 <div className="space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                         <div className="md:col-span-12">
                             <AdminLabel required>Chọn thiết bị / Số serial cần bảo hành</AdminLabel>
                             <AdminSelect
@@ -635,7 +642,7 @@ export default function WarrantyRequestList() {
                         </div>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                         <div className="md:col-span-12">
                             <AdminTextarea
                                 label="Mô tả hiện tượng lỗi khách hàng phản ánh"

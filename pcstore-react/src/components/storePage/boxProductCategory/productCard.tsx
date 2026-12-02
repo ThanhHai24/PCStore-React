@@ -41,7 +41,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     marketPrice,
     discountPercent,
     badge,
-    banner,
     promotion,
     inStock = true,
     stockQuantity,

@@ -175,10 +175,15 @@ export const RETURN_STATUS_CONFIG: Record<
     },
 };
 
-export const RESOLUTION_LABELS: Record<ReturnResolutionType, string> = {
+export const RESOLUTION_LABELS: Record<string, string> = {
     REPLACE: 'Đổi mới sản phẩm tương đương 1:1',
     REFUND: 'Bồi hoàn tiền mặt / Trừ công nợ',
     REPAIR: 'Bảo hành sửa chữa chính hãng',
+};
+
+const getResolutionLabel = (resolution?: string): string => {
+    if (!resolution) return '---';
+    return RESOLUTION_LABELS[resolution] || resolution;
 };
 
 // Đơn vị vận chuyển phổ biến
@@ -234,7 +239,7 @@ export default function SupplierReturnList() {
     // Modal Create Order State (Giai đoạn 1)
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
     const [createSupplierId, setCreateSupplierId] = useState<number>(0);
-    const [createResolution, setCreateResolution] = useState<ReturnResolutionType>('REPLACE');
+    const [createResolution, setCreateResolution] = useState<ReturnResolutionType>('');
     const [createReason, setCreateReason] = useState('Phát hiện lỗi không hoạt động / trầy xước ngoại quan khi kiểm đếm nhập kho');
     const [createManagerNotes, setCreateManagerNotes] = useState('Yêu cầu bọc xốp chống sốc 2 lớp, kiểm tra đúng serial trên thân máy và dán tem niêm phong.');
     const [createManagerName, setCreateManagerName] = useState('Nguyễn Văn Quản Lý (Cửa hàng trưởng)');
@@ -505,7 +510,7 @@ export default function SupplierReturnList() {
     const handleOpenCreateModal = (preselectedSupplierId?: number, preselectedSerials?: string[]) => {
         const defaultSupId = preselectedSupplierId || 0;
         setCreateSupplierId(defaultSupId);
-        setCreateResolution('REPLACE');
+        setCreateResolution('');
         setCreateReason('Phát hiện lỗi không hoạt động / trầy xước ngoại quan khi kiểm đếm nhập kho');
         setCreateManagerNotes('Yêu cầu bọc xốp chống sốc 2 lớp, kiểm tra đúng serial trên thân máy và dán tem niêm phong.');
         setSelectedCandidateSerials(preselectedSerials || []);
@@ -723,7 +728,7 @@ export default function SupplierReturnList() {
         setCompleteTargetOrder(order);
         setCompleteManagerName('Nguyễn Văn Quản Lý');
         setCompleteFeedback(
-            `NCC ${order.supplierName} đã kiểm tra ngoại quan và đối soát đúng ${order.totalQuantity} mã serial. Đồng ý ${RESOLUTION_LABELS[order.resolution].toLowerCase()}. Biên bản RMA số ${order.code}-OK.`
+            `NCC ${order.supplierName} đã kiểm tra ngoại quan và đối soát đúng ${order.totalQuantity} mã serial. Đồng ý ${getResolutionLabel(order.resolution).toLowerCase()}. Biên bản RMA số ${order.code}-OK.`
         );
         setIsCompleteModalOpen(true);
     };
@@ -1337,9 +1342,9 @@ export default function SupplierReturnList() {
                             <button
                                 type="button"
                                 onClick={() => handleOpenCreateModal()}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
                             >
-                                <RotateCcw className="w-4 h-4" />
+                                <RotateCcw className="w-3.5 h-3.5 text-white" />
                                 <span>Tạo phiếu hoàn hàng</span>
                             </button>
                         }
@@ -1411,9 +1416,9 @@ export default function SupplierReturnList() {
                             <button
                                 type="button"
                                 onClick={() => handleOpenCreateModal()}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
                             >
-                                <RotateCcw className="w-4 h-4" />
+                                <RotateCcw className="w-3.5 h-3.5 text-white" />
                                 <span>Tạo phiếu hoàn hàng</span>
                             </button>
                         }
@@ -1461,7 +1466,7 @@ export default function SupplierReturnList() {
                                 {formatVND(selectedCreateEstimatedTotal)}
                             </strong>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2.5">
                             <AdminButton
                                 type="button"
                                 variant="secondary"
@@ -1475,20 +1480,20 @@ export default function SupplierReturnList() {
                                 onClick={() => handleConfirmCreateOrder()}
                                 disabled={isSubmittingCreate}
                                 isLoading={isSubmittingCreate}
-                                icon={Send}
                             >
-                                Tạo phiếu trả hàng
+                                Lưu
                             </AdminButton>
                         </div>
                     </AdminModalFooter>
                 }
             >
                 <div className="space-y-5 text-xs">
-                    {/* Section 1: Nhà cung cấp & Hình thức xử lý (12-column grid) */}
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                        <div className="md:col-span-12">
+                    {/* Section 1: Thông tin phiếu hoàn hàng */}
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+                        {/* Row 1: Nhà cung cấp* (Dropdown) | Quản lý phụ trách (textbox) */}
+                        <div className="md:col-span-6">
                             <AdminSelect
-                                label="Nhà cung cấp cần hoàn hàng"
+                                label="Nhà cung cấp"
                                 placeholder="Chọn nhà cung cấp..."
                                 required
                                 value={createSupplierId || ''}
@@ -1514,35 +1519,52 @@ export default function SupplierReturnList() {
                         </div>
 
                         <div className="md:col-span-6">
-                            <AdminLabel>Hình thức xử lý</AdminLabel>
-                            <AdminSelect
-                                value={createResolution}
-                                onChange={(e) => setCreateResolution(e.target.value as ReturnResolutionType)}
-                            >
-                                <option value="REPLACE">Đổi mới sản phẩm 1:1 theo hợp đồng</option>
-                                <option value="REFUND">Bồi hoàn tiền mặt / Cấn trừ công nợ</option>
-                                <option value="REPAIR">Gửi sang trung tâm bảo hành chính hãng</option>
-                            </AdminSelect>
-                        </div>
-
-                        <div className="md:col-span-6">
-                            <AdminLabel>Quản lý phụ trách lập phiếu</AdminLabel>
+                            <AdminLabel>Quản lý phụ trách</AdminLabel>
                             <AdminInput
                                 type="text"
                                 value={createManagerName}
                                 onChange={(e) => setCreateManagerName(e.target.value)}
                             />
                         </div>
+
+                        {/* Row 2: Hình thức xử lý (textbox) | Lý do hoàn trả (textbox) */}
+                        <div className="md:col-span-6">
+                            <AdminLabel>Hình thức xử lý</AdminLabel>
+                            <AdminInput
+                                type="text"
+                                value={createResolution}
+                                onChange={(e) => setCreateResolution(e.target.value)}
+                            />
+                        </div>
+
+                        <div className="md:col-span-6">
+                            <AdminLabel>Lý do hoàn trả</AdminLabel>
+                            <AdminInput
+                                type="text"
+                                value={createReason}
+                                onChange={(e) => setCreateReason(e.target.value)}
+                            />
+                        </div>
+
+                        {/* Row 3: Ghi chú (textarea) */}
+                        <div className="md:col-span-12">
+                            <AdminLabel>Ghi chú</AdminLabel>
+                            <AdminTextarea
+                                rows={3}
+                                value={createManagerNotes}
+                                onChange={(e) => setCreateManagerNotes(e.target.value)}
+                            />
+                        </div>
                     </div>
 
-                    {/* Section 2: Chọn mã Serial cần hoàn trả */}
+                    {/* Section 2: Danh sách mã Serial lỗi* (Số lượng) */}
                     <div
                         data-field-error={createValidation.errors.serials ? 'true' : undefined}
                         className="border-t border-slate-200 pt-4 space-y-2.5"
                     >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <AdminLabel required className="!mb-0">
-                                Danh sách mã Serial lỗi khả dụng ({availableSerialsForSelectedSupplier.length})
+                                Danh sách mã Serial lỗi ({availableSerialsForSelectedSupplier.length})
                             </AdminLabel>
 
                             <div className="flex items-center gap-2.5 tabular-nums">
@@ -1618,29 +1640,6 @@ export default function SupplierReturnList() {
                             </p>
                         )}
                     </div>
-
-                    {/* Section 3: Lý do & Ghi chú kho (12-column grid) */}
-                    <div className="border-t border-slate-200 pt-4 grid grid-cols-1 md:grid-cols-12 gap-4">
-                        <div className="md:col-span-6">
-                            <AdminLabel>Lý do hoàn trả chung</AdminLabel>
-                            <AdminTextarea
-                                rows={2}
-                                value={createReason}
-                                onChange={(e) => setCreateReason(e.target.value)}
-                                placeholder="Nhập lý do xuất trả hàng..."
-                            />
-                        </div>
-
-                        <div className="md:col-span-6">
-                            <AdminLabel>Ghi chú hướng dẫn đóng gói cho kho</AdminLabel>
-                            <AdminTextarea
-                                rows={2}
-                                value={createManagerNotes}
-                                onChange={(e) => setCreateManagerNotes(e.target.value)}
-                                placeholder="Ví dụ: Bọc xốp chống sốc 2 lớp, niêm phong tem..."
-                            />
-                        </div>
-                    </div>
                 </div>
             </AdminModal>
 
@@ -1658,8 +1657,8 @@ export default function SupplierReturnList() {
                         <AdminModalFooter
                             onCancel={() => setIsPackModalOpen(false)}
                             onSubmit={handleConfirmPackOrder}
-                            cancelText="Đóng"
-                            submitText="Xác nhận đóng gói"
+                            cancelText="Hủy"
+                            submitText="Lưu"
                             submitIcon={CheckCircle2}
                         />
                     }
@@ -1692,7 +1691,7 @@ export default function SupplierReturnList() {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                             <div className="md:col-span-5">
                                 <AdminLabel>Nhân viên kho phụ trách đóng gói</AdminLabel>
                                 <AdminInput
@@ -1732,13 +1731,13 @@ export default function SupplierReturnList() {
                             onCancel={() => setIsHandoverModalOpen(false)}
                             onSubmit={() => {}}
                             submitType="submit"
-                            cancelText="Hủy bỏ"
-                            submitText="Xác nhận bàn giao ĐVVC"
+                            cancelText="Hủy"
+                            submitText="Lưu"
                             submitIcon={Truck}
                         />
                     }
                 >
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2 text-xs">
                         <div className="md:col-span-6">
                             <AdminSelect
                                 label="Đơn vị vận chuyển đối tác"
@@ -1828,8 +1827,8 @@ export default function SupplierReturnList() {
                         <AdminModalFooter
                             onCancel={() => setIsDeliveredModalOpen(false)}
                             onSubmit={handleConfirmDelivered}
-                            cancelText="Đóng"
-                            submitText="Xác nhận đã tới NCC"
+                            cancelText="Hủy"
+                            submitText="Lưu"
                             submitIcon={CheckCircle2}
                         />
                     }
@@ -1841,7 +1840,7 @@ export default function SupplierReturnList() {
                             <p className="text-slate-500 font-mono tabular-nums">SĐT: {deliveredTargetOrder.supplierPhone}</p>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                             <div className="md:col-span-5">
                                 <AdminLabel>Đại diện bên nhận tại kho NCC</AdminLabel>
                                 <AdminInput
@@ -1878,8 +1877,8 @@ export default function SupplierReturnList() {
                         <AdminModalFooter
                             onCancel={() => setIsCompleteModalOpen(false)}
                             onSubmit={handleConfirmComplete}
-                            cancelText="Đóng"
-                            submitText="Xác nhận trả hàng"
+                            cancelText="Hủy"
+                            submitText="Lưu"
                             submitIcon={CheckCircle2}
                         />
                     }
@@ -1896,11 +1895,11 @@ export default function SupplierReturnList() {
                             </div>
                             <div>
                                 <div className="text-[11px] text-slate-500">Phương án xử lý</div>
-                                <div className="font-medium text-slate-800 mt-0.5">{RESOLUTION_LABELS[completeTargetOrder.resolution]}</div>
+                                <div className="font-medium text-slate-800 mt-0.5">{getResolutionLabel(completeTargetOrder.resolution)}</div>
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                             <div className="md:col-span-5">
                                 <AdminLabel>Quản lý phụ trách xác nhận</AdminLabel>
                                 <AdminInput
@@ -2109,7 +2108,7 @@ export default function SupplierReturnList() {
                                         </div>
                                         <div className="flex justify-between gap-3">
                                             <dt className="text-slate-500">Hình thức xử lý</dt>
-                                            <dd className="font-medium text-slate-900 text-right">{RESOLUTION_LABELS[selectedOrder.resolution]}</dd>
+                                            <dd className="font-medium text-slate-900 text-right">{getResolutionLabel(selectedOrder.resolution)}</dd>
                                         </div>
                                         <div className="flex justify-between gap-3">
                                             <dt className="text-slate-500">Tổng giá trị hoàn</dt>
@@ -2265,7 +2264,7 @@ export default function SupplierReturnList() {
                                         <div>Nhà cung cấp: <b>{selectedOrder.supplierName}</b></div>
                                         <div className="tabular-nums">Mã đối tác: {selectedOrder.supplierCode} • SĐT: {selectedOrder.supplierPhone}</div>
                                         <div>Địa chỉ kho nhận: {selectedOrder.supplierAddress || 'Theo hợp đồng cung ứng'}</div>
-                                        <div>Phương án: <b>{RESOLUTION_LABELS[selectedOrder.resolution]}</b></div>
+                                        <div>Phương án: <b>{getResolutionLabel(selectedOrder.resolution)}</b></div>
                                     </div>
                                 </div>
 

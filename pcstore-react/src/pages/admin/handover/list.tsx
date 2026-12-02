@@ -876,8 +876,8 @@ export default function HandoverList() {
                         }}
                         onSubmit={() => {}}
                         submitType="submit"
-                        cancelText="Hủy bỏ"
-                        submitText="Xác nhận bàn giao"
+                        cancelText="Hủy"
+                        submitText="Lưu"
                         isSubmitting={isSubmitting}
                     />
                 }
@@ -917,7 +917,7 @@ export default function HandoverList() {
                         </div>
 
                         {/* Form bàn giao 12-column grid */}
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                             <div className="md:col-span-6">
                                 <AdminSelect
                                     label="Đơn vị vận chuyển"
@@ -1236,12 +1236,12 @@ export default function HandoverList() {
                         <AdminModalFooter
                             onCancel={() => setIsSimulateEventModalOpen(false)}
                             onSubmit={handleAddSimulatedEvent}
-                            cancelText="Hủy bỏ"
-                            submitText="Cập nhật tiến độ ĐVVC"
+                            cancelText="Hủy"
+                            submitText="Lưu"
                         />
                     }
                 >
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2 text-xs">
                         <div className="md:col-span-6">
                             <AdminLabel>Tiêu đề trạng thái</AdminLabel>
                             <AdminInput

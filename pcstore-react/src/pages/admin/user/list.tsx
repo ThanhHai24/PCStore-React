@@ -41,6 +41,7 @@ import {
     AdminModal,
     AdminModalFooter,
     AdminInput,
+    AdminSelect,
     AdminButton,
     AdminLabel,
     type ModalTab,
@@ -290,7 +291,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
         password: '',
         address: '',
         citizenIdentificationCard: '',
-        role: (accountTab === 'STAFF' ? 'STAFF_SALES' : 'CUSTOMER') as BackendRole,
+        role: (accountTab === 'STAFF' ? '' : 'CUSTOMER') as BackendRole | '',
         status: 'ACTIVE' as BackendStatus,
     });
 
@@ -302,7 +303,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
         password: '',
         address: '',
         citizenIdentificationCard: '',
-        role: 'CUSTOMER' as BackendRole,
+        role: 'CUSTOMER' as BackendRole | '',
         status: 'ACTIVE' as BackendStatus,
     });
 
@@ -577,18 +578,8 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
         }
     };
 
-    const [addActiveTab, setAddActiveTab] = useState<string>('basic');
-    const [editActiveTab, setEditActiveTab] = useState<string>('basic');
     const addFormRef = useRef<HTMLFormElement>(null);
     const editFormRef = useRef<HTMLFormElement>(null);
-
-    const userFieldTabMap = {
-        username: 'basic',
-        fullName: 'basic',
-        password: 'basic',
-        email: 'contact',
-        phone: 'contact',
-    } as const;
 
     const addValidation = useFormValidation<{
         username: string;
@@ -596,17 +587,12 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
         email: string;
         phone: string;
         password: string;
+        role: BackendRole | '';
     }>({
         containerRef: addFormRef,
-        fieldTabMap: userFieldTabMap,
-        onSwitchTab: setAddActiveTab,
         rules: {
             username: (val) => (isBlank(val) ? 'Vui lòng nhập tên đăng nhập' : undefined),
             fullName: (val) => (isBlank(val) ? 'Vui lòng nhập họ và tên' : undefined),
-            password: (val) => {
-                if (isBlank(val)) return undefined;
-                return val.trim().length < 8 ? 'Mật khẩu khởi tạo phải có ít nhất 8 ký tự' : undefined;
-            },
             email: (val) => {
                 if (isBlank(val)) return 'Vui lòng nhập địa chỉ email';
                 if (!isValidEmail(val)) return 'Định dạng email không hợp lệ';
@@ -616,6 +602,12 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 if (isBlank(val)) return undefined;
                 return !isValidPhoneVN(val) ? 'Số điện thoại không hợp lệ' : undefined;
             },
+            password: (val) => {
+                if (isBlank(val)) return undefined;
+                return val.trim().length < 8 ? 'Mật khẩu khởi tạo phải có ít nhất 8 ký tự' : undefined;
+            },
+            role: (val) =>
+                accountTab === 'STAFF' && isBlank(val) ? 'Vui lòng chọn vai trò phân quyền' : undefined,
         },
     });
 
@@ -625,17 +617,12 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
         email: string;
         phone: string;
         password: string;
+        role: BackendRole | '';
     }>({
         containerRef: editFormRef,
-        fieldTabMap: userFieldTabMap,
-        onSwitchTab: setEditActiveTab,
         rules: {
             username: (val) => (isBlank(val) ? 'Vui lòng nhập tên đăng nhập' : undefined),
             fullName: (val) => (isBlank(val) ? 'Vui lòng nhập họ và tên' : undefined),
-            password: (val) => {
-                if (isBlank(val)) return undefined;
-                return val.trim().length < 8 ? 'Mật khẩu mới phải có tối thiểu 8 ký tự' : undefined;
-            },
             email: (val) => {
                 if (isBlank(val)) return 'Vui lòng nhập địa chỉ email';
                 if (!isValidEmail(val)) return 'Định dạng email không hợp lệ';
@@ -645,6 +632,11 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 if (isBlank(val)) return undefined;
                 return !isValidPhoneVN(val) ? 'Số điện thoại không hợp lệ' : undefined;
             },
+            password: (val) => {
+                if (isBlank(val)) return undefined;
+                return val.trim().length < 8 ? 'Mật khẩu mới phải có tối thiểu 8 ký tự' : undefined;
+            },
+            role: (val) => (isBlank(val) ? 'Vui lòng chọn vai trò phân quyền' : undefined),
         },
     });
 
@@ -664,7 +656,6 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
             status: user.status,
         });
         editValidation.resetErrors();
-        setEditActiveTab('basic');
         setIsEditModalOpen(true);
     };
 
@@ -684,7 +675,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
 
         setIsSubmitting(true);
         try {
-            const targetRole = accountTab === 'CUSTOMER' ? 'CUSTOMER' : formData.role;
+            const targetRole = (accountTab === 'CUSTOMER' ? 'CUSTOMER' : formData.role) as BackendRole;
             const payload: UserCreateRequest = {
                 username: formData.username.trim(),
                 fullName: formData.fullName.trim(),
@@ -712,7 +703,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 password: '',
                 address: '',
                 citizenIdentificationCard: '',
-                role: isStaff ? 'STAFF_SALES' : 'CUSTOMER',
+                role: isStaff ? '' : 'CUSTOMER',
                 status: 'ACTIVE',
             });
             await loadUsers();
@@ -739,7 +730,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 phoneNumber: editFormData.phone.trim() || undefined,
                 address: editFormData.address.trim() || undefined,
                 citizenIdentificationCard: editFormData.citizenIdentificationCard.trim() || undefined,
-                role: editFormData.role,
+                role: editFormData.role as BackendRole,
                 status: editFormData.status,
                 ...(editFormData.password.trim() ? { password: editFormData.password.trim() } : {}),
             };
@@ -1224,12 +1215,162 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
         { id: 'security', label: 'Bảo mật & Trạng thái', icon: Shield },
     ];
 
-    // Add / Edit Modal Tabs
-    const userFormModalTabs: ModalTab[] = [
-        { id: 'basic', label: 'Thông tin cơ bản', icon: User },
-        { id: 'contact', label: 'Thông tin liên hệ', icon: Mail },
-        { id: 'security', label: 'Phân quyền & Trạng thái', icon: Shield },
-    ];
+    // Shared User Form Fields (Create & Edit use identical single-page layout with AdminSelect for Role)
+    const renderUserFormFields = (
+        mode: 'create' | 'edit',
+        data: typeof formData,
+        setData: React.Dispatch<React.SetStateAction<typeof formData>>,
+        validation: typeof addValidation
+    ) => {
+        const isCreateCustomer = mode === 'create' && !isStaffTab;
+        const roleSelectOptions = (mode === 'create' && isStaffTab ? STAFF_ROLE_OPTIONS : ROLE_OPTIONS).map((r) => ({
+            value: r.role,
+            label: `${r.title} — ${r.desc}`,
+        }));
+
+        const statusSelectOptions = [
+            { value: 'ACTIVE', label: 'Hoạt động' },
+            { value: 'INACTIVE', label: 'Chưa kích hoạt' },
+            { value: 'BANNED', label: 'Đã khóa' },
+        ];
+
+        return (
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+                <div className="md:col-span-6">
+                    <AdminInput
+                        label="Tên đăng nhập (Username)"
+                        required
+                        value={data.username}
+                        error={validation.errors.username}
+                        onBlur={() => validation.handleBlur('username', data)}
+                        onChange={(e) => {
+                            validation.clearFieldError('username');
+                            setData({ ...data, username: e.target.value });
+                        }}
+                        placeholder="vd: nguyenvana (4 đến 50 ký tự)"
+                        className="font-mono"
+                    />
+                </div>
+                <div className="md:col-span-6">
+                    <AdminInput
+                        label="Họ và tên"
+                        required
+                        value={data.fullName}
+                        error={validation.errors.fullName}
+                        onBlur={() => validation.handleBlur('fullName', data)}
+                        onChange={(e) => {
+                            validation.clearFieldError('fullName');
+                            setData({ ...data, fullName: e.target.value });
+                        }}
+                        placeholder="vd: Nguyễn Văn A"
+                    />
+                </div>
+                <div className="md:col-span-6">
+                    <AdminInput
+                        label="Địa chỉ Email"
+                        required
+                        type="email"
+                        prefixIcon={Mail}
+                        value={data.email}
+                        error={validation.errors.email}
+                        onBlur={() => validation.handleBlur('email', data)}
+                        onChange={(e) => {
+                            validation.clearFieldError('email');
+                            setData({ ...data, email: e.target.value });
+                        }}
+                        placeholder="vd: user@example.com"
+                    />
+                </div>
+                <div className="md:col-span-6">
+                    <AdminInput
+                        label="Số điện thoại"
+                        type="tel"
+                        prefixIcon={Phone}
+                        value={data.phone}
+                        error={validation.errors.phone}
+                        onBlur={() => validation.handleBlur('phone', data)}
+                        onChange={(e) => {
+                            validation.clearFieldError('phone');
+                            setData({ ...data, phone: e.target.value });
+                        }}
+                        placeholder="vd: 0912345678"
+                        className="tabular-nums"
+                    />
+                </div>
+                <div className="md:col-span-6">
+                    <AdminInput
+                        label={mode === 'create' ? 'Mật khẩu khởi tạo' : 'Mật khẩu mới'}
+                        type="password"
+                        value={data.password}
+                        error={validation.errors.password}
+                        onBlur={() => validation.handleBlur('password', data)}
+                        onChange={(e) => {
+                            validation.clearFieldError('password');
+                            setData({ ...data, password: e.target.value });
+                        }}
+                        placeholder={
+                            mode === 'create'
+                                ? 'Tối thiểu 8 ký tự (mặc định: Password123!)'
+                                : 'Để trống nếu không đổi mật khẩu'
+                        }
+                        helperText={
+                            mode === 'create'
+                                ? 'Mật khẩu được mã hóa an toàn trên máy chủ.'
+                                : 'Tối thiểu 8 ký tự nếu đặt lại mật khẩu.'
+                        }
+                    />
+                </div>
+                <div className="md:col-span-6">
+                    <AdminInput
+                        label="Số Căn cước công dân (CCCD / CMND)"
+                        value={data.citizenIdentificationCard}
+                        onChange={(e) =>
+                            setData({ ...data, citizenIdentificationCard: e.target.value })
+                        }
+                        placeholder="vd: 001099012345"
+                        className="font-mono tabular-nums"
+                    />
+                </div>
+                <div className="md:col-span-6">
+                    <AdminSelect
+                        label="Vai trò / Phân quyền"
+                        required={!isCreateCustomer}
+                        placeholder="Chọn..."
+                        value={data.role}
+                        options={roleSelectOptions}
+                        disabled={isCreateCustomer}
+                        error={validation.errors.role}
+                        onBlur={() => validation.handleBlur('role', data)}
+                        onValueChange={(val) => {
+                            validation.clearFieldError('role');
+                            setData({ ...data, role: val as BackendRole | '' });
+                        }}
+                        helperText={
+                            isCreateCustomer
+                                ? 'Tài khoản khách hàng mặc định có quyền mua hàng & tra cứu bảo hành.'
+                                : undefined
+                        }
+                    />
+                </div>
+                <div className="md:col-span-6">
+                    <AdminSelect
+                        label={mode === 'create' ? 'Trạng thái ban đầu' : 'Trạng thái tài khoản'}
+                        value={data.status}
+                        options={statusSelectOptions}
+                        onValueChange={(val) => setData({ ...data, status: val as BackendStatus })}
+                    />
+                </div>
+                <div className="md:col-span-12">
+                    <AdminInput
+                        label={isStaffTab ? 'Địa chỉ liên hệ' : 'Địa chỉ giao hàng mặc định'}
+                        value={data.address}
+                        onChange={(e) => setData({ ...data, address: e.target.value })}
+                        placeholder="vd: 123 Nguyễn Trãi, Hà Nội"
+                    />
+                </div>
+            </div>
+        );
+    };
 
     const isStaffTab = accountTab === 'STAFF';
 
@@ -1242,11 +1383,10 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
             password: '',
             address: '',
             citizenIdentificationCard: '',
-            role: isStaffTab ? 'STAFF_SALES' : 'CUSTOMER',
+            role: isStaffTab ? '' : 'CUSTOMER',
             status: 'ACTIVE',
         });
         addValidation.resetErrors();
-        setAddActiveTab('basic');
         setIsAddModalOpen(true);
     };
 
@@ -1438,9 +1578,6 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                         : 'Tạo tài khoản khách hàng mới cho hệ thống'
                 }
                 size="lg"
-                tabs={userFormModalTabs}
-                activeTab={addActiveTab}
-                onTabChange={setAddActiveTab}
                 formRef={addFormRef}
                 onSubmit={handleAddUser}
                 footer={
@@ -1448,218 +1585,14 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                         onCancel={() => setIsAddModalOpen(false)}
                         onSubmit={() => {}}
                         submitType="submit"
+                        cancelText="Hủy"
                         isSubmitting={isSubmitting}
-                        submittingText="Đang lưu..."
-                        submitText={isStaffTab ? 'Lưu tài khoản nhân viên' : 'Lưu tài khoản khách hàng'}
+                        submittingText="Đang thêm..."
+                        submitText="Thêm"
                     />
                 }
             >
-                {(activeTab) => (
-                    <div>
-                        {/* Tab 1: Thông tin cơ bản */}
-                        {activeTab === 'basic' && (
-                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Tên đăng nhập (Username)"
-                                        required
-                                        value={formData.username}
-                                        error={addValidation.errors.username}
-                                        onBlur={() => addValidation.handleBlur('username', formData)}
-                                        onChange={(e) => {
-                                            addValidation.clearFieldError('username');
-                                            setFormData({ ...formData, username: e.target.value });
-                                        }}
-                                        placeholder="vd: nguyenvana (4 đến 50 ký tự)"
-                                        className="font-mono"
-                                    />
-                                </div>
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Họ và tên"
-                                        required
-                                        value={formData.fullName}
-                                        error={addValidation.errors.fullName}
-                                        onBlur={() => addValidation.handleBlur('fullName', formData)}
-                                        onChange={(e) => {
-                                            addValidation.clearFieldError('fullName');
-                                            setFormData({ ...formData, fullName: e.target.value });
-                                        }}
-                                        placeholder="vd: Nguyễn Văn A"
-                                    />
-                                </div>
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Mật khẩu khởi tạo"
-                                        type="password"
-                                        value={formData.password}
-                                        error={addValidation.errors.password}
-                                        onBlur={() => addValidation.handleBlur('password', formData)}
-                                        onChange={(e) => {
-                                            addValidation.clearFieldError('password');
-                                            setFormData({ ...formData, password: e.target.value });
-                                        }}
-                                        placeholder="Tối thiểu 8 ký tự (mặc định: Password123!)"
-                                        helperText="Mật khẩu được mã hóa an toàn trên máy chủ."
-                                    />
-                                </div>
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Số Căn cước công dân (CCCD / CMND)"
-                                        value={formData.citizenIdentificationCard}
-                                        onChange={(e) =>
-                                            setFormData({ ...formData, citizenIdentificationCard: e.target.value })
-                                        }
-                                        placeholder="vd: 001099012345"
-                                        className="font-mono tabular-nums"
-                                    />
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Tab 2: Thông tin liên hệ */}
-                        {activeTab === 'contact' && (
-                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Địa chỉ Email"
-                                        required
-                                        type="email"
-                                        prefixIcon={Mail}
-                                        value={formData.email}
-                                        error={addValidation.errors.email}
-                                        onBlur={() => addValidation.handleBlur('email', formData)}
-                                        onChange={(e) => {
-                                            addValidation.clearFieldError('email');
-                                            setFormData({ ...formData, email: e.target.value });
-                                        }}
-                                        placeholder="vd: user@example.com"
-                                    />
-                                </div>
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Số điện thoại"
-                                        type="tel"
-                                        prefixIcon={Phone}
-                                        value={formData.phone}
-                                        error={addValidation.errors.phone}
-                                        onBlur={() => addValidation.handleBlur('phone', formData)}
-                                        onChange={(e) => {
-                                            addValidation.clearFieldError('phone');
-                                            setFormData({ ...formData, phone: e.target.value });
-                                        }}
-                                        placeholder="vd: 0912345678"
-                                        className="tabular-nums"
-                                    />
-                                </div>
-                                <div className="md:col-span-12">
-                                    <AdminInput
-                                        label={isStaffTab ? 'Địa chỉ liên hệ' : 'Địa chỉ giao hàng mặc định'}
-                                        value={formData.address}
-                                        onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                                        placeholder="vd: 123 Nguyễn Trãi, Hà Nội"
-                                    />
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Tab 3: Phân quyền & Trạng thái */}
-                        {activeTab === 'security' && (
-                            <div className="space-y-4">
-                                {isStaffTab ? (
-                                    <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-2">
-                                            Chọn vai trò nhân viên
-                                        </label>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                                            {STAFF_ROLE_OPTIONS.map((r) => {
-                                                const isSelected = formData.role === r.role;
-                                                const IconComp = r.icon;
-                                                return (
-                                                    <button
-                                                        key={r.role}
-                                                        type="button"
-                                                        onClick={() => setFormData({ ...formData, role: r.role })}
-                                                        className={`p-3 rounded-md border text-left transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 ${
-                                                            isSelected
-                                                                ? 'border-blue-600 bg-blue-50/50 text-slate-900'
-                                                                : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                                                        }`}
-                                                    >
-                                                        <div className="flex items-center justify-between mb-1">
-                                                            <IconComp className={`w-4 h-4 ${isSelected ? 'text-blue-600' : 'text-slate-400'}`} />
-                                                            {isSelected && <Check className="w-4 h-4 text-blue-600" />}
-                                                        </div>
-                                                        <div className="text-xs font-semibold">{r.title}</div>
-                                                        <div className="text-[11px] text-slate-500 font-normal mt-0.5">
-                                                            {r.desc}
-                                                        </div>
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div className="p-3.5 rounded-md border border-slate-200 bg-slate-50/60 flex items-start gap-3">
-                                        <div className="p-2 bg-white text-slate-600 rounded-md border border-slate-200 shrink-0">
-                                            <User className="w-4 h-4" />
-                                        </div>
-                                        <div>
-                                            <h4 className="text-xs font-semibold text-slate-900">Vai trò: Khách hàng (CUSTOMER)</h4>
-                                            <p className="text-[11px] text-slate-500 mt-0.5">
-                                                Tài khoản sẽ được cấp quyền mua hàng trực tuyến, theo dõi đơn hàng và tra cứu bảo hành.
-                                            </p>
-                                        </div>
-                                    </div>
-                                )}
-
-                                <div>
-                                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                        Trạng thái ban đầu
-                                    </label>
-                                    <div className="grid grid-cols-3 gap-2.5">
-                                        {[
-                                            {
-                                                status: 'ACTIVE' as BackendStatus,
-                                                label: 'Hoạt động',
-                                                dot: 'bg-emerald-500',
-                                            },
-                                            {
-                                                status: 'INACTIVE' as BackendStatus,
-                                                label: 'Chưa kích hoạt',
-                                                dot: 'bg-amber-500',
-                                            },
-                                            {
-                                                status: 'BANNED' as BackendStatus,
-                                                label: 'Đã khóa',
-                                                dot: 'bg-rose-500',
-                                            },
-                                        ].map((s) => (
-                                            <label
-                                                key={s.status}
-                                                className={`flex items-center gap-2 p-2.5 rounded-md border cursor-pointer transition-colors ${
-                                                    formData.status === s.status
-                                                        ? 'border-blue-600 bg-blue-50/50 text-slate-900 font-semibold'
-                                                        : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-medium'
-                                                }`}
-                                            >
-                                                <input
-                                                    type="radio"
-                                                    name="add-status"
-                                                    checked={formData.status === s.status}
-                                                    onChange={() => setFormData({ ...formData, status: s.status })}
-                                                    className="sr-only"
-                                                />
-                                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${s.dot}`} />
-                                                <span className="text-xs">{s.label}</span>
-                                            </label>
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                )}
+                {renderUserFormFields('create', formData, setFormData, addValidation)}
             </AdminModal>
 
             {/* MODAL 2: XEM CHI TIẾT TÀI KHOẢN */}
@@ -1676,11 +1609,10 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                             <div className="text-xs text-slate-500 hidden sm:block tabular-nums">
                                 Ngày tham gia: <span className="font-semibold text-slate-700">{detailUser.createdAt}</span>
                             </div>
-                            <div className="flex items-center gap-2 ml-auto">
+                            <div className="flex items-center gap-2.5 ml-auto">
                                 <AdminButton
                                     type="button"
                                     variant="secondary"
-                                    size="sm"
                                     onClick={() => setIsDetailModalOpen(false)}
                                 >
                                     Đóng
@@ -1689,25 +1621,23 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                     <AdminButton
                                         type="button"
                                         variant="danger"
-                                        size="sm"
                                         onClick={() => handleOpenDeleteModal(detailUser)}
                                         icon={Trash2}
                                     >
-                                        Xóa tài khoản
+                                        Xóa
                                     </AdminButton>
                                 </Can>
                                 <Can perform={PERMISSIONS.ACCOUNTS_EDIT}>
                                     <AdminButton
                                         type="button"
                                         variant="primary"
-                                        size="sm"
                                         onClick={() => {
                                             setIsDetailModalOpen(false);
                                             handleOpenEditModal(detailUser);
                                         }}
                                         icon={Edit}
                                     >
-                                        Chỉnh sửa tài khoản
+                                        Chỉnh sửa
                                     </AdminButton>
                                 </Can>
                             </div>
@@ -1915,9 +1845,6 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 title={editingUser ? `Chỉnh sửa: ${editingUser.fullName}` : 'Chỉnh sửa tài khoản'}
                 subtitle="Cập nhật thông tin tài khoản, phân quyền và trạng thái hoạt động"
                 size="lg"
-                tabs={userFormModalTabs}
-                activeTab={editActiveTab}
-                onTabChange={setEditActiveTab}
                 formRef={editFormRef}
                 onSubmit={handleUpdateUser}
                 footer={
@@ -1925,210 +1852,14 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                         onCancel={() => setIsEditModalOpen(false)}
                         onSubmit={() => {}}
                         submitType="submit"
+                        cancelText="Hủy"
                         isSubmitting={isSubmitting}
                         submittingText="Đang lưu..."
-                        submitText="Lưu tài khoản"
+                        submitText="Lưu"
                     />
                 }
             >
-                {(activeTab) => (
-                    <div>
-                        {/* Tab 1: Thông tin cơ bản */}
-                        {activeTab === 'basic' && (
-                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Tên đăng nhập (Username)"
-                                        required
-                                        value={editFormData.username}
-                                        error={editValidation.errors.username}
-                                        onBlur={() => editValidation.handleBlur('username', editFormData)}
-                                        onChange={(e) => {
-                                            editValidation.clearFieldError('username');
-                                            setEditFormData({ ...editFormData, username: e.target.value });
-                                        }}
-                                        className="font-mono"
-                                    />
-                                </div>
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Họ và tên"
-                                        required
-                                        value={editFormData.fullName}
-                                        error={editValidation.errors.fullName}
-                                        onBlur={() => editValidation.handleBlur('fullName', editFormData)}
-                                        onChange={(e) => {
-                                            editValidation.clearFieldError('fullName');
-                                            setEditFormData({ ...editFormData, fullName: e.target.value });
-                                        }}
-                                    />
-                                </div>
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Mật khẩu mới"
-                                        type="password"
-                                        value={editFormData.password}
-                                        error={editValidation.errors.password}
-                                        onBlur={() => editValidation.handleBlur('password', editFormData)}
-                                        onChange={(e) => {
-                                            editValidation.clearFieldError('password');
-                                            setEditFormData({ ...editFormData, password: e.target.value });
-                                        }}
-                                        placeholder="Để trống nếu không đổi mật khẩu"
-                                        helperText="Tối thiểu 8 ký tự nếu đặt lại mật khẩu."
-                                    />
-                                </div>
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Số Căn cước công dân (CCCD / CMND)"
-                                        value={editFormData.citizenIdentificationCard}
-                                        onChange={(e) =>
-                                            setEditFormData({
-                                                ...editFormData,
-                                                citizenIdentificationCard: e.target.value,
-                                            })
-                                        }
-                                        placeholder="vd: 001099012345"
-                                        className="font-mono tabular-nums"
-                                    />
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Tab 2: Thông tin liên hệ */}
-                        {activeTab === 'contact' && (
-                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Địa chỉ Email"
-                                        required
-                                        type="email"
-                                        prefixIcon={Mail}
-                                        value={editFormData.email}
-                                        error={editValidation.errors.email}
-                                        onBlur={() => editValidation.handleBlur('email', editFormData)}
-                                        onChange={(e) => {
-                                            editValidation.clearFieldError('email');
-                                            setEditFormData({ ...editFormData, email: e.target.value });
-                                        }}
-                                    />
-                                </div>
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Số điện thoại"
-                                        type="tel"
-                                        prefixIcon={Phone}
-                                        value={editFormData.phone}
-                                        error={editValidation.errors.phone}
-                                        onBlur={() => editValidation.handleBlur('phone', editFormData)}
-                                        onChange={(e) => {
-                                            editValidation.clearFieldError('phone');
-                                            setEditFormData({ ...editFormData, phone: e.target.value });
-                                        }}
-                                        placeholder="vd: 0912345678"
-                                        className="tabular-nums"
-                                    />
-                                </div>
-                                <div className="md:col-span-12">
-                                    <AdminInput
-                                        label={isStaffTab ? 'Địa chỉ liên hệ' : 'Địa chỉ giao hàng'}
-                                        value={editFormData.address}
-                                        onChange={(e) =>
-                                            setEditFormData({ ...editFormData, address: e.target.value })
-                                        }
-                                        placeholder="vd: 123 Nguyễn Trãi, Hà Nội"
-                                    />
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Tab 3: Phân quyền & Trạng thái */}
-                        {activeTab === 'security' && (
-                            <div className="space-y-4">
-                                <div>
-                                    <label className="block text-xs font-semibold text-slate-700 mb-2">
-                                        Chọn vai trò hệ thống
-                                    </label>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                                        {ROLE_OPTIONS.map((r) => {
-                                            const isSelected = editFormData.role === r.role;
-                                            const IconComp = r.icon;
-                                            return (
-                                                <button
-                                                    key={r.role}
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setEditFormData({ ...editFormData, role: r.role })
-                                                    }
-                                                    className={`p-3 rounded-md border text-left transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 ${
-                                                        isSelected
-                                                            ? 'border-blue-600 bg-blue-50/50 text-slate-900'
-                                                            : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                                                    }`}
-                                                >
-                                                    <div className="flex items-center justify-between mb-1">
-                                                        <IconComp className={`w-4 h-4 ${isSelected ? 'text-blue-600' : 'text-slate-400'}`} />
-                                                        {isSelected && <Check className="w-4 h-4 text-blue-600" />}
-                                                    </div>
-                                                    <div className="text-xs font-semibold">{r.title}</div>
-                                                    <div className="text-[11px] text-slate-500 font-normal mt-0.5">
-                                                        {r.desc}
-                                                    </div>
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                        Trạng thái tài khoản
-                                    </label>
-                                    <div className="grid grid-cols-3 gap-2.5">
-                                        {[
-                                            {
-                                                status: 'ACTIVE' as BackendStatus,
-                                                label: 'Hoạt động',
-                                                dot: 'bg-emerald-500',
-                                            },
-                                            {
-                                                status: 'INACTIVE' as BackendStatus,
-                                                label: 'Chưa kích hoạt',
-                                                dot: 'bg-amber-500',
-                                            },
-                                            {
-                                                status: 'BANNED' as BackendStatus,
-                                                label: 'Đã khóa',
-                                                dot: 'bg-rose-500',
-                                            },
-                                        ].map((s) => (
-                                            <label
-                                                key={s.status}
-                                                className={`flex items-center gap-2 p-2.5 rounded-md border cursor-pointer transition-colors ${
-                                                    editFormData.status === s.status
-                                                        ? 'border-blue-600 bg-blue-50/50 text-slate-900 font-semibold'
-                                                        : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-medium'
-                                                }`}
-                                            >
-                                                <input
-                                                    type="radio"
-                                                    name="edit-status"
-                                                    checked={editFormData.status === s.status}
-                                                    onChange={() =>
-                                                        setEditFormData({ ...editFormData, status: s.status })
-                                                    }
-                                                    className="sr-only"
-                                                />
-                                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${s.dot}`} />
-                                                <span className="text-xs">{s.label}</span>
-                                            </label>
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                )}
+                {renderUserFormFields('edit', editFormData, setEditFormData, editValidation)}
             </AdminModal>
 
             {/* MODAL 4: PHÂN QUYỀN HẠN NHANH */}
@@ -2143,9 +1874,10 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                         <AdminModalFooter
                             onCancel={() => setIsRoleModalOpen(false)}
                             onSubmit={handleSaveRole}
+                            cancelText="Hủy"
                             isSubmitting={isSubmitting}
                             submittingText="Đang lưu..."
-                            submitText="Lưu phân quyền"
+                            submitText="Lưu"
                             submitIcon={Save}
                         />
                     }
@@ -2161,31 +1893,17 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                             </div>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <AdminLabel>Chọn vai trò mới</AdminLabel>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                {ROLE_OPTIONS.map((r) => (
-                                    <button
-                                        key={r.role}
-                                        type="button"
-                                        onClick={() => setRoleFormRole(r.role)}
-                                        className={`w-full p-2.5 rounded-md border text-left flex items-center justify-between transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 ${
-                                            roleFormRole === r.role
-                                                ? 'border-blue-600 bg-blue-50/50 text-slate-900 font-semibold'
-                                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-medium'
-                                        }`}
-                                    >
-                                        <div className="flex items-center gap-2">
-                                            <r.icon className={`w-4 h-4 ${roleFormRole === r.role ? 'text-blue-600' : 'text-slate-400'}`} />
-                                            <span className="text-xs">{r.title}</span>
-                                        </div>
-                                        {roleFormRole === r.role && (
-                                            <Check className="w-4 h-4 text-blue-600" />
-                                        )}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
+                        <AdminSelect
+                            label="Vai trò / Phân quyền"
+                            required
+                            placeholder="Chọn..."
+                            value={roleFormRole}
+                            options={ROLE_OPTIONS.map((r) => ({
+                                value: r.role,
+                                label: `${r.title} — ${r.desc}`,
+                            }))}
+                            onValueChange={(val) => setRoleFormRole(val as BackendRole)}
+                        />
                     </div>
                 </AdminModal>
             )}
@@ -2208,7 +1926,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 }
                 description="Hành động này sẽ đánh dấu xóa mềm tài khoản, vô hiệu hóa access token và thu hồi toàn bộ quyền đăng nhập. Thao tác này không thể hoàn tác."
                 confirmText="Xác nhận xóa"
-                cancelText="Hủy bỏ"
+                cancelText="Hủy"
                 isLoading={isDeleting}
                 itemPreview={
                     deleteTargetUser
@@ -2261,7 +1979,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 confirmText={
                     statusTargetUser?.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'
                 }
-                cancelText="Hủy bỏ"
+                cancelText="Hủy"
                 isLoading={isTogglingStatus}
                 itemPreview={
                     statusTargetUser

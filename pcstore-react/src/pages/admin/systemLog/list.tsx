@@ -1607,16 +1607,17 @@ export default function SystemLogList() {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsPurgeModalOpen(false)}
+                        cancelText="Hủy"
                         onSubmit={() => {}}
                         submitType="submit"
                         submitVariant="danger"
-                        submitText="Xác nhận dọn dẹp"
+                        submitText="Dọn dẹp"
                         submitIcon={Trash2}
                     />
                 }
             >
                 {() => (
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                         <div className="md:col-span-12 p-3 bg-amber-50/70 border border-amber-200 rounded-md flex items-start gap-2.5 text-xs text-amber-900">
                             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                             <div>
@@ -1668,14 +1669,15 @@ export default function SystemLogList() {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsAddTestModalOpen(false)}
+                        cancelText="Hủy"
                         onSubmit={() => {}}
                         submitType="submit"
-                        submitText="Tạo sự kiện log"
+                        submitText="Thêm"
                     />
                 }
             >
                 {() => (
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                         <div className="md:col-span-6">
                             <AdminSelect
                                 label="Phân hệ"
@@ -1790,7 +1792,7 @@ export default function SystemLogList() {
                 }
                 variant="danger"
                 confirmText="Xóa bản ghi"
-                cancelText="Hủy bỏ"
+                cancelText="Hủy"
             />
 
             {/* MODAL 5: XÁC NHẬN XÓA NHIỀU DÒNG LOG */}
@@ -1806,7 +1808,7 @@ export default function SystemLogList() {
                 }
                 variant="danger"
                 confirmText={`Xóa ${selectedLogIds.length} bản ghi`}
-                cancelText="Hủy bỏ"
+                cancelText="Hủy"
             />
         </div>
     );

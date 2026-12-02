@@ -493,10 +493,10 @@ export default function DeliveryList() {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsDeliveryConfirmModalOpen(false)}
-                        cancelText="Hủy bỏ"
+                        cancelText="Hủy"
                         onSubmit={handleConfirmDeliverySuccess}
                         isSubmitting={isSubmitting}
-                        submitText="Xác nhận nhận hàng thành công"
+                        submitText="Lưu"
                         submitIcon={CheckCircle2}
                     />
                 }
@@ -551,7 +551,7 @@ export default function DeliveryList() {
                         </div>
 
                         {/* 12-column form fields */}
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                             <div className="md:col-span-6">
                                 <AdminLabel>Họ tên người nhận thực tế</AdminLabel>
                                 <AdminInput

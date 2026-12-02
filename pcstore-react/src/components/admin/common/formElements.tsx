@@ -532,9 +532,9 @@ export interface AdminModalFooterProps {
 
 export const AdminModalFooter: React.FC<AdminModalFooterProps> = ({
     onCancel,
-    cancelText = 'Hủy bỏ',
+    cancelText = 'Hủy',
     onSubmit,
-    submitText = 'Lưu thông tin',
+    submitText = 'Lưu',
     submitIcon,
     isSubmitting = false,
     submittingText,
@@ -545,7 +545,7 @@ export const AdminModalFooter: React.FC<AdminModalFooterProps> = ({
     className = '',
 }) => {
     return (
-        <div className={`flex items-center justify-end gap-3 w-full ${className}`}>
+        <div className={`flex items-center justify-end gap-2.5 w-full ${className}`}>
             {children ? (
                 children
             ) : (

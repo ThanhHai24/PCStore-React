@@ -59,8 +59,6 @@ export interface CategoryItem {
     productsCount: number;
     status: 'ACTIVE' | 'HIDDEN';
     statusNumber: number; // 1 = ACTIVE, 0 = INACTIVE
-    isFeatured: boolean;
-    showOnMenu: boolean;
     createdAt: string;
     createdDateRaw?: string | null;
     lastModifiedDate?: string | null;
@@ -164,8 +162,6 @@ export const mapBackendCategoryToItem = (c: CategoryResponse): CategoryItem => {
         productsCount: 0,
         status: isStatusActive ? 'ACTIVE' : 'HIDDEN',
         statusNumber: isStatusActive ? 1 : 0,
-        isFeatured: false,
-        showOnMenu: true,
         createdAt: formattedDate,
         createdDateRaw: c.createdDate,
         lastModifiedDate: c.lastModifiedDate,
@@ -220,22 +216,16 @@ export const CategoryList: React.FC = () => {
         parentId: '' as string | null,
         image: '',
         status: 'ACTIVE' as CategoryItem['status'],
-        isFeatured: false,
-        showOnMenu: true,
         metaTitle: '',
         metaDescription: '',
         metaKeywords: '',
     });
 
-    const [addActiveTab, setAddActiveTab] = useState<string>('basic');
-    const [editActiveTab, setEditActiveTab] = useState<string>('basic');
     const addFormRef = useRef<HTMLFormElement>(null);
     const editFormRef = useRef<HTMLFormElement>(null);
 
     const addValidation = useFormValidation<typeof formData>({
         containerRef: addFormRef,
-        fieldTabMap: { name: 'basic', slug: 'basic' },
-        onSwitchTab: setAddActiveTab,
         rules: {
             name: (val) => (isBlank(val) ? 'Vui lòng nhập tên danh mục' : undefined),
             slug: (val) => (isBlank(val) ? 'Vui lòng nhập đường dẫn slug' : undefined),
@@ -244,8 +234,6 @@ export const CategoryList: React.FC = () => {
 
     const editValidation = useFormValidation<typeof formData>({
         containerRef: editFormRef,
-        fieldTabMap: { name: 'basic', slug: 'basic' },
-        onSwitchTab: setEditActiveTab,
         rules: {
             name: (val) => (isBlank(val) ? 'Vui lòng nhập tên danh mục' : undefined),
             slug: (val) => (isBlank(val) ? 'Vui lòng nhập đường dẫn slug' : undefined),
@@ -260,8 +248,6 @@ export const CategoryList: React.FC = () => {
         parentId: '' as string | null,
         image: '',
         status: 'ACTIVE' as CategoryItem['status'],
-        isFeatured: false,
-        showOnMenu: true,
         metaTitle: '',
         metaDescription: '',
         metaKeywords: '',
@@ -404,8 +390,6 @@ export const CategoryList: React.FC = () => {
             parentId: category.parentId || '',
             image: category.image,
             status: category.status,
-            isFeatured: category.isFeatured,
-            showOnMenu: category.showOnMenu,
             metaTitle: category.metaTitle || '',
             metaDescription: category.metaDescription || '',
             metaKeywords: category.metaKeywords || '',
@@ -414,7 +398,6 @@ export const CategoryList: React.FC = () => {
             editImageInputRef.current.value = '';
         }
         editValidation.resetErrors();
-        setEditActiveTab('basic');
         setIsEditModalOpen(true);
     };
 
@@ -629,8 +612,6 @@ export const CategoryList: React.FC = () => {
                 parentId: '',
                 image: '',
                 status: 'ACTIVE',
-                isFeatured: false,
-                showOnMenu: true,
                 metaTitle: '',
                 metaDescription: '',
                 metaKeywords: '',
@@ -714,19 +695,121 @@ export const CategoryList: React.FC = () => {
         toast.success('Danh sách danh mục sản phẩm đã được xuất ra file CSV thành công!', 'Xuất file thành công');
     };
 
-    // Modal Tabs Definition
-    const categoryModalTabs: ModalTab[] = [
-        {
-            id: 'basic',
-            label: 'Thông tin cơ bản',
-            icon: FolderTree,
-        },
-        {
-            id: 'display',
-            label: 'Hiển thị & Trạng thái',
-            icon: Sparkles,
-        },
-    ];
+    // Shared Category Form Fields (Create & Edit use identical single-page layout)
+    const renderCategoryFormFields = (
+        mode: 'create' | 'edit',
+        data: typeof formData,
+        setData: React.Dispatch<React.SetStateAction<typeof formData>>,
+        validation: typeof addValidation,
+        excludeCategoryId?: string
+    ) => {
+        const parentList = excludeCategoryId
+            ? allParentOptions.filter((rc) => rc.id !== excludeCategoryId)
+            : allParentOptions;
+
+        return (
+            <div className="space-y-5">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+                    <div className="md:col-span-6">
+                        <AdminInput
+                            label="Tên danh mục sản phẩm"
+                            required
+                            value={data.name}
+                            error={validation.errors.name}
+                            onBlur={() => validation.handleBlur('name', data)}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                validation.clearFieldError('name');
+                                if (mode === 'create') {
+                                    const nextSlug = generateSlug(val);
+                                    if (nextSlug) validation.clearFieldError('slug');
+                                    setData({
+                                        ...data,
+                                        name: val,
+                                        slug: nextSlug,
+                                        metaTitle: `${val} Chính Hãng - Giá Rẻ | PCStore`,
+                                    });
+                                } else {
+                                    setData({ ...data, name: val });
+                                }
+                            }}
+                            placeholder="vd: PC Gaming Khủng"
+                        />
+                    </div>
+
+                    <div className="md:col-span-6">
+                        <AdminInput
+                            label="Đường dẫn tĩnh (Slug)"
+                            required
+                            value={data.slug}
+                            error={validation.errors.slug}
+                            onBlur={() => validation.handleBlur('slug', data)}
+                            onChange={(e) => {
+                                validation.clearFieldError('slug');
+                                setData({ ...data, slug: e.target.value });
+                            }}
+                            placeholder="vd: pc-gaming-khung"
+                            action={
+                                <AdminButton
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                        const nextSlug = generateSlug(data.name);
+                                        if (nextSlug) validation.clearFieldError('slug');
+                                        setData({ ...data, slug: nextSlug });
+                                    }}
+                                    icon={RefreshCw}
+                                >
+                                    Tạo lại slug
+                                </AdminButton>
+                            }
+                            helperText="Đường dẫn thân thiện hiển thị trên URL"
+                            className="font-mono"
+                        />
+                    </div>
+
+                    <div className="md:col-span-6">
+                        <AdminSelect
+                            label="Nhóm danh mục cha"
+                            value={data.parentId || ''}
+                            onChange={(e) => setData({ ...data, parentId: e.target.value || null })}
+                            helperText="Chọn danh mục cha để tạo cấu trúc phân cấp đa tầng"
+                        >
+                            <option value="">— Không có (Danh mục gốc cấp 1) —</option>
+                            {parentList.map((rc) => (
+                                <option key={rc.id} value={rc.id}>
+                                    {rc.name} {rc.parentName && rc.parentName !== 'Danh mục gốc' ? `(thuộc ${rc.parentName})` : ''}
+                                </option>
+                            ))}
+                        </AdminSelect>
+                    </div>
+
+                    <div className="md:col-span-6">
+                        <AdminSelect
+                            label="Trạng thái hiển thị"
+                            value={data.status}
+                            onChange={(e) => setData({ ...data, status: e.target.value as CategoryItem['status'] })}
+                            options={[
+                                { value: 'ACTIVE', label: 'Hiển thị (Khách hàng có thể xem và lọc)' },
+                                { value: 'HIDDEN', label: 'Ẩn (Ẩn khỏi menu và bộ lọc)' },
+                            ]}
+                        />
+                    </div>
+
+                    <div className="md:col-span-12">
+                        <AdminTextarea
+                            label="Mô tả chi tiết danh mục"
+                            rows={3}
+                            value={data.description}
+                            onChange={(e) => setData({ ...data, description: e.target.value })}
+                            placeholder="Mô tả công năng, đối tượng người dùng hoặc đặc tính nổi bật của nhóm sản phẩm..."
+                        />
+                    </div>
+                </div>
+            </div>
+        );
+    };
 
     // Detail Modal Tabs
     const detailModalTabs: ModalTab[] = [
@@ -743,7 +826,7 @@ export const CategoryList: React.FC = () => {
         },
         {
             id: 'status',
-            label: 'Trạng thái & Vị trí',
+            label: 'Trạng thái',
             icon: Sparkles,
         },
     ];
@@ -919,8 +1002,6 @@ export const CategoryList: React.FC = () => {
             parentId: '',
             image: '',
             status: 'ACTIVE',
-            isFeatured: false,
-            showOnMenu: true,
             metaTitle: '',
             metaDescription: '',
             metaKeywords: '',
@@ -929,7 +1010,6 @@ export const CategoryList: React.FC = () => {
             imageInputRef.current.value = '';
         }
         addValidation.resetErrors();
-        setAddActiveTab('basic');
         setIsAddModalOpen(true);
     };
 
@@ -1051,9 +1131,6 @@ export const CategoryList: React.FC = () => {
                 title="Thêm danh mục sản phẩm mới"
                 subtitle="Tạo mới danh mục phân cấp trên hệ thống"
                 size="lg"
-                tabs={categoryModalTabs}
-                activeTab={addActiveTab}
-                onTabChange={setAddActiveTab}
                 formRef={addFormRef}
                 onSubmit={handleAddCategory}
                 footer={
@@ -1061,188 +1138,14 @@ export const CategoryList: React.FC = () => {
                         onCancel={() => setIsAddModalOpen(false)}
                         onSubmit={() => {}}
                         submitType="submit"
+                        cancelText="Hủy"
                         isSubmitting={isSubmitting}
-                        submittingText="Đang lưu..."
-                        submitText="Lưu danh mục"
+                        submittingText="Đang thêm..."
+                        submitText="Thêm"
                     />
                 }
             >
-                {(activeTab) => (
-                    <div>
-                        {/* Tab 1: Thông tin cơ bản */}
-                        {activeTab === 'basic' && (
-                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Tên danh mục sản phẩm"
-                                        required
-                                        value={formData.name}
-                                        error={addValidation.errors.name}
-                                        onBlur={() => addValidation.handleBlur('name', formData)}
-                                        onChange={(e) => {
-                                            const val = e.target.value;
-                                            const nextSlug = generateSlug(val);
-                                            addValidation.clearFieldError('name');
-                                            if (nextSlug) addValidation.clearFieldError('slug');
-                                            setFormData({
-                                                ...formData,
-                                                name: val,
-                                                slug: nextSlug,
-                                                metaTitle: `${val} Chính Hãng - Giá Rẻ | PCStore`,
-                                            });
-                                        }}
-                                        placeholder="vd: PC Gaming Khủng"
-                                    />
-                                </div>
-
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Đường dẫn tĩnh (Slug)"
-                                        required
-                                        value={formData.slug}
-                                        error={addValidation.errors.slug}
-                                        onBlur={() => addValidation.handleBlur('slug', formData)}
-                                        onChange={(e) => {
-                                            addValidation.clearFieldError('slug');
-                                            setFormData({ ...formData, slug: e.target.value });
-                                        }}
-                                        placeholder="vd: pc-gaming-khung"
-                                        action={
-                                            <AdminButton
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() => {
-                                                    const nextSlug = generateSlug(formData.name);
-                                                    if (nextSlug) addValidation.clearFieldError('slug');
-                                                    setFormData({ ...formData, slug: nextSlug });
-                                                }}
-                                                icon={RefreshCw}
-                                            >
-                                                Tạo lại slug
-                                            </AdminButton>
-                                        }
-                                        helperText="Đường dẫn thân thiện hiển thị trên URL"
-                                        className="font-mono"
-                                    />
-                                </div>
-
-                                <div className="md:col-span-12">
-                                    <AdminSelect
-                                        label="Nhóm danh mục cha"
-                                        value={formData.parentId || ''}
-                                        onChange={(e) => setFormData({ ...formData, parentId: e.target.value || null })}
-                                        helperText="Chọn danh mục cha để tạo cấu trúc phân cấp đa tầng"
-                                    >
-                                        <option value="">— Không có (Danh mục gốc cấp 1) —</option>
-                                        {allParentOptions.map((rc) => (
-                                            <option key={rc.id} value={rc.id}>
-                                                {rc.name} {rc.parentName && rc.parentName !== 'Danh mục gốc' ? `(thuộc ${rc.parentName})` : ''}
-                                            </option>
-                                        ))}
-                                    </AdminSelect>
-                                </div>
-
-                                <div className="md:col-span-12">
-                                    <AdminTextarea
-                                        label="Mô tả chi tiết danh mục"
-                                        rows={3}
-                                        value={formData.description}
-                                        onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                                        placeholder="Mô tả công năng, đối tượng người dùng hoặc đặc tính nổi bật của nhóm sản phẩm..."
-                                    />
-                                </div>
-                            </div>
-                        )}
-                        {/* Tab 2: Hiển thị & Trạng thái */}
-                        {activeTab === 'display' && (
-                            <div className="space-y-4">
-                                <div>
-                                    <label className="block text-xs font-semibold text-slate-700 mb-2">
-                                        Trạng thái hiển thị danh mục
-                                    </label>
-                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                                        <label
-                                            className={`md:col-span-6 flex items-center gap-2.5 p-3 rounded-md border cursor-pointer transition-colors ${formData.status === 'ACTIVE'
-                                                ? 'border-blue-600 bg-blue-50/50 text-slate-900 font-semibold'
-                                                : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
-                                                }`}
-                                        >
-                                            <input
-                                                type="radio"
-                                                name="status"
-                                                checked={formData.status === 'ACTIVE'}
-                                                onChange={() => setFormData({ ...formData, status: 'ACTIVE' })}
-                                                className="sr-only"
-                                            />
-                                            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                                            <div>
-                                                <div className="text-xs font-semibold">Hiển thị</div>
-                                                <div className="text-[11px] text-slate-500 font-normal mt-0.5">Khách hàng có thể xem và lọc sản phẩm</div>
-                                            </div>
-                                        </label>
-
-                                        <label
-                                            className={`md:col-span-6 flex items-center gap-2.5 p-3 rounded-md border cursor-pointer transition-colors ${formData.status === 'HIDDEN'
-                                                ? 'border-blue-600 bg-blue-50/50 text-slate-900 font-semibold'
-                                                : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
-                                                }`}
-                                        >
-                                            <input
-                                                type="radio"
-                                                name="status"
-                                                checked={formData.status === 'HIDDEN'}
-                                                onChange={() => setFormData({ ...formData, status: 'HIDDEN' })}
-                                                className="sr-only"
-                                            />
-                                            <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0" />
-                                            <div>
-                                                <div className="text-xs font-semibold">Ẩn</div>
-                                                <div className="text-[11px] text-slate-500 font-normal mt-0.5">Ẩn khỏi menu và bộ lọc tìm kiếm</div>
-                                            </div>
-                                        </label>
-                                    </div>
-                                </div>
-
-                                <div className="divide-y divide-slate-200 border border-slate-200 rounded-md px-3.5">
-                                    <label className="flex items-start gap-3 py-3 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={formData.isFeatured}
-                                            onChange={(e) => setFormData({ ...formData, isFeatured: e.target.checked })}
-                                            className="w-4 h-4 rounded-md text-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 border-slate-300 mt-0.5"
-                                        />
-                                        <div>
-                                            <span className="text-xs font-semibold text-slate-900 block">
-                                                Đánh dấu là danh mục nổi bật
-                                            </span>
-                                            <p className="text-[11px] text-slate-500 mt-0.5">
-                                                Danh mục sẽ được hiển thị ưu tiên tại mục "Danh mục nổi bật" trên trang chủ Store.
-                                            </p>
-                                        </div>
-                                    </label>
-
-                                    <label className="flex items-start gap-3 py-3 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={formData.showOnMenu}
-                                            onChange={(e) => setFormData({ ...formData, showOnMenu: e.target.checked })}
-                                            className="w-4 h-4 rounded-md text-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 border-slate-300 mt-0.5"
-                                        />
-                                        <div>
-                                            <span className="text-xs font-semibold text-slate-900 block">
-                                                Ghim danh mục lên thanh điều hướng chính
-                                            </span>
-                                            <p className="text-[11px] text-slate-500 mt-0.5">
-                                                Hiển thị nút truy cập nhanh trên Mega Menu thanh Header của trang web.
-                                            </p>
-                                        </div>
-                                    </label>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                )}
+                {renderCategoryFormFields('create', formData, setFormData, addValidation)}
             </AdminModal>
 
             {/* MODAL 2: XEM CHI TIẾT DANH MỤC */}
@@ -1259,11 +1162,10 @@ export const CategoryList: React.FC = () => {
                             <div className="text-xs text-slate-500 hidden sm:block tabular-nums">
                                 Khởi tạo ngày: <span className="font-semibold text-slate-700">{detailCategory.createdAt}</span>
                             </div>
-                            <div className="flex items-center gap-2 ml-auto">
+                            <div className="flex items-center gap-2.5 ml-auto">
                                 <AdminButton
                                     type="button"
                                     variant="secondary"
-                                    size="sm"
                                     onClick={() => setIsDetailModalOpen(false)}
                                 >
                                     Đóng
@@ -1271,14 +1173,13 @@ export const CategoryList: React.FC = () => {
                                 <AdminButton
                                     type="button"
                                     variant="primary"
-                                    size="sm"
                                     onClick={() => {
                                         setIsDetailModalOpen(false);
                                         handleOpenEditModal(detailCategory);
                                     }}
                                     icon={Edit}
                                 >
-                                    Chỉnh sửa danh mục
+                                    Chỉnh sửa
                                 </AdminButton>
                             </div>
                         </AdminModalFooter>
@@ -1452,7 +1353,7 @@ export const CategoryList: React.FC = () => {
                                 </div>
                             )}
 
-                            {/* Tab 3: Trạng thái & Vị trí */}
+                            {/* Tab 3: Trạng thái */}
                             {activeTab === 'status' && (
                                 <div className="space-y-4">
                                     <div className="p-3.5 rounded-md border border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1483,24 +1384,6 @@ export const CategoryList: React.FC = () => {
                                             )}
                                         </button>
                                     </div>
-
-                                    <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md">
-                                        <div className="col-span-1 md:col-span-2">
-                                            <dt className="text-[11px] font-medium text-slate-500">Ghim Menu chính</dt>
-                                            <dd className="mt-1 flex items-center gap-2 text-xs font-medium text-slate-800">
-                                                <span className={`w-1.5 h-1.5 rounded-full ${detailCategory.showOnMenu ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                                                <span>{detailCategory.showOnMenu ? 'Đang hiển thị trên Menu' : 'Không ghim trên Menu'}</span>
-                                            </dd>
-                                        </div>
-
-                                        <div className="col-span-1 md:col-span-2">
-                                            <dt className="text-[11px] font-medium text-slate-500">Trang chủ Store</dt>
-                                            <dd className="mt-1 flex items-center gap-2 text-xs font-medium text-slate-800">
-                                                <span className={`w-1.5 h-1.5 rounded-full ${detailCategory.isFeatured ? 'bg-amber-500' : 'bg-slate-400'}`} />
-                                                <span>{detailCategory.isFeatured ? 'Nổi bật tại trang chủ' : 'Hiển thị bình thường'}</span>
-                                            </dd>
-                                        </div>
-                                    </dl>
                                 </div>
                             )}
                         </div>
@@ -1515,9 +1398,6 @@ export const CategoryList: React.FC = () => {
                 title={editingCategory ? `Chỉnh sửa: ${editingCategory.name}` : 'Chỉnh sửa danh mục'}
                 subtitle="Cập nhật cấu trúc phân nhóm và mô tả danh mục"
                 size="lg"
-                tabs={categoryModalTabs}
-                activeTab={editActiveTab}
-                onTabChange={setEditActiveTab}
                 formRef={editFormRef}
                 onSubmit={handleUpdateCategory}
                 footer={
@@ -1525,180 +1405,14 @@ export const CategoryList: React.FC = () => {
                         onCancel={() => setIsEditModalOpen(false)}
                         onSubmit={() => {}}
                         submitType="submit"
+                        cancelText="Hủy"
                         isSubmitting={isSubmitting}
                         submittingText="Đang lưu..."
-                        submitText="Lưu danh mục"
+                        submitText="Lưu"
                     />
                 }
             >
-                {(activeTab) => (
-                    <div>
-                        {/* Tab 1: Thông tin cơ bản */}
-                        {activeTab === 'basic' && (
-                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Tên danh mục sản phẩm"
-                                        required
-                                        value={editFormData.name}
-                                        error={editValidation.errors.name}
-                                        onBlur={() => editValidation.handleBlur('name', editFormData)}
-                                        onChange={(e) => {
-                                            editValidation.clearFieldError('name');
-                                            setEditFormData({ ...editFormData, name: e.target.value });
-                                        }}
-                                        placeholder="vd: PC Gaming Khủng"
-                                    />
-                                </div>
-
-                                <div className="md:col-span-6">
-                                    <AdminInput
-                                        label="Đường dẫn tĩnh (Slug)"
-                                        required
-                                        value={editFormData.slug}
-                                        error={editValidation.errors.slug}
-                                        onBlur={() => editValidation.handleBlur('slug', editFormData)}
-                                        onChange={(e) => {
-                                            editValidation.clearFieldError('slug');
-                                            setEditFormData({ ...editFormData, slug: e.target.value });
-                                        }}
-                                        placeholder="vd: pc-gaming-khung"
-                                        action={
-                                            <AdminButton
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() => {
-                                                    const nextSlug = generateSlug(editFormData.name);
-                                                    if (nextSlug) editValidation.clearFieldError('slug');
-                                                    setEditFormData({ ...editFormData, slug: nextSlug });
-                                                }}
-                                                icon={RefreshCw}
-                                            >
-                                                Tạo lại slug
-                                            </AdminButton>
-                                        }
-                                        className="font-mono"
-                                    />
-                                </div>
-
-                                <div className="md:col-span-12">
-                                    <AdminSelect
-                                        label="Nhóm danh mục cha"
-                                        value={editFormData.parentId || ''}
-                                        onChange={(e) => setEditFormData({ ...editFormData, parentId: e.target.value || null })}
-                                    >
-                                        <option value="">— Không có (Danh mục gốc cấp 1) —</option>
-                                        {allParentOptions
-                                            .filter((rc) => rc.id !== editingCategory?.id)
-                                            .map((rc) => (
-                                                <option key={rc.id} value={rc.id}>
-                                                    {rc.name} {rc.parentName && rc.parentName !== 'Danh mục gốc' ? `(thuộc ${rc.parentName})` : ''}
-                                                </option>
-                                            ))}
-                                    </AdminSelect>
-                                </div>
-
-                                <div className="md:col-span-12">
-                                    <AdminTextarea
-                                        label="Mô tả chi tiết danh mục"
-                                        rows={3}
-                                        value={editFormData.description}
-                                        onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
-                                        placeholder="Mô tả công năng hoặc đặc tính nổi bật của danh mục..."
-                                    />
-                                </div>
-                            </div>
-                        )}
-                        {/* Tab 2: Hiển thị & Trạng thái */}
-                        {activeTab === 'display' && (
-                            <div className="space-y-4">
-                                <div>
-                                    <label className="block text-xs font-semibold text-slate-700 mb-2">
-                                        Trạng thái hiển thị danh mục
-                                    </label>
-                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                                        <label
-                                            className={`md:col-span-6 flex items-center gap-2.5 p-3 rounded-md border cursor-pointer transition-colors ${editFormData.status === 'ACTIVE'
-                                                ? 'border-blue-600 bg-blue-50/50 text-slate-900 font-semibold'
-                                                : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
-                                                }`}
-                                        >
-                                            <input
-                                                type="radio"
-                                                name="edit-status"
-                                                checked={editFormData.status === 'ACTIVE'}
-                                                onChange={() => setEditFormData({ ...editFormData, status: 'ACTIVE' })}
-                                                className="sr-only"
-                                            />
-                                            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                                            <div>
-                                                <div className="text-xs font-semibold">Hiển thị</div>
-                                                <div className="text-[11px] text-slate-500 font-normal mt-0.5">Khách hàng có thể xem và lọc sản phẩm</div>
-                                            </div>
-                                        </label>
-
-                                        <label
-                                            className={`md:col-span-6 flex items-center gap-2.5 p-3 rounded-md border cursor-pointer transition-colors ${editFormData.status === 'HIDDEN'
-                                                ? 'border-blue-600 bg-blue-50/50 text-slate-900 font-semibold'
-                                                : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
-                                                }`}
-                                        >
-                                            <input
-                                                type="radio"
-                                                name="edit-status"
-                                                checked={editFormData.status === 'HIDDEN'}
-                                                onChange={() => setEditFormData({ ...editFormData, status: 'HIDDEN' })}
-                                                className="sr-only"
-                                            />
-                                            <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0" />
-                                            <div>
-                                                <div className="text-xs font-semibold">Ẩn</div>
-                                                <div className="text-[11px] text-slate-500 font-normal mt-0.5">Ẩn khỏi menu và bộ lọc tìm kiếm</div>
-                                            </div>
-                                        </label>
-                                    </div>
-                                </div>
-
-                                <div className="divide-y divide-slate-200 border border-slate-200 rounded-md px-3.5">
-                                    <label className="flex items-start gap-3 py-3 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={editFormData.isFeatured}
-                                            onChange={(e) => setEditFormData({ ...editFormData, isFeatured: e.target.checked })}
-                                            className="w-4 h-4 rounded-md text-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 border-slate-300 mt-0.5"
-                                        />
-                                        <div>
-                                            <span className="text-xs font-semibold text-slate-900 block">
-                                                Đánh dấu là danh mục nổi bật
-                                            </span>
-                                            <p className="text-[11px] text-slate-500 mt-0.5">
-                                                Hiển thị tại khu vực danh mục nổi bật trên trang chủ Store.
-                                            </p>
-                                        </div>
-                                    </label>
-
-                                    <label className="flex items-start gap-3 py-3 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={editFormData.showOnMenu}
-                                            onChange={(e) => setEditFormData({ ...editFormData, showOnMenu: e.target.checked })}
-                                            className="w-4 h-4 rounded-md text-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 border-slate-300 mt-0.5"
-                                        />
-                                        <div>
-                                            <span className="text-xs font-semibold text-slate-900 block">
-                                                Ghim danh mục lên thanh điều hướng chính
-                                            </span>
-                                            <p className="text-[11px] text-slate-500 mt-0.5">
-                                                Hiển thị nút điều hướng trên Mega Menu Header.
-                                            </p>
-                                        </div>
-                                    </label>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                )}
+                {renderCategoryFormFields('edit', editFormData, setEditFormData, editValidation, editingCategory?.id)}
             </AdminModal>
 
             {/* MODAL 4: XÁC NHẬN XÓA DANH MỤC (AdminConfirmModal) */}
@@ -1719,7 +1433,7 @@ export const CategoryList: React.FC = () => {
                 }
                 description="Hành động này sẽ thực hiện xóa mềm danh mục. Lưu ý: Chỉ danh mục không còn chứa danh mục con nào mới có thể xóa thành công."
                 confirmText="Xác nhận xóa"
-                cancelText="Hủy bỏ"
+                cancelText="Hủy"
                 isLoading={isDeleting}
                 itemPreview={
                     deleteTargetCategory
@@ -1765,7 +1479,7 @@ export const CategoryList: React.FC = () => {
                 confirmText={
                     statusTargetCategory?.status === 'ACTIVE' ? 'Tạm ẩn danh mục' : 'Hiển thị danh mục'
                 }
-                cancelText="Hủy bỏ"
+                cancelText="Hủy"
                 isLoading={isTogglingStatus}
                 itemPreview={
                     statusTargetCategory

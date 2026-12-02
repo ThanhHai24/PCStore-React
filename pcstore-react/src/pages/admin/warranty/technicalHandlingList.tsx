@@ -628,10 +628,10 @@ export default function TechnicalHandlingList() {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsHandlingOpen(false)}
-                        cancelText="Hủy bỏ"
+                        cancelText="Hủy"
                         onSubmit={handleSubmitHandling}
                         isSubmitting={isSubmitting}
-                        submitText="Cập nhật xử lý kỹ thuật"
+                        submitText="Lưu"
                     />
                 }
             >
@@ -660,7 +660,7 @@ export default function TechnicalHandlingList() {
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                         <div className="md:col-span-4">
                             <AdminSelect
                                 label="Kỹ thuật viên phụ trách"

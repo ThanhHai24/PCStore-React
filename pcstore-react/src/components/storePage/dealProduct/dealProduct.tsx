@@ -146,7 +146,7 @@ function DealProduct({ deals: initialDeals }: DealProductProps) {
                         className="py-1"
                     >
                         {dealsList.map((item, index) => (
-                            <SwiperSlide key={item.id || index}>
+                            <SwiperSlide key={item.id || index} className="!h-auto">
                                 <DealProductCard {...item} />
                             </SwiperSlide>
                         ))}

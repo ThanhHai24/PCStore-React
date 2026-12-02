@@ -101,12 +101,12 @@ export interface AdminModalProps {
     closeOnEsc?: boolean;
 }
 
-const SIZE_CLASSES = {
-    sm: 'w-[80vw] h-[80vh]',
-    md: 'w-[80vw] h-[80vh]',
-    lg: 'w-[80vw] h-[80vh]',
-    xl: 'w-[80vw] h-[80vh]',
-    '2xl': 'w-[80vw] h-[80vh]',
+const SIZE_CLASSES: Record<NonNullable<AdminModalProps['size']>, string> = {
+    sm: 'w-[94vw] max-w-lg',
+    md: 'w-[94vw] max-w-2xl',
+    lg: 'w-[94vw] max-w-4xl',
+    xl: 'w-[94vw] max-w-5xl',
+    '2xl': 'w-[94vw] max-w-6xl',
 };
 
 export const AdminModal: React.FC<AdminModalProps> = ({
@@ -128,8 +128,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     formRef,
     footer,
     showFooter = true,
-    submitText = 'Lưu thông tin',
-    cancelText = 'Hủy bỏ',
+    submitText = 'Lưu',
+    cancelText = 'Hủy',
     isSubmitting = false,
     isSubmitDisabled = false,
     submitIcon: SubmitIcon = Save,
@@ -203,9 +203,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         return children;
     };
 
+    const heightClass = tabs.length > 0 ? 'h-[86vh] md:h-[80vh]' : 'max-h-[88vh]';
+
     const modalContent = (
         <div
-            className={`relative bg-white rounded-md border border-slate-200 shadow-sm w-[94vw] md:w-[86vw] lg:w-[80vw] h-[86vh] md:h-[80vh] flex flex-col overflow-hidden font-sans animate-in fade-in zoom-in-95 duration-150 ${className}`}
+            className={`relative bg-white rounded-md border border-slate-200 shadow-sm ${SIZE_CLASSES[size]} ${heightClass} flex flex-col overflow-hidden font-sans animate-in fade-in zoom-in-95 duration-150 ${className}`}
             onClick={(e) => e.stopPropagation()}
         >
             {/* Modal Header */}

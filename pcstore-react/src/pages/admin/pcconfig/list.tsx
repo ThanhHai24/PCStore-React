@@ -1,26 +1,21 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { sanitizeHtml } from '../../../utils/sanitize';
 import {
     Plus,
     Edit,
     Trash2,
     Eye,
     EyeOff,
-    CheckCircle2,
     Download,
-    Calendar,
     Check,
     Upload,
-    Copy,
     RefreshCw,
     Image as ImageIcon,
-    Tag,
+    FileText,
     Cpu,
-    Loader2,
     Layers,
     AlertCircle,
-    PcCase,
     Package,
-    DollarSign,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import {
@@ -33,11 +28,11 @@ import {
     AdminInput,
     AdminSelect,
     AdminButton,
-    AdminLabel,
-    AdminTextarea,
     AdminModalFooter,
+    CategoryMultiSelect,
     type ModalTab,
 } from '../../../components/admin/common/modal';
+import { SunEditorField } from '../../../components/admin/common/SunEditorField';
 import { useToast } from '../../../components/admin/common/toast';
 import { ConfirmModal, useConfirmModal } from '../../../components/admin/common/confirmModal';
 import { adminProductService } from '../../../services/adminProductService';
@@ -55,7 +50,6 @@ import type {
 import { DynamicSpecForm } from '../../../components/admin/DynamicSpecForm';
 import {
     getSpecTemplateForCategory,
-    mergeSpecsWithTemplate,
     cleanEmptySpecsForSaving,
 } from '../../../config/specTemplates';
 import { uploadImage, validateImageFile } from '../../../services/imgbbService';
@@ -78,6 +72,7 @@ export interface AdminProductItem {
     categoryIds: number[];
     primaryCategoryId: number | null;
     category: string;
+    categoryNames?: string[];
     productType: ProductType;
     price: number;
     image: string;
@@ -178,44 +173,41 @@ export const getComponentImagesWithCatalog = (
 };
 
 // ============================================================================
-// IMAGE GALLERY COMPONENT
+// PC MEDIA TAB COMPONENT (Phần 1: Ảnh đại diện | Phần 2: Ảnh cấu hình tối đa 10)
 // ============================================================================
-interface GalleryManagerProps {
+interface ProductMediaTabProps {
     avatarUrl: string;
+    avatarFile: File | null;
+    onAvatarUrlChange: (url: string) => void;
+    onAvatarFileSelect: (file: File) => void;
+    onAvatarReset: () => void;
     gallery: ProductImageItem[];
-    selectedAvatarFile: File | null;
-    isUploading: boolean;
-    onSelectAvatarFile: (file: File) => void;
-    onSetAvatarUrl: (url: string) => void;
-    onClearAvatar: () => void;
     onAddGalleryFiles: (files: FileList | File[]) => void;
     onAddGalleryUrl: (url: string) => void;
     onRemoveGalleryItem: (id: string) => void;
-    componentImages?: Array<{ key: string; name: string; image: string }>;
 }
 
-const GalleryManager: React.FC<GalleryManagerProps> = ({
+function ProductMediaTab({
     avatarUrl,
+    avatarFile,
+    onAvatarUrlChange,
+    onAvatarFileSelect,
+    onAvatarReset,
     gallery,
-    selectedAvatarFile,
-    isUploading,
-    onSelectAvatarFile,
-    onSetAvatarUrl,
-    onClearAvatar,
     onAddGalleryFiles,
     onAddGalleryUrl,
     onRemoveGalleryItem,
-    componentImages = [],
-}) => {
-    const avatarInputRef = useRef<HTMLInputElement>(null);
-    const galleryInputRef = useRef<HTMLInputElement>(null);
-    const [isDraggingAvatar, setIsDraggingAvatar] = useState(false);
-    const [isDraggingGallery, setIsDraggingGallery] = useState(false);
+}: ProductMediaTabProps) {
+    const [galleryUrlInput, setGalleryUrlInput] = useState('');
+    const [isAvatarDragOver, setIsAvatarDragOver] = useState(false);
+    const [isGalleryDragOver, setIsGalleryDragOver] = useState(false);
+    const avatarFileInputRef = useRef<HTMLInputElement>(null);
+    const galleryFileInputRef = useRef<HTMLInputElement>(null);
 
     const handleAvatarFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (file) {
-            onSelectAvatarFile(file);
+            onAvatarFileSelect(file);
         }
         if (e.target) e.target.value = '';
     };
@@ -227,200 +219,264 @@ const GalleryManager: React.FC<GalleryManagerProps> = ({
         if (e.target) e.target.value = '';
     };
 
-    const handleAvatarDrop = (e: React.DragEvent) => {
-        e.preventDefault();
-        setIsDraggingAvatar(false);
-        const file = e.dataTransfer.files?.[0];
-        if (file) {
-            onSelectAvatarFile(file);
-        }
-    };
-
-    const handleGalleryDrop = (e: React.DragEvent) => {
-        e.preventDefault();
-        setIsDraggingGallery(false);
-        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-            onAddGalleryFiles(e.dataTransfer.files);
+    const handleGalleryUrlSubmit = (e?: React.FormEvent) => {
+        e?.preventDefault();
+        if (galleryUrlInput.trim()) {
+            onAddGalleryUrl(galleryUrlInput.trim());
+            setGalleryUrlInput('');
         }
     };
 
     const isGalleryFull = gallery.length >= 10;
 
     return (
-        <div className="space-y-5">
-            {/* AVATAR SECTION */}
-            <div className="bg-white p-4 rounded-md border border-slate-200 space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                    <h4 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+            {/* LEFT (4 cols): ẢNH ĐẠI DIỆN CẤU HÌNH PC */}
+            <div className="md:col-span-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-slate-900">
                         Ảnh đại diện cấu hình PC
-                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 tabular-nums">
-                            1 ảnh
-                        </span>
-                    </h4>
-                    {isUploading && (
-                        <span className="inline-flex items-center gap-1.5 text-xs text-blue-600 font-medium">
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Đang tải ảnh...
+                    </h3>
+                    {avatarUrl !== DEFAULT_PRODUCT_IMAGE && (
+                        <button
+                            type="button"
+                            onClick={onAvatarReset}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-blue-600 transition-colors cursor-pointer"
+                            title="Đặt lại ảnh mẫu mặc định"
+                        >
+                            <RefreshCw className="w-3 h-3" />
+                            Đặt lại
+                        </button>
+                    )}
+                </div>
+
+                {/* 1:1 Preview Box */}
+                <div className="relative aspect-square w-full rounded-md border border-slate-200 bg-slate-50 p-3 flex items-center justify-center overflow-hidden">
+                    <img
+                        src={avatarUrl || DEFAULT_PRODUCT_IMAGE}
+                        alt="Ảnh đại diện"
+                        className="w-full h-full object-contain"
+                        onError={(e) => {
+                            (e.target as HTMLImageElement).src = DEFAULT_PRODUCT_IMAGE;
+                        }}
+                    />
+                    {avatarFile && (
+                        <span className="absolute bottom-2 left-2 right-2 truncate rounded-md bg-slate-900/75 px-2 py-0.5 text-[11px] font-medium text-white">
+                            {avatarFile.name}
                         </span>
                     )}
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
-                    <div className="relative group w-32 h-32 aspect-square rounded-md bg-slate-50 border border-dashed border-slate-300 overflow-hidden flex items-center justify-center shrink-0 p-2">
-                        <img
-                            src={avatarUrl || DEFAULT_PRODUCT_IMAGE}
-                            alt="Avatar Preview"
-                            className="w-full h-full object-contain"
-                            onError={(e) => {
-                                (e.target as HTMLImageElement).src = DEFAULT_PRODUCT_IMAGE;
-                            }}
-                        />
-                        {avatarUrl && avatarUrl !== DEFAULT_PRODUCT_IMAGE && (
-                            <button
-                                type="button"
-                                onClick={onClearAvatar}
-                                className="absolute top-1.5 right-1.5 p-1 rounded-md bg-white text-slate-500 hover:text-rose-600 border border-slate-200 text-xs transition-colors cursor-pointer"
-                                title="Khôi phục mặc định"
-                            >
-                                <RefreshCw className="w-3.5 h-3.5" />
-                            </button>
-                        )}
-                        {selectedAvatarFile && (
-                            <span className="absolute bottom-1.5 right-1.5 bg-blue-600 text-white text-[10px] font-medium px-1.5 py-0.5 rounded-md">
-                                Tệp mới
-                            </span>
-                        )}
-                    </div>
+                {/* Compact Avatar Dropzone */}
+                <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => avatarFileInputRef.current?.click()}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            avatarFileInputRef.current?.click();
+                        }
+                    }}
+                    onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsAvatarDragOver(true);
+                    }}
+                    onDragLeave={() => setIsAvatarDragOver(false)}
+                    onDrop={(e) => {
+                        e.preventDefault();
+                        setIsAvatarDragOver(false);
+                        const file = e.dataTransfer.files?.[0];
+                        if (file) onAvatarFileSelect(file);
+                    }}
+                    className={`rounded-md border border-dashed px-3 py-3 text-center transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 ${
+                        isAvatarDragOver
+                            ? 'border-blue-600 bg-blue-50/50'
+                            : 'border-slate-300 bg-white hover:border-blue-500 hover:bg-slate-50/60'
+                    }`}
+                >
+                    <Upload className="w-4 h-4 text-slate-500 mx-auto mb-1" />
+                    <p className="text-xs text-slate-700">
+                        Kéo thả ảnh hoặc{' '}
+                        <span className="font-medium text-blue-600">chọn tệp</span>
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                        PNG, JPG, WebP · Tối đa 32 MB
+                    </p>
+                </div>
+                <input
+                    ref={avatarFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAvatarFileInput}
+                    className="hidden"
+                />
 
-                    <div className="flex-1 w-full">
-                        <input
-                            ref={avatarInputRef}
-                            type="file"
-                            accept="image/*"
-                            onChange={handleAvatarFileInput}
-                            className="hidden"
-                        />
-                        <div
-                            onClick={() => avatarInputRef.current?.click()}
-                            onDragOver={(e) => {
-                                e.preventDefault();
-                                setIsDraggingAvatar(true);
-                            }}
-                            onDragLeave={() => setIsDraggingAvatar(false)}
-                            onDrop={handleAvatarDrop}
-                            className={`rounded-md border border-dashed p-5 text-center transition-colors cursor-pointer ${
-                                isDraggingAvatar
-                                    ? 'border-blue-500 bg-blue-50/40'
-                                    : 'border-slate-300 hover:border-blue-500 bg-slate-50/40 hover:bg-slate-50'
-                            }`}
-                        >
-                            <Upload className="w-5 h-5 text-slate-500 mx-auto mb-2" />
-                            <p className="text-xs text-slate-700 font-medium">
-                                Kéo thả ảnh đại diện vào đây hoặc{' '}
-                                <span className="text-blue-600 hover:underline">chọn từ máy tính</span>
-                            </p>
-                            <p className="text-[11px] text-slate-500 mt-1">
-                                PNG, JPG, WEBP, GIF · Tối đa 32 MB
-                            </p>
-                        </div>
-                    </div>
+                {/* Subtle Avatar URL Control */}
+                <div>
+                    <input
+                        type="url"
+                        value={avatarUrl === DEFAULT_PRODUCT_IMAGE ? '' : avatarUrl}
+                        onChange={(e) => onAvatarUrlChange(e.target.value)}
+                        placeholder="Hoặc dán URL ảnh đại diện..."
+                        className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 transition-colors"
+                    />
                 </div>
             </div>
 
-            {/* GALLERY SECTION */}
-            <div className="bg-white p-4 rounded-md border border-slate-200 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                    <h4 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-                        Thư viện ảnh cấu hình
+            {/* RIGHT (8 cols): BỘ SƯU TẬP ẢNH CẤU HÌNH */}
+            <div className="md:col-span-8 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                        Bộ sưu tập ảnh cấu hình
                         <span
-                            className={`text-[11px] font-medium px-2 py-0.5 rounded-md border tabular-nums ${isGalleryFull
-                                ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                : 'bg-slate-100 text-slate-600 border-slate-200'
-                                }`}
-                        >
-                            {gallery.length} / 10 ảnh
-                        </span>
-                    </h4>
-                </div>
-
-                {!isGalleryFull ? (
-                    <div>
-                        <input
-                            ref={galleryInputRef}
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            onChange={handleGalleryFileInput}
-                            className="hidden"
-                        />
-                        <div
-                            onClick={() => galleryInputRef.current?.click()}
-                            onDragOver={(e) => {
-                                e.preventDefault();
-                                setIsDraggingGallery(true);
-                            }}
-                            onDragLeave={() => setIsDraggingGallery(false)}
-                            onDrop={handleGalleryDrop}
-                            className={`rounded-md border border-dashed p-5 text-center transition-colors cursor-pointer ${
-                                isDraggingGallery
-                                    ? 'border-blue-500 bg-blue-50/40'
-                                    : 'border-slate-300 hover:border-blue-500 bg-slate-50/40 hover:bg-slate-50'
+                            className={`text-xs font-medium tabular-nums ${
+                                isGalleryFull ? 'text-amber-700' : 'text-slate-500'
                             }`}
                         >
-                            <Upload className="w-5 h-5 text-slate-500 mx-auto mb-2" />
-                            <p className="text-xs text-slate-700 font-medium">
-                                Kéo thả ảnh cấu hình vào đây hoặc{' '}
-                                <span className="text-blue-600 hover:underline">duyệt từ máy tính</span>
-                            </p>
-                            <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
-                                PNG, JPG, WEBP, GIF · Tối đa {10 - gallery.length} ảnh tiếp theo (32 MB / tệp)
-                            </p>
-                        </div>
+                            ({gallery.length}/10)
+                        </span>
+                    </h3>
+                    <span className="text-[11px] text-slate-400 hidden sm:inline">
+                        Tối đa 10 ảnh · 32 MB/ảnh
+                    </span>
+                </div>
+
+                {/* Compact Multi-Upload Dropzone */}
+                {!isGalleryFull ? (
+                    <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => galleryFileInputRef.current?.click()}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                galleryFileInputRef.current?.click();
+                            }
+                        }}
+                        onDragOver={(e) => {
+                            e.preventDefault();
+                            setIsGalleryDragOver(true);
+                        }}
+                        onDragLeave={() => setIsGalleryDragOver(false)}
+                        onDrop={(e) => {
+                            e.preventDefault();
+                            setIsGalleryDragOver(false);
+                            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                                onAddGalleryFiles(e.dataTransfer.files);
+                            }
+                        }}
+                        className={`rounded-md border border-dashed px-4 py-4 text-center transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 ${
+                            isGalleryDragOver
+                                ? 'border-blue-600 bg-blue-50/50'
+                                : 'border-slate-300 bg-white hover:border-blue-500 hover:bg-slate-50/60'
+                        }`}
+                    >
+                        <Upload className="w-5 h-5 text-slate-500 mx-auto mb-1.5" />
+                        <p className="text-xs text-slate-700">
+                            Kéo thả nhiều ảnh vào đây hoặc{' '}
+                            <span className="font-medium text-blue-600">duyệt từ máy tính</span>
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                            PNG, JPG, WebP, GIF · Còn có thể thêm {10 - gallery.length} ảnh
+                        </p>
                     </div>
                 ) : (
-                    <div className="p-3 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
-                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                        <span>Đã đạt tối đa 10 ảnh trong thư viện. Vui lòng xóa bớt ảnh nếu muốn thêm ảnh mới.</span>
+                    <div className="px-3 py-2.5 rounded-md bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs text-amber-800">
+                        <span className="font-medium flex items-center gap-2">
+                            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                            Đã đạt giới hạn 10 ảnh cấu hình.
+                        </span>
+                        <span className="text-[11px] text-amber-700">
+                            Xóa bớt ảnh để thêm mới
+                        </span>
+                    </div>
+                )}
+                <input
+                    ref={galleryFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleGalleryFileInput}
+                    className="hidden"
+                />
+
+                {/* Subtle Add Gallery URL Bar */}
+                {!isGalleryFull && (
+                    <div className="flex items-center gap-2">
+                        <input
+                            type="url"
+                            value={galleryUrlInput}
+                            onChange={(e) => setGalleryUrlInput(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleGalleryUrlSubmit();
+                                }
+                            }}
+                            placeholder="Hoặc dán URL ảnh bổ sung..."
+                            className="flex-1 px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 transition-colors"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => handleGalleryUrlSubmit()}
+                            disabled={!galleryUrlInput.trim()}
+                            className="px-3 py-1.5 rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                        >
+                            Thêm URL
+                        </button>
                     </div>
                 )}
 
+                {/* Tight Thumbnail Grid */}
                 {gallery.length === 0 ? (
-                    <div className="p-6 text-center border border-dashed border-slate-200 rounded-md bg-slate-50/50">
-                        <ImageIcon className="w-7 h-7 text-slate-300 mx-auto mb-2" />
-                        <p className="text-xs text-slate-600 font-medium">Chưa có ảnh phụ nào trong thư viện</p>
+                    <div className="border border-dashed border-slate-200 rounded-md py-6 text-center bg-slate-50/50">
+                        <ImageIcon className="w-5 h-5 text-slate-400 mx-auto mb-1.5" />
+                        <p className="text-xs font-medium text-slate-500">
+                            Chưa có ảnh nào trong bộ sưu tập
+                        </p>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                        {gallery.map((item, index) => (
+                    <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
+                        {gallery.map((item, idx) => (
                             <div
                                 key={item.id}
-                                className="group relative aspect-square rounded-md bg-white border border-slate-200 p-1.5 hover:border-slate-300 transition-colors overflow-hidden flex items-center justify-center"
+                                className="group relative aspect-square rounded-md bg-white border border-slate-200 p-1 overflow-hidden hover:border-slate-300 transition-colors flex items-center justify-center"
                             >
-                                <span className="absolute top-1.5 left-1.5 z-10 bg-slate-900/75 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md tabular-nums">
-                                    #{index + 1}
+                                {/* Index Pill */}
+                                <span className="absolute top-1 left-1 z-10 bg-slate-900/75 text-white text-[10px] font-medium px-1.5 py-0.5 rounded-md tabular-nums">
+                                    #{idx + 1}
                                 </span>
+
+                                {/* Preview Badge if pending upload */}
+                                {item.file && (
+                                    <span
+                                        className="absolute bottom-1 left-1 z-10 bg-slate-800/80 text-white text-[10px] font-medium px-1.5 py-0.5 rounded-md"
+                                        title="Ảnh xem trước"
+                                    >
+                                        Mới
+                                    </span>
+                                )}
+
+                                {/* Hover Delete Button */}
+                                <button
+                                    type="button"
+                                    onClick={() => onRemoveGalleryItem(item.id)}
+                                    className="absolute top-1 right-1 z-10 w-6 h-6 rounded-md bg-slate-900/75 hover:bg-red-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
+                                    title="Xóa ảnh này"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+
+                                {/* Thumbnail Image */}
                                 <img
                                     src={item.url}
-                                    alt={`Gallery ${index + 1}`}
-                                    className="w-full h-full object-contain p-0.5"
+                                    alt={`Ảnh cấu hình #${idx + 1}`}
+                                    className="w-full h-full object-contain"
                                     onError={(e) => {
                                         (e.target as HTMLImageElement).src = DEFAULT_PRODUCT_IMAGE;
                                     }}
                                 />
-                                {item.file && (
-                                    <span className="absolute top-1.5 right-1.5 z-10 bg-amber-600 text-white text-[10px] font-medium px-1.5 py-0.5 rounded-md">
-                                        Mới
-                                    </span>
-                                )}
-                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 z-20">
-                                    <button
-                                        type="button"
-                                        onClick={() => onRemoveGalleryItem(item.id)}
-                                        className="p-1.5 rounded-md bg-white hover:bg-rose-600 text-slate-700 hover:text-white transition-colors cursor-pointer"
-                                        title="Xóa ảnh này"
-                                    >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                </div>
                             </div>
                         ))}
                     </div>
@@ -428,7 +484,7 @@ const GalleryManager: React.FC<GalleryManagerProps> = ({
             </div>
         </div>
     );
-};
+}
 
 // ============================================================================
 // MAIN PC CONFIG LIST COMPONENT
@@ -486,7 +542,8 @@ export default function PCConfigList() {
         sku: '',
         slug: '',
         brandId: '' as string | number,
-        primaryCategoryId: '' as string | number,
+        categoryIds: [] as number[],
+        primaryCategoryId: null as number | null,
         productType: 'PC' as ProductType,
         price: 15000000,
         status: 'ACTIVE' as BackendProductStatus,
@@ -507,8 +564,8 @@ export default function PCConfigList() {
             name: 'basic',
             sku: 'basic',
             slug: 'basic',
-            primaryCategoryId: 'basic',
-            price: 'pricing',
+            categoryIds: 'basic',
+            price: 'basic',
             specification: 'specs',
         },
         onSwitchTab: setActiveAddTab,
@@ -516,7 +573,7 @@ export default function PCConfigList() {
             name: (val) => (isBlank(val) ? 'Vui lòng nhập tên cấu hình PC' : undefined),
             sku: (val) => (isBlank(val) ? 'Vui lòng nhập mã SKU cấu hình PC' : undefined),
             slug: (val) => (isBlank(val) ? 'Vui lòng nhập đường dẫn tĩnh' : undefined),
-            primaryCategoryId: (val) => (isBlank(val) ? 'Vui lòng chọn danh mục PC' : undefined),
+            categoryIds: (val) => (!val || val.length === 0 ? 'Vui lòng chọn danh mục PC' : undefined),
             price: (val) => (Number(val) <= 0 ? 'Giá bán phải lớn hơn 0' : undefined),
             specification: (val) =>
                 extractPcItemsFromSpecs(val).length === 0
@@ -530,12 +587,16 @@ export default function PCConfigList() {
         fieldTabMap: {
             name: 'basic',
             sku: 'basic',
-            price: 'pricing',
+            slug: 'basic',
+            categoryIds: 'basic',
+            price: 'basic',
         },
         onSwitchTab: setActiveEditTab,
         rules: {
             name: (val) => (isBlank(val) ? 'Vui lòng nhập tên cấu hình PC' : undefined),
             sku: (val) => (isBlank(val) ? 'Vui lòng nhập mã SKU cấu hình PC' : undefined),
+            slug: (val) => (isBlank(val) ? 'Vui lòng nhập đường dẫn tĩnh' : undefined),
+            categoryIds: (val) => (!val || val.length === 0 ? 'Vui lòng chọn danh mục PC' : undefined),
             price: (val) => (Number(val) <= 0 ? 'Giá bán phải lớn hơn 0' : undefined),
         },
     });
@@ -545,17 +606,6 @@ export default function PCConfigList() {
     const [editGallery, setEditGallery] = useState<ProductImageItem[]>([]);
     const [addSelectedFile, setAddSelectedFile] = useState<File | null>(null);
     const [editSelectedFile, setEditSelectedFile] = useState<File | null>(null);
-
-    // Trích xuất danh sách ảnh từ các linh kiện đã chọn trong specification
-    const addComponentImages = useMemo(
-        () => getComponentImagesWithCatalog(addForm.specification, availableComponentProducts),
-        [addForm.specification, availableComponentProducts]
-    );
-
-    const editComponentImages = useMemo(
-        () => getComponentImagesWithCatalog(editForm?.specification || '', availableComponentProducts),
-        [editForm?.specification, availableComponentProducts]
-    );
 
     // Helper: Trích xuất danh sách linh kiện BuildingPcItemRequest từ chuỗi JSON specification
     const extractPcItemsFromSpecs = (specJson: string): BuildingPcItemRequest[] => {
@@ -646,10 +696,27 @@ export default function PCConfigList() {
                     const matchedBrand = brands.find((b) => b.id === p.brandId);
                     const brandName = matchedBrand?.name || (p.brandId ? `Brand #${p.brandId}` : 'Chưa gán');
 
-                    // Resolve Category Name
-                    const catId = p.primaryCategoryId ?? (p.categoryIds && p.categoryIds.length > 0 ? p.categoryIds[0] : null);
-                    const matchedCat = categories.find((c) => c.id === catId);
-                    const categoryName = matchedCat?.name || (catId ? `Danh mục #${catId}` : 'PC Đồng bộ');
+                    // Resolve Category Names (multi-category)
+                    const rawCategoryIds = Array.isArray(p.categoryIds)
+                        ? Array.from(new Set(p.categoryIds.map(Number).filter((id) => !Number.isNaN(id) && id > 0)))
+                        : [];
+                    const resolvedPrimaryCatId =
+                        p.primaryCategoryId !== undefined && p.primaryCategoryId !== null
+                            ? Number(p.primaryCategoryId)
+                            : (rawCategoryIds[0] ?? null);
+                    const normalizedCategoryIds =
+                        resolvedPrimaryCatId !== null && !rawCategoryIds.includes(resolvedPrimaryCatId)
+                            ? [resolvedPrimaryCatId, ...rawCategoryIds]
+                            : rawCategoryIds;
+                    const categoryNames = normalizedCategoryIds.map((id) => {
+                        const matched = categories.find((c) => c.id === id);
+                        return matched?.name || `Danh mục #${id}`;
+                    });
+                    const matchedPrimaryCat = categories.find((c) => c.id === resolvedPrimaryCatId);
+                    const categoryName =
+                        matchedPrimaryCat?.name ||
+                        categoryNames[0] ||
+                        (resolvedPrimaryCatId ? `Danh mục #${resolvedPrimaryCatId}` : 'PC Đồng bộ');
 
                     const rawImageUrl = p.imageUrl?.trim() || '';
                     const splitUrls = rawImageUrl
@@ -670,9 +737,10 @@ export default function PCConfigList() {
                         slug: p.slug || '',
                         brandId: p.brandId ?? null,
                         brand: brandName,
-                        categoryIds: p.categoryIds || [],
-                        primaryCategoryId: p.primaryCategoryId ?? null,
+                        categoryIds: normalizedCategoryIds,
+                        primaryCategoryId: resolvedPrimaryCatId,
                         category: categoryName,
+                        categoryNames,
                         productType: 'PC',
                         price: typeof p.price === 'number' ? p.price : 0,
                         image: avatarImage,
@@ -859,7 +927,28 @@ export default function PCConfigList() {
             spec = getSpecTemplateForCategory('PC').defaultSpecsJson;
         }
 
-        setEditForm({ ...p, productType: 'PC', specification: spec });
+        const normalizedEditCatIds = Array.from(
+            new Set(
+                [
+                    ...(p.categoryIds || []),
+                    ...(p.primaryCategoryId ? [Number(p.primaryCategoryId)] : []),
+                ]
+                    .map(Number)
+                    .filter((id) => !Number.isNaN(id) && id > 0)
+            )
+        );
+        const normalizedEditPrimaryId =
+            p.primaryCategoryId && normalizedEditCatIds.includes(Number(p.primaryCategoryId))
+                ? Number(p.primaryCategoryId)
+                : (normalizedEditCatIds[0] ?? null);
+
+        setEditForm({
+            ...p,
+            productType: 'PC',
+            categoryIds: normalizedEditCatIds,
+            primaryCategoryId: normalizedEditPrimaryId,
+            specification: spec,
+        });
         setEditSelectedFile(null);
         setEditGallery(
             (p.gallery || []).map((url, idx) => ({
@@ -1053,7 +1142,13 @@ export default function PCConfigList() {
 
         try {
             const brandIdNum = editForm.brandId ? Number(editForm.brandId) : null;
-            const catIdNum = editForm.primaryCategoryId ? Number(editForm.primaryCategoryId) : null;
+            const selectedCatIds = Array.from(
+                new Set((editForm.categoryIds || []).map(Number).filter((id) => !Number.isNaN(id) && id > 0))
+            );
+            const primaryCatIdNum =
+                editForm.primaryCategoryId && selectedCatIds.includes(Number(editForm.primaryCategoryId))
+                    ? Number(editForm.primaryCategoryId)
+                    : (selectedCatIds[0] ?? null);
             const pcItems = extractPcItemsFromSpecs(editForm.specification);
 
             await adminProductService.updateProduct(editForm.numericId, {
@@ -1065,8 +1160,8 @@ export default function PCConfigList() {
                 status: editForm.status,
                 imageUrl: combinedImageUrl,
                 brandId: brandIdNum,
-                primaryCategoryId: catIdNum,
-                categoryIds: catIdNum ? [catIdNum] : [],
+                primaryCategoryId: primaryCatIdNum,
+                categoryIds: selectedCatIds,
                 specification: cleanEmptySpecsForSaving(editForm.specification),
                 description: editForm.description,
                 items: pcItems.length > 0 ? pcItems : undefined,
@@ -1153,7 +1248,13 @@ export default function PCConfigList() {
         try {
             const finalSlug = addForm.slug.trim() || generateSlug(addForm.name);
             const brandIdNum = addForm.brandId ? Number(addForm.brandId) : null;
-            const catIdNum = addForm.primaryCategoryId ? Number(addForm.primaryCategoryId) : null;
+            const selectedCatIds = Array.from(
+                new Set((addForm.categoryIds || []).map(Number).filter((id) => !Number.isNaN(id) && id > 0))
+            );
+            const primaryCatIdNum =
+                addForm.primaryCategoryId && selectedCatIds.includes(Number(addForm.primaryCategoryId))
+                    ? Number(addForm.primaryCategoryId)
+                    : (selectedCatIds[0] ?? null);
 
             // Gọi API tạo sản phẩm với productType = 'PC'
             await adminProductService.createProduct({
@@ -1165,8 +1266,8 @@ export default function PCConfigList() {
                 status: addForm.status,
                 imageUrl: combinedImageUrl,
                 brandId: brandIdNum,
-                primaryCategoryId: catIdNum,
-                categoryIds: catIdNum ? [catIdNum] : [],
+                primaryCategoryId: primaryCatIdNum,
+                categoryIds: selectedCatIds,
                 specification: cleanEmptySpecsForSaving(addForm.specification),
                 description: addForm.description,
                 items: pcItems,
@@ -1177,13 +1278,15 @@ export default function PCConfigList() {
 
             // Reset Add Form
             const defaultSpecs = getSpecTemplateForCategory('PC').defaultSpecsJson;
+            const resetCat = pcCategories[0];
 
             setAddForm({
                 name: '',
                 sku: '',
                 slug: '',
                 brandId: '',
-                primaryCategoryId: '',
+                categoryIds: resetCat ? [resetCat.id] : [],
+                primaryCategoryId: resetCat?.id ?? null,
                 productType: 'PC',
                 price: 15000000,
                 status: 'ACTIVE',
@@ -1383,12 +1486,12 @@ export default function PCConfigList() {
         },
     ];
 
-    // Modal Tabs Definition
+    // Modal Tabs Definition (đồng bộ với Thêm/Sửa sản phẩm, tab cuối là Linh kiện cấu hình)
     const modalTabs: ModalTab[] = [
-        { id: 'basic', label: '1. Thông tin chung', icon: Package },
-        { id: 'pricing', label: '2. Giá & Trạng thái', icon: DollarSign },
-        { id: 'gallery', label: '3. Hình ảnh cấu hình', icon: ImageIcon },
-        { id: 'specs', label: '4. Linh kiện cấu hình', icon: Cpu },
+        { id: 'basic', label: 'Thông tin cơ bản', icon: Package },
+        { id: 'media', label: 'Hình ảnh', icon: ImageIcon },
+        { id: 'description', label: 'Mô tả cấu hình', icon: FileText },
+        { id: 'specs', label: 'Linh kiện cấu hình', icon: Cpu },
     ];
 
     const detailTabs: ModalTab[] = [
@@ -1400,13 +1503,15 @@ export default function PCConfigList() {
 
     const handleOpenAddModal = () => {
         const defaultSpecs = getSpecTemplateForCategory('PC').defaultSpecsJson;
+        const defaultCat = pcCategories[0];
 
         setAddForm({
             name: '',
             sku: `PC-${Date.now().toString(36).slice(-5).toUpperCase()}`,
             slug: '',
             brandId: '',
-            primaryCategoryId: '',
+            categoryIds: defaultCat ? [defaultCat.id] : [],
+            primaryCategoryId: defaultCat?.id ?? null,
             productType: 'PC',
             price: 15000000,
             status: 'ACTIVE',
@@ -1544,21 +1649,21 @@ export default function PCConfigList() {
                         onCancel={() => setIsAddModalOpen(false)}
                         onSubmit={() => {}}
                         submitType="submit"
+                        cancelText="Hủy"
                         isSubmitting={isSubmitting || isUploadingProductImage}
-                        submittingText={isUploadingProductImage ? 'Đang tải ảnh lên...' : 'Đang lưu cấu hình PC...'}
-                        cancelText="Hủy bỏ"
-                        submitText="Lưu cấu hình PC"
+                        submittingText={isUploadingProductImage ? 'Đang tải ảnh lên...' : 'Đang thêm...'}
+                        submitText="Thêm"
                     />
                 }
             >
-                <div className="py-1">
+                <div className="space-y-5">
                     {/* TAB 1: THÔNG TIN CƠ BẢN */}
                     {activeAddTab === 'basic' && (
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+                            {/* Row 1: Tên cấu hình PC */}
                             <AdminInput
-                                containerClassName="md:col-span-8"
+                                containerClassName="md:col-span-12"
                                 label="Tên cấu hình PC"
-                                type="text"
                                 required
                                 placeholder="Ví dụ: PC Gaming MSI Intel Core i5 14400F / RTX 4060 8GB / 16GB DDR5"
                                 value={addForm.name}
@@ -1577,26 +1682,10 @@ export default function PCConfigList() {
                                 }}
                             />
 
+                            {/* Row 2: Đường dẫn tĩnh + Mã SKU */}
                             <AdminInput
-                                containerClassName="md:col-span-4"
-                                label="Mã SKU cấu hình"
-                                type="text"
-                                required
-                                placeholder="PC-GAMING-01"
-                                value={addForm.sku}
-                                error={addValidation.errors.sku}
-                                onBlur={() => addValidation.handleBlur('sku', addForm)}
-                                onChange={(e) => {
-                                    addValidation.clearFieldError('sku');
-                                    setAddForm({ ...addForm, sku: e.target.value.toUpperCase() });
-                                }}
-                                className="font-mono uppercase"
-                            />
-
-                            <AdminInput
-                                containerClassName="md:col-span-12"
-                                label="Đường dẫn tĩnh (Slug URL)"
-                                type="text"
+                                containerClassName="md:col-span-7"
+                                label="Đường dẫn tĩnh"
                                 required
                                 action={
                                     <AdminButton
@@ -1624,33 +1713,46 @@ export default function PCConfigList() {
                                 className="font-mono"
                             />
 
-                            <AdminSelect
-                                containerClassName="md:col-span-6"
-                                label="Danh mục PC"
-                                placeholder="Chọn danh mục PC..."
+                            <AdminInput
+                                containerClassName="md:col-span-5"
+                                label="Mã SKU cấu hình"
                                 required
-                                value={addForm.primaryCategoryId}
-                                error={addValidation.errors.primaryCategoryId}
-                                onBlur={() => addValidation.handleBlur('primaryCategoryId', addForm)}
+                                placeholder="PC-GAMING-01"
+                                value={addForm.sku}
+                                error={addValidation.errors.sku}
+                                onBlur={() => addValidation.handleBlur('sku', addForm)}
                                 onChange={(e) => {
-                                    const catId = e.target.value;
-                                    addValidation.clearFieldError('primaryCategoryId');
-                                    setAddForm((prev) => ({
-                                        ...prev,
-                                        primaryCategoryId: catId,
-                                    }));
+                                    addValidation.clearFieldError('sku');
+                                    setAddForm({ ...addForm, sku: e.target.value.toUpperCase() });
                                 }}
-                            >
-                                {pcCategories.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.name}
-                                    </option>
-                                ))}
-                            </AdminSelect>
+                                className="font-mono uppercase"
+                            />
+
+                            {/* Row 3: Danh mục PC + Thương hiệu */}
+                            <div className="md:col-span-7">
+                                <CategoryMultiSelect
+                                    label="Danh mục PC"
+                                    required
+                                    categories={pcCategories}
+                                    selectedIds={addForm.categoryIds}
+                                    primaryCategoryId={addForm.primaryCategoryId}
+                                    error={addValidation.errors.categoryIds}
+                                    onBlur={() => addValidation.handleBlur('categoryIds', addForm)}
+                                    helperText="Có thể chọn nhiều danh mục cho 1 cấu hình PC. Nhấn biểu tượng ngôi sao (★) để chọn danh mục chính."
+                                    onChange={(nextIds, nextPrimaryId) => {
+                                        if (nextIds.length > 0) addValidation.clearFieldError('categoryIds');
+                                        setAddForm((prev) => ({
+                                            ...prev,
+                                            categoryIds: nextIds,
+                                            primaryCategoryId: nextPrimaryId,
+                                        }));
+                                    }}
+                                />
+                            </div>
 
                             <AdminSelect
-                                containerClassName="md:col-span-6"
-                                label="Thương hiệu / Hãng lắp ráp"
+                                containerClassName="md:col-span-5"
+                                label="Thương hiệu"
                                 placeholder="Chọn thương hiệu..."
                                 value={addForm.brandId}
                                 onChange={(e) => setAddForm({ ...addForm, brandId: e.target.value })}
@@ -1661,19 +1763,16 @@ export default function PCConfigList() {
                                     </option>
                                 ))}
                             </AdminSelect>
-                        </div>
-                    )}
 
-                    {/* TAB 2: GIÁ & TRẠNG THÁI */}
-                    {activeAddTab === 'pricing' && (
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            {/* Row 4: Giá bán niêm yết + Trạng thái kinh doanh */}
                             <AdminInput
-                                containerClassName="md:col-span-6"
-                                label="Giá niêm yết trọn bộ (VNĐ)"
-                                type="number"
+                                containerClassName="md:col-span-7"
+                                label="Giá bán niêm yết (VNĐ)"
                                 required
+                                type="number"
                                 min="0"
                                 step="50000"
+                                suffixText="VNĐ"
                                 value={addForm.price}
                                 error={addValidation.errors.price}
                                 onBlur={() => addValidation.handleBlur('price', addForm)}
@@ -1681,77 +1780,72 @@ export default function PCConfigList() {
                                     addValidation.clearFieldError('price');
                                     setAddForm({ ...addForm, price: Number(e.target.value) || 0 });
                                 }}
-                                suffixText="VNĐ"
                                 helperText={`Hiển thị: ${formatVND(addForm.price)}`}
-                                className="font-semibold tabular-nums"
+                                inputClassName="font-semibold text-slate-900 tabular-nums"
                             />
 
-                            <div className="md:col-span-6">
-                                <AdminLabel>Trạng thái bán</AdminLabel>
-                                <AdminSelect
-                                    value={addForm.status}
-                                    onChange={(e) => setAddForm({ ...addForm, status: e.target.value as BackendProductStatus })}
-                                >
-                                    <option value="ACTIVE">Đang bán (Active)</option>
-                                    <option value="OUT_OF_STOCK">Tạm hết hàng (Out of Stock)</option>
-                                    <option value="INACTIVE">Tạm ẩn (Inactive)</option>
-                                </AdminSelect>
-                            </div>
-
-                            <div className="md:col-span-12">
-                                <AdminLabel>Bài viết giới thiệu & bảo hành cấu hình</AdminLabel>
-                                <AdminTextarea
-                                    rows={5}
-                                    placeholder="Mô tả hiệu năng chơi game, ứng dụng đồ họa tương thích, chính sách bảo hành tận nơi..."
-                                    value={addForm.description}
-                                    onChange={(e) => setAddForm({ ...addForm, description: e.target.value })}
-                                />
-                            </div>
+                            <AdminSelect
+                                containerClassName="md:col-span-5"
+                                label="Trạng thái kinh doanh"
+                                required
+                                value={addForm.status}
+                                onChange={(e) => setAddForm({ ...addForm, status: e.target.value as BackendProductStatus })}
+                            >
+                                <option value="ACTIVE">Đang bán</option>
+                                <option value="OUT_OF_STOCK">Hết hàng</option>
+                                <option value="INACTIVE">Ngừng kinh doanh</option>
+                            </AdminSelect>
                         </div>
                     )}
 
-                    {/* TAB 3: HÌNH ẢNH & THƯ VIỆN ẢNH */}
-                    {activeAddTab === 'gallery' && (
-                        <GalleryManager
+                    {/* TAB 2: HÌNH ẢNH */}
+                    {activeAddTab === 'media' && (
+                        <ProductMediaTab
                             avatarUrl={addForm.image}
-                            gallery={addGallery}
-                            selectedAvatarFile={addSelectedFile}
-                            isUploading={isUploadingProductImage}
-                            onSelectAvatarFile={(file) => handleAvatarFileSelect(file, false)}
-                            onSetAvatarUrl={(url) => {
+                            avatarFile={addSelectedFile}
+                            onAvatarUrlChange={(url) => {
                                 setAddSelectedFile(null);
                                 setAddForm((prev) => ({ ...prev, image: url }));
-                                showToast('Đã cập nhật URL ảnh đại diện', 'success');
                             }}
-                            onClearAvatar={() => {
+                            onAvatarFileSelect={(file) => handleAvatarFileSelect(file, false)}
+                            onAvatarReset={() => {
                                 setAddSelectedFile(null);
                                 setAddForm((prev) => ({ ...prev, image: DEFAULT_PRODUCT_IMAGE }));
                             }}
+                            gallery={addGallery}
                             onAddGalleryFiles={(files) => handleAddGalleryFiles(files, false)}
                             onAddGalleryUrl={(url) => handleAddGalleryUrl(url, false)}
                             onRemoveGalleryItem={(id) => handleRemoveGalleryItem(id, false)}
-                            componentImages={addComponentImages}
+                        />
+                    )}
+
+                    {/* TAB 3: MÔ TẢ CẤU HÌNH */}
+                    {activeAddTab === 'description' && (
+                        <SunEditorField
+                            label="Mô tả chi tiết cấu hình PC"
+                            placeholder="Nhập thông tin giới thiệu, hiệu năng chơi game, ứng dụng đồ họa, chế độ bảo hành..."
+                            value={addForm.description}
+                            onChange={(html) => setAddForm((prev) => ({ ...prev, description: html }))}
                         />
                     )}
 
                     {/* TAB 4: LINH KIỆN CẤU HÌNH (PC BUILDER SPEC FORM) */}
                     {activeAddTab === 'specs' && (
-                        <div className="space-y-3">
-                            <DynamicSpecForm
-                                value={addForm.specification}
-                                error={addValidation.errors.specification}
-                                onChange={(newSpec) => {
-                                    if (extractPcItemsFromSpecs(newSpec).length > 0) {
-                                        addValidation.clearFieldError('specification');
-                                    }
-                                    setAddForm({ ...addForm, specification: newSpec });
-                                }}
-                                productType="PC"
-                                categoryName="PC"
-                                availableProducts={availableComponentProducts}
-                                onSelectComponentProduct={(slotKey, prod) => handleComponentSelectedInSpecs(slotKey, prod, false)}
-                            />
-                        </div>
+                        <DynamicSpecForm
+                            value={addForm.specification}
+                            error={addValidation.errors.specification}
+                            onChange={(newSpec) => {
+                                if (extractPcItemsFromSpecs(newSpec).length > 0) {
+                                    addValidation.clearFieldError('specification');
+                                }
+                                setAddForm({ ...addForm, specification: newSpec });
+                            }}
+                            productType="PC"
+                            categoryName="PC"
+                            categories={categories}
+                            availableProducts={availableComponentProducts}
+                            onSelectComponentProduct={(slotKey, prod) => handleComponentSelectedInSpecs(slotKey, prod, false)}
+                        />
                     )}
                 </div>
             </AdminModal>
@@ -1764,6 +1858,7 @@ export default function PCConfigList() {
                     isOpen={isEditModalOpen}
                     onClose={() => !isSubmitting && setIsEditModalOpen(false)}
                     title={`Chỉnh sửa: ${editForm.name}`}
+                    description={`ID: #${editForm.numericId} • Mã SKU: ${editForm.sku}`}
                     size="2xl"
                     tabs={modalTabs}
                     activeTab={activeEditTab}
@@ -1775,22 +1870,24 @@ export default function PCConfigList() {
                             onCancel={() => setIsEditModalOpen(false)}
                             onSubmit={() => {}}
                             submitType="submit"
+                            cancelText="Hủy"
                             isSubmitting={isSubmitting || isUploadingProductImage}
-                            submittingText={isUploadingProductImage ? 'Đang tải ảnh lên...' : 'Đang lưu cấu hình PC...'}
-                            cancelText="Hủy bỏ"
-                            submitText="Lưu cấu hình PC"
+                            submittingText={isUploadingProductImage ? 'Đang tải ảnh lên...' : 'Đang lưu...'}
+                            submitText="Lưu"
+                            submitIcon={Check}
                         />
                     }
                 >
-                    <div className="py-1">
+                    <div className="space-y-5">
                         {/* TAB 1: THÔNG TIN CƠ BẢN */}
                         {activeEditTab === 'basic' && (
-                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+                                {/* Row 1: Tên cấu hình PC */}
                                 <AdminInput
-                                    containerClassName="md:col-span-8"
+                                    containerClassName="md:col-span-12"
                                     label="Tên cấu hình PC"
-                                    type="text"
                                     required
+                                    placeholder="Ví dụ: PC Gaming MSI Intel Core i5 14400F / RTX 4060 8GB / 16GB DDR5"
                                     value={editForm.name}
                                     error={editValidation.errors.name}
                                     onBlur={() => editValidation.handleBlur('name', editForm)}
@@ -1800,11 +1897,42 @@ export default function PCConfigList() {
                                     }}
                                 />
 
+                                {/* Row 2: Đường dẫn tĩnh + Mã SKU */}
                                 <AdminInput
-                                    containerClassName="md:col-span-4"
-                                    label="Mã SKU"
-                                    type="text"
+                                    containerClassName="md:col-span-7"
+                                    label="Đường dẫn tĩnh"
                                     required
+                                    action={
+                                        <AdminButton
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            icon={RefreshCw}
+                                            onClick={() => {
+                                                const nextSlug = generateSlug(editForm.name);
+                                                if (nextSlug) editValidation.clearFieldError('slug');
+                                                setEditForm((prev) => (prev ? { ...prev, slug: nextSlug } : null));
+                                            }}
+                                        >
+                                            Tạo lại slug
+                                        </AdminButton>
+                                    }
+                                    prefixText="/pc/"
+                                    value={editForm.slug}
+                                    error={editValidation.errors.slug}
+                                    onBlur={() => editValidation.handleBlur('slug', editForm)}
+                                    onChange={(e) => {
+                                        editValidation.clearFieldError('slug');
+                                        setEditForm({ ...editForm, slug: e.target.value });
+                                    }}
+                                    className="font-mono"
+                                />
+
+                                <AdminInput
+                                    containerClassName="md:col-span-5"
+                                    label="Mã SKU cấu hình"
+                                    required
+                                    placeholder="PC-GAMING-01"
                                     value={editForm.sku}
                                     error={editValidation.errors.sku}
                                     onBlur={() => editValidation.handleBlur('sku', editForm)}
@@ -1815,89 +1943,62 @@ export default function PCConfigList() {
                                     className="font-mono uppercase"
                                 />
 
-                                <div className="md:col-span-12">
-                                    <AdminLabel
-                                        action={
-                                            <AdminButton
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                icon={RefreshCw}
-                                                onClick={() => setEditForm((prev) => (prev ? { ...prev, slug: generateSlug(prev.name) } : null))}
-                                            >
-                                                Tạo lại slug
-                                            </AdminButton>
-                                        }
-                                    >
-                                        Đường dẫn tĩnh (Slug URL)
-                                    </AdminLabel>
-                                    <AdminInput
-                                        type="text"
-                                        prefixText="/pc/"
-                                        value={editForm.slug}
-                                        onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })}
-                                        className="font-mono"
-                                    />
-                                </div>
-
-                                <div className="md:col-span-6">
-                                    <AdminLabel>Danh mục PC</AdminLabel>
-                                    <AdminSelect
-                                        placeholder="Chọn danh mục PC..."
-                                        value={editForm.primaryCategoryId ?? ''}
-                                        onChange={(e) => {
-                                            const catId = e.target.value ? Number(e.target.value) : null;
-                                            const selectedCat = categories.find((c) => c.id === catId);
-                                            const catName = selectedCat?.name || '';
-                                            const templateInfo = getSpecTemplateForCategory(catName);
+                                {/* Row 3: Danh mục PC + Thương hiệu */}
+                                <div className="md:col-span-7">
+                                    <CategoryMultiSelect
+                                        label="Danh mục PC"
+                                        required
+                                        categories={pcCategories}
+                                        selectedIds={editForm.categoryIds || []}
+                                        primaryCategoryId={editForm.primaryCategoryId ?? null}
+                                        error={editValidation.errors.categoryIds}
+                                        onBlur={() => editValidation.handleBlur('categoryIds', editForm)}
+                                        helperText="Có thể chọn nhiều danh mục cho 1 cấu hình PC. Nhấn biểu tượng ngôi sao (★) để chọn danh mục chính."
+                                        onChange={(nextIds, nextPrimaryId) => {
+                                            if (nextIds.length > 0) editValidation.clearFieldError('categoryIds');
+                                            const primaryCat = categories.find((c) => c.id === nextPrimaryId);
+                                            const catName = primaryCat?.name || '';
+                                            const catNames = nextIds.map(
+                                                (id) => categories.find((c) => c.id === id)?.name || `Danh mục #${id}`
+                                            );
 
                                             setEditForm((prev) => {
                                                 if (!prev) return null;
-                                                const mergedSpecs = mergeSpecsWithTemplate(prev.specification, templateInfo.items);
                                                 return {
                                                     ...prev,
-                                                    primaryCategoryId: catId,
-                                                    category: catName,
-                                                    specification: mergedSpecs,
+                                                    categoryIds: nextIds,
+                                                    primaryCategoryId: nextPrimaryId,
+                                                    category: catName || 'PC Đồng bộ',
+                                                    categoryNames: catNames,
                                                 };
                                             });
                                         }}
-                                    >
-                                        {pcCategories.map((c) => (
-                                            <option key={c.id} value={c.id}>
-                                                {c.name}
-                                            </option>
-                                        ))}
-                                    </AdminSelect>
+                                    />
                                 </div>
 
-                                <div className="md:col-span-6">
-                                    <AdminLabel>Thương hiệu</AdminLabel>
-                                    <AdminSelect
-                                        placeholder="Chọn thương hiệu..."
-                                        value={editForm.brandId ?? ''}
-                                        onChange={(e) => setEditForm({ ...editForm, brandId: e.target.value ? Number(e.target.value) : null })}
-                                    >
-                                        {brands.map((b) => (
-                                            <option key={b.id} value={b.id}>
-                                                {b.name}
-                                            </option>
-                                        ))}
-                                    </AdminSelect>
-                                </div>
-                            </div>
-                        )}
+                                <AdminSelect
+                                    containerClassName="md:col-span-5"
+                                    label="Thương hiệu"
+                                    placeholder="Chọn thương hiệu..."
+                                    value={editForm.brandId ?? ''}
+                                    onChange={(e) => setEditForm({ ...editForm, brandId: e.target.value ? Number(e.target.value) : null })}
+                                >
+                                    {brands.map((b) => (
+                                        <option key={b.id} value={b.id}>
+                                            {b.name}
+                                        </option>
+                                    ))}
+                                </AdminSelect>
 
-                        {/* TAB 2: GIÁ & TRẠNG THÁI */}
-                        {activeEditTab === 'pricing' && (
-                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                {/* Row 4: Giá bán niêm yết + Trạng thái kinh doanh */}
                                 <AdminInput
-                                    containerClassName="md:col-span-6"
-                                    label="Giá niêm yết (VNĐ)"
-                                    type="number"
+                                    containerClassName="md:col-span-7"
+                                    label="Giá bán niêm yết (VNĐ)"
                                     required
+                                    type="number"
                                     min="0"
                                     step="50000"
+                                    suffixText="VNĐ"
                                     value={editForm.price}
                                     error={editValidation.errors.price}
                                     onBlur={() => editValidation.handleBlur('price', editForm)}
@@ -1905,70 +2006,66 @@ export default function PCConfigList() {
                                         editValidation.clearFieldError('price');
                                         setEditForm({ ...editForm, price: Number(e.target.value) || 0 });
                                     }}
-                                    suffixText="VNĐ"
                                     helperText={`Hiển thị: ${formatVND(editForm.price)}`}
-                                    className="font-semibold tabular-nums"
+                                    inputClassName="font-semibold text-slate-900 tabular-nums"
                                 />
 
-                                <div className="md:col-span-6">
-                                    <AdminLabel>Trạng thái bán</AdminLabel>
-                                    <AdminSelect
-                                        value={editForm.status}
-                                        onChange={(e) => setEditForm({ ...editForm, status: e.target.value as BackendProductStatus })}
-                                    >
-                                        <option value="ACTIVE">Đang bán (Active)</option>
-                                        <option value="OUT_OF_STOCK">Tạm hết hàng (Out of Stock)</option>
-                                        <option value="INACTIVE">Tạm ẩn (Inactive)</option>
-                                    </AdminSelect>
-                                </div>
-
-                                <div className="md:col-span-12">
-                                    <AdminLabel>Bài viết giới thiệu & bảo hành cấu hình</AdminLabel>
-                                    <AdminTextarea
-                                        rows={6}
-                                        value={editForm.description}
-                                        onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                                    />
-                                </div>
+                                <AdminSelect
+                                    containerClassName="md:col-span-5"
+                                    label="Trạng thái kinh doanh"
+                                    required
+                                    value={editForm.status}
+                                    onChange={(e) => setEditForm({ ...editForm, status: e.target.value as BackendProductStatus })}
+                                >
+                                    <option value="ACTIVE">Đang bán</option>
+                                    <option value="OUT_OF_STOCK">Hết hàng</option>
+                                    <option value="INACTIVE">Ngừng kinh doanh</option>
+                                </AdminSelect>
                             </div>
                         )}
 
-                        {/* TAB 3: THƯ VIỆN HÌNH ẢNH */}
-                        {activeEditTab === 'gallery' && (
-                            <GalleryManager
+                        {/* TAB 2: HÌNH ẢNH */}
+                        {activeEditTab === 'media' && (
+                            <ProductMediaTab
                                 avatarUrl={editForm.image}
-                                gallery={editGallery}
-                                selectedAvatarFile={editSelectedFile}
-                                isUploading={isUploadingProductImage}
-                                onSelectAvatarFile={(file) => handleAvatarFileSelect(file, true)}
-                                onSetAvatarUrl={(url) => {
+                                avatarFile={editSelectedFile}
+                                onAvatarUrlChange={(url) => {
                                     setEditSelectedFile(null);
                                     setEditForm((prev) => (prev ? { ...prev, image: url } : null));
-                                    showToast('Đã cập nhật URL ảnh đại diện', 'success');
                                 }}
-                                onClearAvatar={() => {
+                                onAvatarFileSelect={(file) => handleAvatarFileSelect(file, true)}
+                                onAvatarReset={() => {
                                     setEditSelectedFile(null);
                                     setEditForm((prev) => (prev ? { ...prev, image: DEFAULT_PRODUCT_IMAGE } : null));
                                 }}
+                                gallery={editGallery}
                                 onAddGalleryFiles={(files) => handleAddGalleryFiles(files, true)}
                                 onAddGalleryUrl={(url) => handleAddGalleryUrl(url, true)}
                                 onRemoveGalleryItem={(id) => handleRemoveGalleryItem(id, true)}
-                                componentImages={editComponentImages}
+                            />
+                        )}
+
+                        {/* TAB 3: MÔ TẢ CẤU HÌNH */}
+                        {activeEditTab === 'description' && (
+                            <SunEditorField
+                                label="Mô tả chi tiết cấu hình PC"
+                                placeholder="Nhập thông tin giới thiệu, hiệu năng chơi game, ứng dụng đồ họa, chế độ bảo hành..."
+                                value={editForm.description}
+                                onChange={(html) => setEditForm((prev) => (prev ? { ...prev, description: html } : null))}
                             />
                         )}
 
                         {/* TAB 4: LINH KIỆN CẤU HÌNH (PC BUILDER SPEC FORM) */}
                         {activeEditTab === 'specs' && (
-                            <div className="space-y-3">
-                                <DynamicSpecForm
-                                    value={editForm.specification}
-                                    onChange={(newSpec) => setEditForm({ ...editForm, specification: newSpec })}
-                                    productType="PC"
-                                    categoryName="PC"
-                                    availableProducts={availableComponentProducts}
-                                    onSelectComponentProduct={(slotKey, prod) => handleComponentSelectedInSpecs(slotKey, prod, true)}
-                                />
-                            </div>
+                            <DynamicSpecForm
+                                value={editForm.specification}
+                                onChange={(newSpec) => setEditForm({ ...editForm, specification: newSpec })}
+                                productType="PC"
+                                categoryName="PC"
+                                categories={categories}
+                                availableProducts={availableComponentProducts}
+                                onSelectComponentProduct={(slotKey, prod) => handleComponentSelectedInSpecs(slotKey, prod, true)}
+                            />
                         )}
                     </div>
                 </AdminModal>
@@ -1992,11 +2089,10 @@ export default function PCConfigList() {
                             <span className="text-xs text-slate-500 font-mono tabular-nums">
                                 ID: #{selectedProduct.numericId} · Tạo ngày: {selectedProduct.createdAt}
                             </span>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2.5">
                                 <AdminButton
                                     type="button"
                                     variant="secondary"
-                                    size="sm"
                                     onClick={() => setIsDetailModalOpen(false)}
                                 >
                                     Đóng
@@ -2004,14 +2100,13 @@ export default function PCConfigList() {
                                 <AdminButton
                                     type="button"
                                     variant="primary"
-                                    size="sm"
                                     onClick={() => {
                                         setIsDetailModalOpen(false);
                                         handleOpenEditModal(selectedProduct);
                                     }}
                                     icon={Edit}
                                 >
-                                    Chỉnh sửa cấu hình
+                                    Chỉnh sửa
                                 </AdminButton>
                             </div>
                         </AdminModalFooter>
@@ -2127,10 +2222,23 @@ export default function PCConfigList() {
 
                         {/* TAB 4: MÔ TẢ CHI TIẾT */}
                         {activeDetailTab === 'description' && (
-                            <div className="p-4 rounded-md border border-slate-200 bg-slate-50/50">
-                                <p className="text-xs text-slate-700 whitespace-pre-line leading-relaxed">
-                                    {selectedProduct.description || 'Chưa có thông tin mô tả chi tiết.'}
-                                </p>
+                            <div>
+                                {selectedProduct.description && selectedProduct.description.trim() ? (
+                                    /<[a-z][\s\S]*>/i.test(selectedProduct.description) ? (
+                                        <div
+                                            className="sun-editor-editable text-sm text-slate-700 leading-relaxed bg-slate-50/70 p-4 rounded-md border border-slate-200"
+                                            dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedProduct.description) }}
+                                        />
+                                    ) : (
+                                        <p className="text-sm text-slate-700 leading-relaxed bg-slate-50/70 p-4 rounded-md border border-slate-200 whitespace-pre-wrap">
+                                            {selectedProduct.description}
+                                        </p>
+                                    )
+                                ) : (
+                                    <p className="text-sm text-slate-400 italic bg-slate-50/70 p-4 rounded-md border border-slate-200">
+                                        Chưa có thông tin mô tả chi tiết.
+                                    </p>
+                                )}
                             </div>
                         )}
                     </div>

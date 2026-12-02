@@ -44,9 +44,9 @@ export function getDefaultImageForProduct(product: Partial<ProductResponse>): st
 export function formatProductToCardProps(product: ProductResponse): ProductCardProps {
   const priceNum = product.price != null ? Number(product.price) : 0;
   const priceStr = priceNum > 0 ? `${priceNum.toLocaleString('vi-VN')}đ` : 'Liên hệ';
-  const marketPriceNum = priceNum > 0 ? Math.round(priceNum * 1.15) : undefined;
-  const marketPriceStr = marketPriceNum ? `${marketPriceNum.toLocaleString('vi-VN')}đ` : undefined;
-  const discountStr = priceNum > 0 ? '-13%' : undefined;
+  // Tạm thời ẩn giá niêm yết / phần trăm giảm giá vì chưa có module promotion
+  const marketPriceStr = undefined;
+  const discountStr = undefined;
 
   const firstUrl = product.imageUrl?.split(';')[0]?.trim();
   const image =
@@ -82,7 +82,7 @@ export function formatProductToCardProps(product: ProductResponse): ProductCardP
         : product.id % 3 === 1
           ? { type: 'sale', title: 'GIÁ SỐC', badgeText: 'GIÁ' }
           : undefined,
-    promotion: 'Tặng bảo hành chính hãng VIP 1 đổi 1 tận nơi',
+    promotion: undefined,
     inStock,
     stockQuantity,
     link: `/product/${product.id}`,
@@ -92,9 +92,9 @@ export function formatProductToCardProps(product: ProductResponse): ProductCardP
 export function formatProductToDealCardProps(product: ProductResponse): DealProductCardProps {
   const priceNum = product.price != null ? Number(product.price) : 0;
   const priceStr = priceNum > 0 ? `${priceNum.toLocaleString('vi-VN')}đ` : 'Liên hệ';
-  const marketPriceNum = priceNum > 0 ? Math.round(priceNum * 1.2) : undefined;
-  const marketPriceStr = marketPriceNum ? `${marketPriceNum.toLocaleString('vi-VN')}đ` : undefined;
-  const discountStr = priceNum > 0 ? '-17%' : undefined;
+  // Tạm thời ẩn giá niêm yết / phần trăm giảm giá vì chưa có module promotion
+  const marketPriceStr = undefined;
+  const discountStr = undefined;
 
   const firstUrl = product.imageUrl?.split(';')[0]?.trim();
   const image =
@@ -310,9 +310,9 @@ export function formatProductToDetail(
 ): Product {
   const priceNum = product.price != null ? Number(product.price) : 0;
   const priceStr = priceNum > 0 ? `${priceNum.toLocaleString('vi-VN')}đ` : 'Liên hệ';
-  const marketPriceNum = priceNum > 0 ? Math.round(priceNum * 1.15) : undefined;
-  const marketPriceStr = marketPriceNum ? `${marketPriceNum.toLocaleString('vi-VN')}đ` : undefined;
-  const discountPercent = priceNum > 0 ? '-13%' : undefined;
+  // Tạm thời ẩn giá niêm yết / phần trăm giảm giá vì chưa có module promotion
+  const marketPriceStr = undefined;
+  const discountPercent = undefined;
   const installmentPrice =
     priceNum > 0 ? `${Math.round(priceNum / 12).toLocaleString('vi-VN')}đ / tháng` : undefined;
 

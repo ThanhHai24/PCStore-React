@@ -777,9 +777,9 @@ export default function GoodsReceiptList() {
         const updated = formItems.map((it, idx) =>
             idx === activeItemIndex
                 ? {
-                      ...it,
-                      serials: [...it.serials, { serialNumber: clean, status: barcodeStatus }],
-                  }
+                    ...it,
+                    serials: [...it.serials, { serialNumber: clean, status: barcodeStatus }],
+                }
                 : it
         );
 
@@ -960,13 +960,13 @@ export default function GoodsReceiptList() {
             const existingReceipt = rawReceipts.find((r) => r.id === editingReceiptId);
             const preservedItems: ReceiptItemRequest[] | undefined = existingReceipt
                 ? (existingReceipt.items || []).map((it) => ({
-                      purchaseOrderItemId: it.purchaseOrderItemId,
-                      actualUnitCost: Number(it.actualUnitCost) || 0,
-                      productSerials: (it.productSerials || []).map((s) => ({
-                          serialNumber: s.serialNumber,
-                          status: s.status,
-                      })),
-                  }))
+                    purchaseOrderItemId: it.purchaseOrderItemId,
+                    actualUnitCost: Number(it.actualUnitCost) || 0,
+                    productSerials: (it.productSerials || []).map((s) => ({
+                        serialNumber: s.serialNumber,
+                        status: s.status,
+                    })),
+                }))
                 : undefined;
 
             await adminGoodsReceiptService.updateReceipt(editingReceiptId, {
@@ -1429,15 +1429,15 @@ export default function GoodsReceiptList() {
                     actions={[
                         ...(canEditReceipt && (item.status === 'DRAFT' || item.status === 'PENDING')
                             ? [
-                                  {
-                                      key: 'scan-serial',
-                                      label: 'Quét & Nhập Serial',
-                                      description: 'Kiểm đếm và gán mã Serial sản phẩm',
-                                      icon: Barcode,
-                                      variant: 'primary' as const,
-                                      onClick: () => handleOpenScanModal(item),
-                                  },
-                              ]
+                                {
+                                    key: 'scan-serial',
+                                    label: 'Quét & Nhập Serial',
+                                    description: 'Kiểm đếm và gán mã Serial sản phẩm',
+                                    icon: Barcode,
+                                    variant: 'primary' as const,
+                                    onClick: () => handleOpenScanModal(item),
+                                },
+                            ]
                             : []),
                     ]}
                     moreActions={[
@@ -1589,9 +1589,9 @@ export default function GoodsReceiptList() {
                         <button
                             type="button"
                             onClick={handleOpenAddModal}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
                         >
-                            <Plus className="w-4 h-4" />
+                            <Plus className="w-3.5 h-3.5 text-white" />
                             <span>Tạo phiếu nhập hàng</span>
                         </button>
                     ) : undefined
@@ -1634,7 +1634,6 @@ export default function GoodsReceiptList() {
                 isOpen={isAddModalOpen}
                 onClose={() => setIsAddModalOpen(false)}
                 title="Tạo phiếu nhập hàng mới"
-                subtitle="Chọn đơn đặt hàng (PO) đã duyệt và thiết lập thông tin tiếp nhận ban đầu"
                 size="lg"
                 formRef={addFormRef}
                 onSubmit={handleCreateReceipt}
@@ -1646,7 +1645,7 @@ export default function GoodsReceiptList() {
                             onClick={() => setIsAddModalOpen(false)}
                             disabled={isSubmitting}
                         >
-                            Hủy bỏ
+                            Hủy
                         </AdminButton>
                         <AdminButton
                             type="submit"
@@ -1654,36 +1653,92 @@ export default function GoodsReceiptList() {
                             isLoading={isSubmitting}
                             disabled={isSubmitting}
                         >
-                            Tạo phiếu nhập
+                            Thêm
                         </AdminButton>
                     </AdminModalFooter>
                 }
             >
                 <div className="space-y-4">
-                    {/* Select PO */}
-                    <div>
-                        <AdminSelect
-                            label="Đơn đặt hàng liên kết (PO)"
-                            placeholder="Chọn đơn đặt hàng (PO) đã duyệt..."
-                            value={formPoId || ''}
-                            error={addValidation.errors.poId}
-                            onBlur={() => addValidation.handleBlur('poId', { poId: formPoId, code: formCode })}
-                            onChange={(e) => {
-                                const poId = Number(e.target.value) || 0;
-                                if (poId > 0) addValidation.clearFieldError('poId');
-                                handleSelectPO(poId);
-                            }}
-                            hint="Hệ thống tự động đối chiếu danh sách mặt hàng, số lượng còn lại và đơn giá từ đơn PO đã duyệt."
-                            required
-                        >
-                            {purchaseOrders
-                                .filter((po) => po.status === 'APPROVED')
-                                .map((po) => (
-                                    <option key={po.id} value={po.id}>
-                                        {po.code} - {po.name || 'Đơn nhập'} ({po.status})
-                                    </option>
-                                ))}
-                        </AdminSelect>
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+                        {/* Row 1: Tên phiếu nhập | Mã phiếu nhập */}
+                        <div className="md:col-span-7">
+                            <AdminLabel>Tên phiếu nhập</AdminLabel>
+                            <AdminInput
+                                type="text"
+                                value={formName}
+                                onChange={(e) => setFormName(e.target.value)}
+                                placeholder=""
+                            />
+                        </div>
+
+                        <div className="md:col-span-5">
+                            <AdminLabel required>Mã phiếu nhập</AdminLabel>
+                            <div className="flex items-start gap-2">
+                                <div className="flex-1 min-w-0">
+                                    <AdminInput
+                                        type="text"
+                                        value={formCode}
+                                        error={addValidation.errors.code}
+                                        onBlur={() => addValidation.handleBlur('code', { poId: formPoId, code: formCode })}
+                                        onChange={(e) => {
+                                            addValidation.clearFieldError('code');
+                                            setFormCode(e.target.value);
+                                        }}
+                                        placeholder="Ví dụ: GR-20261028-001"
+                                        className="font-mono tabular-nums"
+                                        required
+                                    />
+                                </div>
+                                <AdminButton
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={() => {
+                                        addValidation.clearFieldError('code');
+                                        setFormCode(generateReceiptCode());
+                                    }}
+                                    size="sm"
+                                    className="shrink-0 mt-0.5"
+                                    title="Tự sinh mã ngẫu nhiên"
+                                >
+                                    Sinh mã
+                                </AdminButton>
+                            </div>
+                        </div>
+
+                        {/* Row 2: Đơn đặt hàng liên kết | Thời gian nhận hàng */}
+                        <div className="md:col-span-7">
+                            <AdminSelect
+                                label="Đơn đặt hàng liên kết (PO)"
+                                placeholder="Chọn đơn đặt hàng (PO) đã duyệt..."
+                                value={formPoId || ''}
+                                error={addValidation.errors.poId}
+                                onBlur={() => addValidation.handleBlur('poId', { poId: formPoId, code: formCode })}
+                                onChange={(e) => {
+                                    const poId = Number(e.target.value) || 0;
+                                    if (poId > 0) addValidation.clearFieldError('poId');
+                                    handleSelectPO(poId);
+                                }}
+                                required
+                            >
+                                {purchaseOrders
+                                    .filter((po) => po.status === 'APPROVED')
+                                    .map((po) => (
+                                        <option key={po.id} value={po.id}>
+                                            {po.code} - {po.name || 'Đơn nhập'}
+                                        </option>
+                                    ))}
+                            </AdminSelect>
+                        </div>
+
+                        <div className="md:col-span-5">
+                            <AdminLabel>Thời gian nhận hàng</AdminLabel>
+                            <AdminInput
+                                type="datetime-local"
+                                value={formReceivedAt}
+                                onChange={(e) => setFormReceivedAt(e.target.value)}
+                                className="tabular-nums"
+                            />
+                        </div>
                     </div>
 
                     {/* Metadata Summary Grid if PO selected */}
@@ -1762,73 +1817,6 @@ export default function GoodsReceiptList() {
                             )}
                         </div>
                     )}
-
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                        {/* Receipt Code */}
-                        <div className="md:col-span-5">
-                            <AdminLabel required>Mã phiếu nhập</AdminLabel>
-                            <div className="flex items-start gap-2">
-                                <div className="flex-1 min-w-0">
-                                    <AdminInput
-                                        type="text"
-                                        value={formCode}
-                                        error={addValidation.errors.code}
-                                        onBlur={() => addValidation.handleBlur('code', { poId: formPoId, code: formCode })}
-                                        onChange={(e) => {
-                                            addValidation.clearFieldError('code');
-                                            setFormCode(e.target.value);
-                                        }}
-                                        placeholder="Ví dụ: GR-20261028-001"
-                                        className="font-mono tabular-nums"
-                                        required
-                                    />
-                                </div>
-                                <AdminButton
-                                    type="button"
-                                    variant="secondary"
-                                    onClick={() => {
-                                        addValidation.clearFieldError('code');
-                                        setFormCode(generateReceiptCode());
-                                    }}
-                                    size="sm"
-                                    className="shrink-0 mt-0.5"
-                                    title="Tự sinh mã ngẫu nhiên"
-                                >
-                                    Sinh mã
-                                </AdminButton>
-                            </div>
-                        </div>
-
-                        {/* Receipt Name */}
-                        <div className="md:col-span-4">
-                            <AdminLabel>Tên phiếu nhập</AdminLabel>
-                            <AdminInput
-                                type="text"
-                                value={formName}
-                                onChange={(e) => setFormName(e.target.value)}
-                                placeholder="Ví dụ: Phiếu nhận đợt 1..."
-                            />
-                        </div>
-
-                        {/* Received At */}
-                        <div className="md:col-span-3">
-                            <AdminLabel>Thời gian nhận hàng</AdminLabel>
-                            <AdminInput
-                                type="datetime-local"
-                                value={formReceivedAt}
-                                onChange={(e) => setFormReceivedAt(e.target.value)}
-                                className="tabular-nums"
-                            />
-                        </div>
-                    </div>
-
-                    {/* Subtle Workflow Note */}
-                    <div className="p-3 bg-slate-50/60 border border-slate-200 rounded-md text-xs text-slate-600 flex items-start gap-2">
-                        <Barcode className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
-                        <div>
-                            Sau khi tạo phiếu, cửa sổ quét Serial sẽ tự động mở để kiểm đếm linh kiện. Khi hoàn thành nhập kho, đơn PO liên kết sẽ chuyển sang trạng thái <strong className="text-slate-800">Đã nhận đủ</strong>.
-                        </div>
-                    </div>
                 </div>
             </AdminModal>
 
@@ -1851,7 +1839,7 @@ export default function GoodsReceiptList() {
                             onClick={() => setIsEditModalOpen(false)}
                             disabled={isSubmitting}
                         >
-                            Hủy bỏ
+                            Hủy
                         </AdminButton>
                         <AdminButton
                             type="submit"
@@ -1859,12 +1847,12 @@ export default function GoodsReceiptList() {
                             isLoading={isSubmitting}
                             disabled={isSubmitting}
                         >
-                            Cập nhật phiếu nhập
+                            Lưu
                         </AdminButton>
                     </AdminModalFooter>
                 }
             >
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                     <div className="md:col-span-6">
                         <AdminInput
                             label="Mã phiếu nhập"
@@ -2089,86 +2077,86 @@ export default function GoodsReceiptList() {
                                                 const activeItem = formItems[activeItemIndex];
                                                 const isQuotaFull = activeItem.serials.length >= Math.max(0, activeItem.remainingQuantity);
                                                 return (
-                                                <div className="space-y-2">
-                                                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                                                        <div className="flex-1 min-w-0">
-                                                            <AdminInput
-                                                                type="text"
-                                                                value={barcodeInput}
-                                                                onChange={(e) => setBarcodeInput(e.target.value)}
-                                                                onKeyDown={(e) => {
-                                                                    if (e.key === 'Enter') {
-                                                                        e.preventDefault();
-                                                                        handleAddSerial();
+                                                    <div className="space-y-2">
+                                                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                                            <div className="flex-1 min-w-0">
+                                                                <AdminInput
+                                                                    type="text"
+                                                                    value={barcodeInput}
+                                                                    onChange={(e) => setBarcodeInput(e.target.value)}
+                                                                    onKeyDown={(e) => {
+                                                                        if (e.key === 'Enter') {
+                                                                            e.preventDefault();
+                                                                            handleAddSerial();
+                                                                        }
+                                                                    }}
+                                                                    placeholder={
+                                                                        isQuotaFull
+                                                                            ? 'Đã quét đủ số lượng đặt cho mặt hàng này'
+                                                                            : 'Quét Barcode hoặc nhập Serial rồi nhấn Enter...'
                                                                     }
-                                                                }}
-                                                                placeholder={
-                                                                    isQuotaFull
-                                                                        ? 'Đã quét đủ số lượng đặt cho mặt hàng này'
-                                                                        : 'Quét Barcode hoặc nhập Serial rồi nhấn Enter...'
-                                                                }
-                                                                prefixIcon={Barcode}
-                                                                className="font-mono tabular-nums w-full"
-                                                                disabled={isQuotaFull}
-                                                                autoFocus
-                                                            />
-                                                        </div>
+                                                                    prefixIcon={Barcode}
+                                                                    className="font-mono tabular-nums w-full"
+                                                                    disabled={isQuotaFull}
+                                                                    autoFocus
+                                                                />
+                                                            </div>
 
-                                                        <div className="w-full sm:w-[140px] shrink-0">
-                                                            <AdminSelect
-                                                                value={barcodeStatus}
-                                                                onChange={(e) => setBarcodeStatus(e.target.value as any)}
-                                                                className="font-medium w-full"
-                                                                disabled={isQuotaFull}
-                                                            >
-                                                                <option value="GOOD_CONDITION">Đạt chuẩn</option>
-                                                                <option value="DEFECTIVE">Hàng lỗi</option>
-                                                            </AdminSelect>
-                                                        </div>
+                                                            <div className="w-full sm:w-[140px] shrink-0">
+                                                                <AdminSelect
+                                                                    value={barcodeStatus}
+                                                                    onChange={(e) => setBarcodeStatus(e.target.value as any)}
+                                                                    className="font-medium w-full"
+                                                                    disabled={isQuotaFull}
+                                                                >
+                                                                    <option value="GOOD_CONDITION">Đạt chuẩn</option>
+                                                                    <option value="DEFECTIVE">Hàng lỗi</option>
+                                                                </AdminSelect>
+                                                            </div>
 
-                                                        <AdminButton
-                                                            type="button"
-                                                            onClick={handleAddSerial}
-                                                            variant="primary"
-                                                            disabled={isQuotaFull}
-                                                            className="shrink-0 whitespace-nowrap"
-                                                        >
-                                                            Thêm
-                                                        </AdminButton>
-                                                    </div>
-
-                                                    {/* Tool buttons: Bulk paste, Clear */}
-                                                    <div className="flex items-center justify-between gap-2">
-                                                        <div className="flex items-center gap-2">
                                                             <AdminButton
                                                                 type="button"
-                                                                variant="secondary"
-                                                                size="sm"
-                                                                onClick={() => setIsBulkModalOpen(true)}
+                                                                onClick={handleAddSerial}
+                                                                variant="primary"
                                                                 disabled={isQuotaFull}
-                                                                icon={FileText}
+                                                                className="shrink-0 whitespace-nowrap"
                                                             >
-                                                                Dán nhiều serial
+                                                                Thêm
                                                             </AdminButton>
-                                                            {isQuotaFull && (
-                                                                <span className="text-xs font-medium text-emerald-700 inline-flex items-center gap-1">
-                                                                    <CheckCircle2 className="w-3.5 h-3.5" />
-                                                                    Đã đủ số lượng ({activeItem.remainingQuantity})
-                                                                </span>
-                                                            )}
                                                         </div>
 
-                                                        {activeItem.serials.length > 0 && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleClearAllSerials(activeItemIndex)}
-                                                                className="text-xs text-rose-600 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40 rounded-sm"
-                                                            >
-                                                                Xóa hết serial
-                                                            </button>
-                                                        )}
+                                                        {/* Tool buttons: Bulk paste, Clear */}
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <div className="flex items-center gap-2">
+                                                                <AdminButton
+                                                                    type="button"
+                                                                    variant="secondary"
+                                                                    size="sm"
+                                                                    onClick={() => setIsBulkModalOpen(true)}
+                                                                    disabled={isQuotaFull}
+                                                                    icon={FileText}
+                                                                >
+                                                                    Dán nhiều serial
+                                                                </AdminButton>
+                                                                {isQuotaFull && (
+                                                                    <span className="text-xs font-medium text-emerald-700 inline-flex items-center gap-1">
+                                                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                                                        Đã đủ số lượng ({activeItem.remainingQuantity})
+                                                                    </span>
+                                                                )}
+                                                            </div>
+
+                                                            {activeItem.serials.length > 0 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleClearAllSerials(activeItemIndex)}
+                                                                    className="text-xs text-rose-600 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40 rounded-sm"
+                                                                >
+                                                                    Xóa hết serial
+                                                                </button>
+                                                            )}
+                                                        </div>
                                                     </div>
-                                                </div>
                                                 );
                                             })()}
 
@@ -2265,8 +2253,8 @@ export default function GoodsReceiptList() {
                     <AdminModalFooter
                         onCancel={() => setIsBulkModalOpen(false)}
                         onSubmit={handleAddBulkSerials}
-                        cancelText="Hủy bỏ"
-                        submitText="Nạp vào danh sách"
+                        cancelText="Hủy"
+                        submitText="Thêm"
                     />
                 }
             >
@@ -2481,38 +2469,38 @@ export default function GoodsReceiptList() {
                                         {(selectedReceipt.items || []).map((it, idx) => {
                                             const itemInfo = getDetailItemInfo(it.purchaseOrderItemId);
                                             return (
-                                            <tr key={it.id || idx} className="hover:bg-slate-50/80">
-                                                <td className="py-2 px-3 text-center text-slate-400 text-xs font-mono tabular-nums">{idx + 1}</td>
-                                                <td className="py-2 px-3">
-                                                    <div className="font-medium text-slate-900">
-                                                        {itemInfo.name}
-                                                    </div>
-                                                    <div className="text-slate-500 text-[11px] tabular-nums flex items-center gap-1.5 flex-wrap">
-                                                        {itemInfo.code && (
-                                                            <>
-                                                                <span className="font-mono text-slate-600">{itemInfo.code}</span>
-                                                                <span className="text-slate-300">·</span>
-                                                            </>
-                                                        )}
-                                                        <span>{it.productSerials?.length || 0} serial được định danh</span>
-                                                    </div>
-                                                </td>
-                                                <td className="py-2 px-3 text-right text-slate-700 tabular-nums whitespace-nowrap">
-                                                    {formatVND(it.actualUnitCost)}
-                                                </td>
-                                                <td className="py-2 px-3 text-right font-medium text-slate-900 tabular-nums">
-                                                    {it.quantityReceived}
-                                                </td>
-                                                <td className="py-2 px-3 text-right font-medium text-emerald-700 tabular-nums">
-                                                    {it.quantityAccepted}
-                                                </td>
-                                                <td className="py-2 px-3 text-right font-medium text-rose-700 tabular-nums">
-                                                    {it.quantityDefective}
-                                                </td>
-                                                <td className="py-2 px-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                                                    {formatVND((it.actualUnitCost || 0) * (it.quantityReceived || 0))}
-                                                </td>
-                                            </tr>
+                                                <tr key={it.id || idx} className="hover:bg-slate-50/80">
+                                                    <td className="py-2 px-3 text-center text-slate-400 text-xs font-mono tabular-nums">{idx + 1}</td>
+                                                    <td className="py-2 px-3">
+                                                        <div className="font-medium text-slate-900">
+                                                            {itemInfo.name}
+                                                        </div>
+                                                        <div className="text-slate-500 text-[11px] tabular-nums flex items-center gap-1.5 flex-wrap">
+                                                            {itemInfo.code && (
+                                                                <>
+                                                                    <span className="font-mono text-slate-600">{itemInfo.code}</span>
+                                                                    <span className="text-slate-300">·</span>
+                                                                </>
+                                                            )}
+                                                            <span>{it.productSerials?.length || 0} serial được định danh</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="py-2 px-3 text-right text-slate-700 tabular-nums whitespace-nowrap">
+                                                        {formatVND(it.actualUnitCost)}
+                                                    </td>
+                                                    <td className="py-2 px-3 text-right font-medium text-slate-900 tabular-nums">
+                                                        {it.quantityReceived}
+                                                    </td>
+                                                    <td className="py-2 px-3 text-right font-medium text-emerald-700 tabular-nums">
+                                                        {it.quantityAccepted}
+                                                    </td>
+                                                    <td className="py-2 px-3 text-right font-medium text-rose-700 tabular-nums">
+                                                        {it.quantityDefective}
+                                                    </td>
+                                                    <td className="py-2 px-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                                                        {formatVND((it.actualUnitCost || 0) * (it.quantityReceived || 0))}
+                                                    </td>
+                                                </tr>
                                             );
                                         })}
                                     </tbody>

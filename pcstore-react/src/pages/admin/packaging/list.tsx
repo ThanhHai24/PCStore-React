@@ -977,13 +977,13 @@ export default function PackagingList() {
                                     {activeSerials.length} / {totalRequiredPackingQty} SP
                                 </strong>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2.5">
                                 <AdminButton
                                     type="button"
                                     variant="secondary"
                                     onClick={() => setIsPackingModalOpen(false)}
                                 >
-                                    Đóng
+                                    Hủy
                                 </AdminButton>
                                 <AdminButton
                                     type="button"
@@ -993,7 +993,7 @@ export default function PackagingList() {
                                     disabled={isSubmitting}
                                     icon={<CheckCircle2 className="w-4 h-4" />}
                                 >
-                                    Lưu đóng gói
+                                    Lưu
                                 </AdminButton>
                             </div>
                         </AdminModalFooter>
@@ -1172,7 +1172,7 @@ export default function PackagingList() {
 
                         {/* Packing Specs Form (12-column grid) */}
                         <div className="border-t border-slate-200 pt-4">
-                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                                 <div className="md:col-span-4">
                                     <AdminLabel>Nhân viên đóng gói</AdminLabel>
                                     <AdminInput

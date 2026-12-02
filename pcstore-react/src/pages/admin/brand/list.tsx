@@ -773,6 +773,86 @@ export default function BrandList() {
         setIsAddModalOpen(true);
     };
 
+    const renderBrandFormFields = (
+        mode: 'create' | 'edit',
+        form: { name: string; slug: string; description: string; status: 'ACTIVE' | 'HIDDEN' },
+        updateForm: (updater: (prev: typeof form) => typeof form) => void,
+        validation: typeof addValidation
+    ) => (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+            <div className="md:col-span-6">
+                <AdminInput
+                    label="Tên thương hiệu"
+                    required
+                    placeholder="Ví dụ: ASUS, Gigabyte, Intel, MSI..."
+                    value={form.name}
+                    error={validation.errors.name}
+                    onBlur={() => validation.handleBlur('name', form)}
+                    onChange={(e) => {
+                        const newName = e.target.value;
+                        validation.clearFieldError('name');
+                        updateForm((prev) => ({
+                            ...prev,
+                            name: newName,
+                            ...(mode === 'create' ? { slug: generateSlug(newName) } : {}),
+                        }));
+                    }}
+                />
+            </div>
+
+            <div className="md:col-span-6">
+                <AdminInput
+                    label="Đường dẫn tĩnh (Slug URL)"
+                    action={
+                        <AdminButton
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => updateForm((prev) => ({ ...prev, slug: generateSlug(prev.name) }))}
+                            icon={RefreshCw}
+                        >
+                            Tạo lại slug
+                        </AdminButton>
+                    }
+                    prefixText="/thuong-hieu/"
+                    placeholder="asus"
+                    value={form.slug}
+                    onChange={(e) => updateForm((prev) => ({ ...prev, slug: e.target.value }))}
+                    className="font-mono"
+                />
+            </div>
+
+            <div className="md:col-span-12">
+                <AdminTextarea
+                    label="Mô tả thương hiệu"
+                    rows={3}
+                    placeholder="Mô tả thông tin hãng sản xuất, lịch sử phát triển..."
+                    value={form.description}
+                    onChange={(e) => updateForm((prev) => ({ ...prev, description: e.target.value }))}
+                />
+            </div>
+
+            <div className="md:col-span-12 border border-slate-200 rounded-md px-3.5 py-2.5 bg-slate-50/60">
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <div>
+                        <span className="text-xs font-semibold text-slate-900 block">
+                            Hiển thị thương hiệu
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                            Thương hiệu sẽ hiển thị trực tuyến và sản phẩm thuộc hãng này được phép bán
+                        </span>
+                    </div>
+                    <input
+                        type="checkbox"
+                        checked={form.status === 'ACTIVE'}
+                        onChange={(e) => updateForm((prev) => ({ ...prev, status: e.target.checked ? 'ACTIVE' : 'HIDDEN' }))}
+                        className="w-4 h-4 text-blue-600 rounded-md border-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                    />
+                </label>
+            </div>
+        </div>
+    );
+
     return (
         <div className="w-full space-y-4 min-w-0 font-sans">
             {/* Compact Page Header (Borderless) */}
@@ -881,7 +961,7 @@ export default function BrandList() {
                 isOpen={isAddModalOpen}
                 onClose={() => !isSubmitting && setIsAddModalOpen(false)}
                 title="Thêm mới thương hiệu"
-                size="lg"
+                size="md"
                 formRef={addFormRef}
                 onSubmit={handleAddSubmit}
                 footer={
@@ -889,84 +969,14 @@ export default function BrandList() {
                         onCancel={() => setIsAddModalOpen(false)}
                         onSubmit={() => {}}
                         submitType="submit"
+                        cancelText="Hủy"
                         isSubmitting={isSubmitting}
-                        submittingText="Đang lưu..."
-                        submitText="Lưu thương hiệu"
+                        submittingText="Đang thêm..."
+                        submitText="Thêm"
                     />
                 }
             >
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                    <div className="md:col-span-6">
-                        <AdminInput
-                            label="Tên thương hiệu"
-                            required
-                            placeholder="Ví dụ: ASUS, Gigabyte, Intel, MSI..."
-                            value={addForm.name}
-                            error={addValidation.errors.name}
-                            onBlur={() => addValidation.handleBlur('name', addForm)}
-                            onChange={(e) => {
-                                const newName = e.target.value;
-                                addValidation.clearFieldError('name');
-                                setAddForm((prev) => ({
-                                    ...prev,
-                                    name: newName,
-                                    slug: generateSlug(newName),
-                                }));
-                            }}
-                        />
-                    </div>
-
-                    <div className="md:col-span-6">
-                        <AdminInput
-                            label="Đường dẫn tĩnh (Slug URL)"
-                            action={
-                                <AdminButton
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => setAddForm((prev) => ({ ...prev, slug: generateSlug(prev.name) }))}
-                                    icon={RefreshCw}
-                                >
-                                    Tạo lại slug
-                                </AdminButton>
-                            }
-                            prefixText="/thuong-hieu/"
-                            placeholder="asus"
-                            value={addForm.slug}
-                            onChange={(e) => setAddForm({ ...addForm, slug: e.target.value })}
-                            className="font-mono"
-                        />
-                    </div>
-
-                    <div className="md:col-span-12">
-                        <AdminTextarea
-                            label="Mô tả thương hiệu"
-                            rows={3}
-                            placeholder="Mô tả thông tin hãng sản xuất, lịch sử phát triển..."
-                            value={addForm.description}
-                            onChange={(e) => setAddForm({ ...addForm, description: e.target.value })}
-                        />
-                    </div>
-
-                    <div className="md:col-span-12 border border-slate-200 rounded-md px-3.5 py-2.5 bg-slate-50/60">
-                        <label className="flex items-center justify-between gap-3 cursor-pointer">
-                            <div>
-                                <span className="text-xs font-semibold text-slate-900 block">
-                                    Hiển thị thương hiệu
-                                </span>
-                                <span className="text-[11px] text-slate-500">
-                                    Thương hiệu sẽ hiển thị trực tuyến và sản phẩm thuộc hãng này được phép bán
-                                </span>
-                            </div>
-                            <input
-                                type="checkbox"
-                                checked={addForm.status === 'ACTIVE'}
-                                onChange={(e) => setAddForm({ ...addForm, status: e.target.checked ? 'ACTIVE' : 'HIDDEN' })}
-                                className="w-4 h-4 text-blue-600 rounded-md border-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                            />
-                        </label>
-                    </div>
-                </div>
+                {renderBrandFormFields('create', addForm, (updater) => setAddForm((prev) => updater(prev)), addValidation)}
             </AdminModal>
 
             {/* ========================================================================= */}
@@ -977,7 +987,7 @@ export default function BrandList() {
                     isOpen={isEditModalOpen}
                     onClose={() => !isSubmitting && setIsEditModalOpen(false)}
                     title={`Chỉnh sửa thương hiệu: ${editForm.name}`}
-                    size="lg"
+                    size="md"
                     formRef={editFormRef}
                     onSubmit={handleSaveEdit}
                     footer={
@@ -985,77 +995,20 @@ export default function BrandList() {
                             onCancel={() => setIsEditModalOpen(false)}
                             onSubmit={() => {}}
                             submitType="submit"
+                            cancelText="Hủy"
                             isSubmitting={isSubmitting}
                             submittingText="Đang lưu..."
-                            submitText="Lưu thương hiệu"
+                            submitText="Lưu"
                             submitIcon={Check}
                         />
                     }
                 >
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                        <div className="md:col-span-6">
-                            <AdminInput
-                                label="Tên thương hiệu"
-                                required
-                                value={editForm.name}
-                                error={editValidation.errors.name}
-                                onBlur={() => editValidation.handleBlur('name', editForm)}
-                                onChange={(e) => {
-                                    editValidation.clearFieldError('name');
-                                    setEditForm({ ...editForm, name: e.target.value });
-                                }}
-                            />
-                        </div>
-
-                        <div className="md:col-span-6">
-                            <AdminInput
-                                label="Đường dẫn tĩnh (Slug URL)"
-                                action={
-                                    <AdminButton
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => setEditForm((prev) => (prev ? { ...prev, slug: generateSlug(prev.name) } : null))}
-                                        icon={RefreshCw}
-                                    >
-                                        Tạo lại slug
-                                    </AdminButton>
-                                }
-                                prefixText="/thuong-hieu/"
-                                value={editForm.slug}
-                                onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })}
-                                className="font-mono"
-                            />
-                        </div>
-
-                        <div className="md:col-span-12">
-                            <AdminTextarea
-                                label="Mô tả thương hiệu"
-                                rows={3}
-                                value={editForm.description}
-                                onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                            />
-                        </div>
-
-                        <div className="md:col-span-12 border border-slate-200 rounded-md px-3.5 py-2.5 bg-slate-50/60">
-                            <label className="flex items-center justify-between gap-3 cursor-pointer">
-                                <div>
-                                    <span className="text-xs font-semibold text-slate-900 block">
-                                        Hiển thị thương hiệu
-                                    </span>
-                                    <span className="text-[11px] text-slate-500">
-                                        Thương hiệu sẽ hiển thị trực tuyến trên cửa hàng
-                                    </span>
-                                </div>
-                                <input
-                                    type="checkbox"
-                                    checked={editForm.status === 'ACTIVE'}
-                                    onChange={(e) => setEditForm({ ...editForm, status: e.target.checked ? 'ACTIVE' : 'HIDDEN' })}
-                                    className="w-4 h-4 text-blue-600 rounded-md border-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                                />
-                            </label>
-                        </div>
-                    </div>
+                    {renderBrandFormFields(
+                        'edit',
+                        editForm,
+                        (updater) => setEditForm((prev) => (prev ? { ...prev, ...updater(prev) } : null)),
+                        editValidation
+                    )}
                 </AdminModal>
             )}
 
@@ -1078,11 +1031,10 @@ export default function BrandList() {
                                 <Calendar className="w-3.5 h-3.5 text-slate-400" />
                                 <span>Thêm vào hệ thống: {selectedBrand.createdAt}</span>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2.5">
                                 <AdminButton
                                     type="button"
                                     variant="secondary"
-                                    size="sm"
                                     onClick={() => setIsDetailModalOpen(false)}
                                 >
                                     Đóng
@@ -1090,14 +1042,13 @@ export default function BrandList() {
                                 <AdminButton
                                     type="button"
                                     variant="primary"
-                                    size="sm"
                                     onClick={() => {
                                         setIsDetailModalOpen(false);
                                         handleOpenEdit(selectedBrand);
                                     }}
                                     icon={Edit}
                                 >
-                                    Chỉnh sửa thương hiệu
+                                    Chỉnh sửa
                                 </AdminButton>
                             </div>
                         </AdminModalFooter>
@@ -1322,7 +1273,7 @@ export default function BrandList() {
                 }
                 description="Thao tác này sẽ thực hiện đánh dấu xóa mềm thương hiệu khỏi hệ thống cơ sở dữ liệu."
                 confirmText="Xác nhận xóa"
-                cancelText="Hủy bỏ"
+                cancelText="Hủy"
                 isLoading={isDeleting}
                 itemPreview={
                     deleteTargetBrand
@@ -1369,7 +1320,7 @@ export default function BrandList() {
                 confirmText={
                     statusTargetBrand?.status === 'ACTIVE' ? 'Tạm ẩn thương hiệu' : 'Kích hoạt thương hiệu'
                 }
-                cancelText="Hủy bỏ"
+                cancelText="Hủy"
                 isLoading={isTogglingStatus}
                 itemPreview={
                     statusTargetBrand

@@ -718,9 +718,123 @@ export default function WarrantyPolicyList() {
         addToast({ type: 'info', title: 'Đặt lại bộ lọc', message: 'Đã xóa toàn bộ bộ lọc chính sách bảo hành' });
     };
 
-    const detailTabs: ModalTab[] = [
-        { id: 'info', label: 'Thông tin chung', icon: FileCheck },
-    ];
+    const renderPolicyFormFields = () => (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+            {/* Row 1: Tên chính sách | Phạm vi áp dụng */}
+            <div className="md:col-span-6">
+                <AdminLabel required>Tên chính sách</AdminLabel>
+                <AdminInput
+                    placeholder="Ví dụ: Bảo hành Tiêu chuẩn VGA 36 Tháng..."
+                    value={formData.name}
+                    onBlur={() => policyValidation.handleBlur('name', formData)}
+                    onChange={(e) => {
+                        policyValidation.clearFieldError('name');
+                        setFormData({ ...formData, name: e.target.value });
+                    }}
+                    error={formErrors.name}
+                />
+            </div>
+
+            <div className="md:col-span-6">
+                <AdminLabel>Phạm vi áp dụng</AdminLabel>
+                <AdminSelect
+                    value={formData.targetType}
+                    onChange={(e) =>
+                        setFormData({ ...formData, targetType: e.target.value, targetId: '' })
+                    }
+                    options={[
+                        { label: 'Áp dụng toàn bộ linh kiện (Chung)', value: 'ALL' },
+                        { label: 'Áp dụng theo danh mục sản phẩm', value: '0' },
+                        { label: 'Áp dụng cho sản phẩm cụ thể', value: '1' },
+                        { label: 'Áp dụng theo thương hiệu', value: '2' },
+                    ]}
+                />
+            </div>
+
+            {formData.targetType !== 'ALL' && (
+                <div className="md:col-span-12">
+                    <AdminLabel required>
+                        {formData.targetType === '0'
+                            ? 'Chọn danh mục áp dụng'
+                            : formData.targetType === '1'
+                                ? 'Chọn sản phẩm áp dụng'
+                                : 'Chọn thương hiệu áp dụng'}
+                    </AdminLabel>
+                    <AdminSelect
+                        required
+                        placeholder={
+                            formData.targetType === '0'
+                                ? 'Chọn danh mục...'
+                                : formData.targetType === '1'
+                                    ? 'Chọn sản phẩm...'
+                                    : 'Chọn thương hiệu...'
+                        }
+                        value={formData.targetId}
+                        onBlur={() => policyValidation.handleBlur('targetId', formData)}
+                        onChange={(e) => {
+                            policyValidation.clearFieldError('targetId');
+                            setFormData({ ...formData, targetId: e.target.value });
+                        }}
+                        options={
+                            formData.targetType === '0'
+                                ? categories.map((c) => ({ label: `Danh mục: ${c.name}`, value: String(c.id) }))
+                                : formData.targetType === '1'
+                                    ? products.map((p) => ({
+                                        label: `${p.name} (${p.code || p.id})`,
+                                        value: String(p.id),
+                                    }))
+                                    : brands.map((b) => ({ label: `Thương hiệu: ${b.name}`, value: String(b.id) }))
+                        }
+                        error={formErrors.targetId}
+                    />
+                </div>
+            )}
+
+            {/* Row 2: Thời hạn bảo hành | Trạng thái */}
+            <div className="md:col-span-6">
+                <AdminLabel required>Thời hạn bảo hành (Số ngày)</AdminLabel>
+                <AdminInput
+                    type="number"
+                    min="1"
+                    placeholder="365"
+                    value={formData.durationDays}
+                    onBlur={() => policyValidation.handleBlur('durationDays', formData)}
+                    onChange={(e) => {
+                        policyValidation.clearFieldError('durationDays');
+                        setFormData({ ...formData, durationDays: Number(e.target.value) });
+                    }}
+                    error={formErrors.durationDays}
+                    className="font-mono tabular-nums"
+                />
+                <p className="text-xs text-slate-500 mt-1 tabular-nums">
+                    Tương đương: ~{Math.round(formData.durationDays / 30)} tháng
+                </p>
+            </div>
+
+            <div className="md:col-span-6">
+                <AdminLabel>Trạng thái</AdminLabel>
+                <AdminSelect
+                    value={String(formData.status)}
+                    onChange={(e) => setFormData({ ...formData, status: Number(e.target.value) })}
+                    options={[
+                        { label: 'Đang áp dụng', value: '1' },
+                        { label: 'Ngừng áp dụng', value: '0' },
+                    ]}
+                />
+            </div>
+
+            {/* Row 3: Mô tả */}
+            <div className="md:col-span-12">
+                <AdminLabel>Mô tả</AdminLabel>
+                <AdminTextarea
+                    rows={3}
+                    placeholder="Chi tiết về chính sách 1 đổi 1, điều kiện tiếp nhận và phạm vi bảo hành..."
+                    value={formData.description}
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                />
+            </div>
+        </div>
+    );
 
     return (
         <div className="space-y-5">
@@ -744,9 +858,6 @@ export default function WarrantyPolicyList() {
                     </AdminButton>
                     <AdminButton variant="secondary" icon={<Download className="w-4 h-4" />} onClick={handleExport}>
                         Xuất file
-                    </AdminButton>
-                    <AdminButton variant="primary" icon={<Plus className="w-4 h-4" />} onClick={handleOpenCreate}>
-                        Thêm chính sách
                     </AdminButton>
                 </div>
             </div>
@@ -798,6 +909,16 @@ export default function WarrantyPolicyList() {
                     values={filters}
                     onFilterChange={handleFilterChange}
                     onReset={handleFilterReset}
+                    actions={
+                        <button
+                            type="button"
+                            onClick={handleOpenCreate}
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                        >
+                            <Plus className="w-3.5 h-3.5 text-white" />
+                            <span>Thêm chính sách</span>
+                        </button>
+                    }
                 />
 
                 <AdminTable
@@ -831,125 +952,14 @@ export default function WarrantyPolicyList() {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsCreateOpen(false)}
-                        cancelText="Hủy bỏ"
+                        cancelText="Hủy"
                         onSubmit={handleSubmitCreate}
                         isSubmitting={isSubmitting}
-                        submitText="Lưu chính sách bảo hành"
+                        submitText="Thêm"
                     />
                 }
             >
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                    <div className="md:col-span-12">
-                        <AdminLabel required>Tên chính sách bảo hành</AdminLabel>
-                        <AdminInput
-                            placeholder="Ví dụ: Bảo hành Tiêu chuẩn VGA 36 Tháng..."
-                            value={formData.name}
-                            onBlur={() => policyValidation.handleBlur('name', formData)}
-                            onChange={(e) => {
-                                policyValidation.clearFieldError('name');
-                                setFormData({ ...formData, name: e.target.value });
-                            }}
-                            error={formErrors.name}
-                        />
-                    </div>
-
-                    <div className="md:col-span-6">
-                        <AdminLabel required>Thời hạn bảo hành (Số ngày)</AdminLabel>
-                        <AdminInput
-                            type="number"
-                            min="1"
-                            placeholder="365"
-                            value={formData.durationDays}
-                            onBlur={() => policyValidation.handleBlur('durationDays', formData)}
-                            onChange={(e) => {
-                                policyValidation.clearFieldError('durationDays');
-                                setFormData({ ...formData, durationDays: Number(e.target.value) });
-                            }}
-                            error={formErrors.durationDays}
-                            className="font-mono tabular-nums"
-                        />
-                        <p className="text-xs text-slate-500 mt-1 tabular-nums">
-                            Tương đương: ~{Math.round(formData.durationDays / 30)} tháng
-                        </p>
-                    </div>
-
-                    <div className="md:col-span-6">
-                        <AdminLabel>Trạng thái kích hoạt</AdminLabel>
-                        <AdminSelect
-                            value={String(formData.status)}
-                            onChange={(e) => setFormData({ ...formData, status: Number(e.target.value) })}
-                            options={[
-                                { label: 'Đang áp dụng (Hoạt động)', value: '1' },
-                                { label: 'Tạm dừng (Ngừng áp dụng)', value: '0' },
-                            ]}
-                        />
-                    </div>
-
-                    <div className={formData.targetType !== 'ALL' ? 'md:col-span-6' : 'md:col-span-12'}>
-                        <AdminLabel>Phạm vi đối tượng áp dụng</AdminLabel>
-                        <AdminSelect
-                            value={formData.targetType}
-                            onChange={(e) =>
-                                setFormData({ ...formData, targetType: e.target.value, targetId: '' })
-                            }
-                            options={[
-                                { label: 'Áp dụng toàn bộ linh kiện (Chung)', value: 'ALL' },
-                                { label: 'Áp dụng theo danh mục sản phẩm', value: '0' },
-                                { label: 'Áp dụng cho sản phẩm cụ thể', value: '1' },
-                                { label: 'Áp dụng theo thương hiệu', value: '2' },
-                            ]}
-                        />
-                    </div>
-
-                    {formData.targetType !== 'ALL' && (
-                        <div className="md:col-span-6">
-                            <AdminLabel required>
-                                {formData.targetType === '0'
-                                    ? 'Chọn danh mục mục tiêu áp dụng'
-                                    : formData.targetType === '1'
-                                        ? 'Chọn sản phẩm mục tiêu áp dụng'
-                                        : 'Chọn thương hiệu mục tiêu áp dụng'}
-                            </AdminLabel>
-                            <AdminSelect
-                                required
-                                placeholder={
-                                    formData.targetType === '0'
-                                        ? 'Chọn danh mục...'
-                                        : formData.targetType === '1'
-                                            ? 'Chọn sản phẩm...'
-                                            : 'Chọn thương hiệu...'
-                                }
-                                value={formData.targetId}
-                                onBlur={() => policyValidation.handleBlur('targetId', formData)}
-                                onChange={(e) => {
-                                    policyValidation.clearFieldError('targetId');
-                                    setFormData({ ...formData, targetId: e.target.value });
-                                }}
-                                options={
-                                    formData.targetType === '0'
-                                        ? categories.map((c) => ({ label: `Danh mục: ${c.name}`, value: String(c.id) }))
-                                        : formData.targetType === '1'
-                                            ? products.map((p) => ({
-                                                label: `${p.name} (${p.code || p.id})`,
-                                                value: String(p.id),
-                                            }))
-                                            : brands.map((b) => ({ label: `Thương hiệu: ${b.name}`, value: String(b.id) }))
-                                }
-                                error={formErrors.targetId}
-                            />
-                        </div>
-                    )}
-
-                    <div className="md:col-span-12">
-                        <AdminLabel>Mô tả và cam kết điều khoản bảo hành</AdminLabel>
-                        <AdminTextarea
-                            rows={3}
-                            placeholder="Chi tiết về chính sách 1 đổi 1, điều kiện tiếp nhận và phạm vi bảo hành..."
-                            value={formData.description}
-                            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                        />
-                    </div>
-                </div>
+                {renderPolicyFormFields()}
             </AdminModal>
 
             {/* Modal Edit Policy */}
@@ -961,122 +971,14 @@ export default function WarrantyPolicyList() {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsEditOpen(false)}
-                        cancelText="Hủy bỏ"
+                        cancelText="Hủy"
                         onSubmit={handleSubmitEdit}
                         isSubmitting={isSubmitting}
-                        submitText="Cập nhật chính sách bảo hành"
+                        submitText="Lưu"
                     />
                 }
             >
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                    <div className="md:col-span-12">
-                        <AdminLabel required>Tên chính sách bảo hành</AdminLabel>
-                        <AdminInput
-                            value={formData.name}
-                            onBlur={() => policyValidation.handleBlur('name', formData)}
-                            onChange={(e) => {
-                                policyValidation.clearFieldError('name');
-                                setFormData({ ...formData, name: e.target.value });
-                            }}
-                            error={formErrors.name}
-                        />
-                    </div>
-
-                    <div className="md:col-span-6">
-                        <AdminLabel required>Thời hạn bảo hành (Số ngày)</AdminLabel>
-                        <AdminInput
-                            type="number"
-                            min="1"
-                            value={formData.durationDays}
-                            onBlur={() => policyValidation.handleBlur('durationDays', formData)}
-                            onChange={(e) => {
-                                policyValidation.clearFieldError('durationDays');
-                                setFormData({ ...formData, durationDays: Number(e.target.value) });
-                            }}
-                            error={formErrors.durationDays}
-                            className="font-mono tabular-nums"
-                        />
-                        <p className="text-xs text-slate-500 mt-1 tabular-nums">
-                            Tương đương: ~{Math.round(formData.durationDays / 30)} tháng
-                        </p>
-                    </div>
-
-                    <div className="md:col-span-6">
-                        <AdminLabel>Trạng thái kích hoạt</AdminLabel>
-                        <AdminSelect
-                            value={String(formData.status)}
-                            onChange={(e) => setFormData({ ...formData, status: Number(e.target.value) })}
-                            options={[
-                                { label: 'Đang áp dụng (Hoạt động)', value: '1' },
-                                { label: 'Tạm dừng (Ngừng áp dụng)', value: '0' },
-                            ]}
-                        />
-                    </div>
-
-                    <div className={formData.targetType !== 'ALL' ? 'md:col-span-6' : 'md:col-span-12'}>
-                        <AdminLabel>Phạm vi đối tượng áp dụng</AdminLabel>
-                        <AdminSelect
-                            value={formData.targetType}
-                            onChange={(e) =>
-                                setFormData({ ...formData, targetType: e.target.value, targetId: '' })
-                            }
-                            options={[
-                                { label: 'Áp dụng toàn bộ linh kiện (Chung)', value: 'ALL' },
-                                { label: 'Áp dụng theo danh mục sản phẩm', value: '0' },
-                                { label: 'Áp dụng cho sản phẩm cụ thể', value: '1' },
-                                { label: 'Áp dụng theo thương hiệu', value: '2' },
-                            ]}
-                        />
-                    </div>
-
-                    {formData.targetType !== 'ALL' && (
-                        <div className="md:col-span-6">
-                            <AdminLabel required>
-                                {formData.targetType === '0'
-                                    ? 'Chọn danh mục mục tiêu áp dụng'
-                                    : formData.targetType === '1'
-                                        ? 'Chọn sản phẩm mục tiêu áp dụng'
-                                        : 'Chọn thương hiệu mục tiêu áp dụng'}
-                            </AdminLabel>
-                            <AdminSelect
-                                required
-                                placeholder={
-                                    formData.targetType === '0'
-                                        ? 'Chọn danh mục...'
-                                        : formData.targetType === '1'
-                                            ? 'Chọn sản phẩm...'
-                                            : 'Chọn thương hiệu...'
-                                }
-                                value={formData.targetId}
-                                onBlur={() => policyValidation.handleBlur('targetId', formData)}
-                                onChange={(e) => {
-                                    policyValidation.clearFieldError('targetId');
-                                    setFormData({ ...formData, targetId: e.target.value });
-                                }}
-                                options={
-                                    formData.targetType === '0'
-                                        ? categories.map((c) => ({ label: `Danh mục: ${c.name}`, value: String(c.id) }))
-                                        : formData.targetType === '1'
-                                            ? products.map((p) => ({
-                                                label: `${p.name} (${p.code || p.id})`,
-                                                value: String(p.id),
-                                            }))
-                                            : brands.map((b) => ({ label: `Thương hiệu: ${b.name}`, value: String(b.id) }))
-                                }
-                                error={formErrors.targetId}
-                            />
-                        </div>
-                    )}
-
-                    <div className="md:col-span-12">
-                        <AdminLabel>Mô tả và cam kết điều khoản bảo hành</AdminLabel>
-                        <AdminTextarea
-                            rows={3}
-                            value={formData.description}
-                            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                        />
-                    </div>
-                </div>
+                {renderPolicyFormFields()}
             </AdminModal>
 
             {/* Modal Detail Policy */}
@@ -1085,9 +987,6 @@ export default function WarrantyPolicyList() {
                 onClose={() => setIsDetailOpen(false)}
                 title="Chi tiết chính sách bảo hành"
                 size="md"
-                tabs={detailTabs}
-                activeTab={detailTab}
-                onTabChange={setDetailTab}
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsDetailOpen(false)}

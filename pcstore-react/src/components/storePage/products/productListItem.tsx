@@ -151,16 +151,19 @@ export const ProductListItem: React.FC<ProductListItemProps> = ({
       {/* Right Price & Actions */}
       <div className="sm:w-52 shrink-0 flex sm:flex-col justify-between sm:items-end border-t sm:border-t-0 sm:border-l border-gray-100 pt-3 sm:pt-0 sm:pl-4 gap-3">
         <div className="sm:text-right">
-          <div className="flex sm:justify-end items-center gap-1.5 min-h-[20px]">
-            {card.marketPrice && card.marketPrice !== card.price && (
-              <span className="text-xs text-gray-400 line-through">{card.marketPrice}</span>
-            )}
-            {card.discountPercent && (
-              <span className="bg-[#be1f2d] text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
-                {card.discountPercent}
-              </span>
-            )}
-          </div>
+          {/* Tạm thời ẩn giá niêm yết & % giảm giá vì chưa có promotion */}
+          {((card.marketPrice && card.marketPrice !== card.price) || card.discountPercent) && (
+            <div className="flex sm:justify-end items-center gap-1.5 min-h-[20px]">
+              {card.marketPrice && card.marketPrice !== card.price && (
+                <span className="text-xs text-gray-400 line-through">{card.marketPrice}</span>
+              )}
+              {card.discountPercent && (
+                <span className="bg-[#be1f2d] text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
+                  {card.discountPercent}
+                </span>
+              )}
+            </div>
+          )}
           <div className="text-[#d02c2c] text-xl font-extrabold tracking-tight mt-0.5">
             {card.price}
           </div>

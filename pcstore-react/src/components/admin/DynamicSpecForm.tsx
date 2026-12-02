@@ -18,9 +18,11 @@ import {
   Package,
   Sparkles,
   Edit2,
-  ListFilter
+  ListFilter,
+  Loader2
 } from 'lucide-react';
 import type { ProductType } from '../../types/adminProduct';
+import type { CategoryResponse } from '../../types/adminCategory';
 import {
   PC_STANDARD_PARTS,
   LAPTOP_STANDARD_FIELDS,
@@ -52,8 +54,66 @@ export interface DynamicSpecFormProps {
   categoryName?: string;
   readOnly?: boolean;
   availableProducts?: any[];
+  categories?: CategoryResponse[];
   onSelectComponentProduct?: (slotKey: string, product: any) => void;
 }
+
+const SLOT_CATEGORY_EXCLUSIONS: Record<string, string[]> = {
+  cpu: ['tản nhiệt', 'tan nhiet', 'cooler', 'fan', 'quạt', 'quat', 'keo'],
+  case: ['fan', 'quạt', 'quat', 'casefan'],
+  cooler: ['quạt case', 'quat case', 'case fan', 'fan case', 'casefan', 'quạt tản nhiệt', 'quat tan nhiet'],
+  vga: ['pc ', 'máy tính', 'may tinh', 'máy bộ', 'may bo', 'laptop'],
+};
+
+const matchesKeyword = (text: string, keyword: string): boolean => {
+  const kw = keyword.toLowerCase().trim();
+  if (!kw) return false;
+  if (/^[a-z0-9]+$/.test(kw) && kw.length <= 5) {
+    const regex = new RegExp(`(^|[^a-z0-9])${kw}([^a-z0-9]|$)`, 'i');
+    return regex.test(text);
+  }
+  return text.includes(kw);
+};
+
+const getMatchingCategoriesForSlot = (
+  slotKey: string | null,
+  categories: CategoryResponse[]
+): { categoryIds: Set<number>; categoryNames: string[] } => {
+  const empty = { categoryIds: new Set<number>(), categoryNames: [] as string[] };
+  if (!slotKey || !categories || categories.length === 0) return empty;
+
+  const partDef = PC_STANDARD_PARTS.find((p) => p.key.toUpperCase() === slotKey.toUpperCase());
+  if (!partDef) return empty;
+
+  const exclusions = SLOT_CATEGORY_EXCLUSIONS[partDef.id] || [];
+  const matchedIds = new Set<number>();
+  const rootMatchedNames: string[] = [];
+
+  for (const cat of categories) {
+    const combined = `${cat.name || ''} ${(cat.slug || '').replace(/-/g, ' ')}`.toLowerCase();
+    if (exclusions.some((ex) => combined.includes(ex))) continue;
+
+    const isMatch = partDef.categoryKeywords.some((kw) => matchesKeyword(combined, kw));
+    if (isMatch) {
+      matchedIds.add(cat.id);
+      if (cat.name) rootMatchedNames.push(cat.name);
+    }
+  }
+
+  // Include all descendant subcategories of matched parent categories
+  let added = true;
+  while (added) {
+    added = false;
+    for (const cat of categories) {
+      if (cat.parentId && matchedIds.has(cat.parentId) && !matchedIds.has(cat.id)) {
+        matchedIds.add(cat.id);
+        added = true;
+      }
+    }
+  }
+
+  return { categoryIds: matchedIds, categoryNames: rootMatchedNames };
+};
 
 export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
   label,
@@ -66,6 +126,7 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
   categoryName = '',
   readOnly = false,
   availableProducts = [],
+  categories = [],
   onSelectComponentProduct,
 }) => {
   // Category Spec Info (Auto detected from categoryName)
@@ -180,10 +241,67 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
   const [pickerSlotKey, setPickerSlotKey] = useState<string | null>(null);
   const [pickerSlotLabel, setPickerSlotLabel] = useState<string>('');
   const [searchKeyword, setSearchKeyword] = useState<string>('');
+  const [slotCategoryProducts, setSlotCategoryProducts] = useState<any[]>([]);
+  const [isLoadingSlotProducts, setIsLoadingSlotProducts] = useState<boolean>(false);
   const [remoteProducts, setRemoteProducts] = useState<any[]>([]);
   const [isSearchingRemote, setIsSearchingRemote] = useState<boolean>(false);
   const [manualInputName, setManualInputName] = useState<string>('');
   const [manualInputWarranty, setManualInputWarranty] = useState<string>('36 Tháng');
+
+  // Matching categories for the currently opened PC slot
+  const matchedSlotCategories = useMemo(
+    () => getMatchingCategoriesForSlot(pickerSlotKey, categories),
+    [pickerSlotKey, categories]
+  );
+
+  // Load products belonging to the matched category(ies) when opening picker
+  useEffect(() => {
+    if (!pickerSlotKey) {
+      setSlotCategoryProducts([]);
+      setRemoteProducts([]);
+      return;
+    }
+
+    const catIds = Array.from(matchedSlotCategories.categoryIds);
+    if (catIds.length === 0) {
+      setSlotCategoryProducts([]);
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingSlotProducts(true);
+
+    Promise.all(
+      catIds.map((catId) =>
+        adminProductService
+          .getAllProducts({ categoryId: catId, size: 100 })
+          .then((res) => res?.content || [])
+          .catch(() => [])
+      )
+    )
+      .then((results) => {
+        if (cancelled) return;
+        const merged: any[] = [];
+        const seen = new Set<string>();
+        for (const list of results) {
+          for (const p of list) {
+            const key = String(p.id);
+            if (!seen.has(key)) {
+              seen.add(key);
+              merged.push(p);
+            }
+          }
+        }
+        setSlotCategoryProducts(merged);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingSlotProducts(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pickerSlotKey, matchedSlotCategories]);
 
   // Keep selectedTemplateId in sync when category changes
   useEffect(() => {
@@ -285,7 +403,7 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
     emitChanges(newItems);
   };
 
-  // Search products for PC component picker
+  // Search products for PC component picker (scoped to matched slot categories)
   const handleSearchRemoteProducts = async (keyword: string) => {
     setSearchKeyword(keyword);
     if (!keyword.trim()) {
@@ -294,9 +412,33 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
     }
     try {
       setIsSearchingRemote(true);
-      const res = await adminProductService.getAllProducts({ keyword: keyword.trim(), size: 20 });
-      if (res && res.content) {
-        setRemoteProducts(res.content);
+      const catIds = Array.from(matchedSlotCategories.categoryIds);
+      if (catIds.length > 0) {
+        const results = await Promise.all(
+          catIds.map((catId) =>
+            adminProductService
+              .getAllProducts({ keyword: keyword.trim(), categoryId: catId, size: 30 })
+              .then((res) => res?.content || [])
+              .catch(() => [])
+          )
+        );
+        const merged: any[] = [];
+        const seen = new Set<string>();
+        for (const list of results) {
+          for (const p of list) {
+            const key = String(p.id);
+            if (!seen.has(key)) {
+              seen.add(key);
+              merged.push(p);
+            }
+          }
+        }
+        setRemoteProducts(merged);
+      } else {
+        const res = await adminProductService.getAllProducts({ keyword: keyword.trim(), size: 30 });
+        if (res && res.content) {
+          setRemoteProducts(res.content);
+        }
       }
     } catch (err) {
       console.warn('Failed to search products:', err);
@@ -327,15 +469,26 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
     [availableProducts]
   );
 
-  // Filtered available products for picker
+  // Filtered available products for picker (only products in the slot's category)
   const filteredAvailableProducts = useMemo(() => {
     if (!pickerSlotKey) return [];
     const kw = searchKeyword.trim().toLowerCase();
+    const partDef = PC_STANDARD_PARTS.find((p) => p.key.toUpperCase() === pickerSlotKey.toUpperCase());
 
-    // Pool from local availableProducts
-    const localList = (availableProducts || []).map((p: any) => {
+    const normalizeProduct = (p: any) => {
       const rawImg = p.image || p.imageUrl || '';
       const cleanImg = rawImg.split(';')[0].trim();
+      const catIds: number[] = Array.isArray(p.categoryIds)
+        ? p.categoryIds.map(Number).filter((id: number) => !Number.isNaN(id) && id > 0)
+        : [];
+      const primaryCatId =
+        p.primaryCategoryId !== undefined && p.primaryCategoryId !== null
+          ? Number(p.primaryCategoryId)
+          : null;
+      if (primaryCatId && !catIds.includes(primaryCatId)) {
+        catIds.push(primaryCatId);
+      }
+
       return {
         id: String(p.numericId || p.id),
         name: p.name || '',
@@ -343,57 +496,57 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
         price: p.price || 0,
         image: cleanImg,
         category: p.category || '',
-        productType: p.productType || '',
+        categoryIds: catIds,
+        primaryCategoryId: primaryCatId,
+        productType: (p.productType || '').toUpperCase(),
       };
-    });
+    };
 
-    // If remote products exist, merge them
-    const remoteList = remoteProducts.map((p: any) => {
-      const rawImg = p.imageUrl || p.image || '';
-      const cleanImg = rawImg.split(';')[0].trim();
-      return {
-        id: String(p.id),
-        name: p.name || '',
-        sku: p.code || '',
-        price: p.price || 0,
-        image: cleanImg,
-        category: '',
-        productType: p.productType || '',
-      };
-    });
-
-    const combined = [...remoteList];
-    const seenIds = new Set(combined.map((c) => c.id));
-    for (const loc of localList) {
-      if (!seenIds.has(loc.id)) {
-        combined.push(loc);
-        seenIds.add(loc.id);
+    const combined: ReturnType<typeof normalizeProduct>[] = [];
+    const seenIds = new Set<string>();
+    const addUnique = (list: any[]) => {
+      for (const raw of list) {
+        const norm = normalizeProduct(raw);
+        if (!seenIds.has(norm.id)) {
+          seenIds.add(norm.id);
+          combined.push(norm);
+        }
       }
-    }
+    };
 
-    if (!kw) {
-      // Find matching keywords for this slot
-      const partDef = PC_STANDARD_PARTS.find((p) => p.key === pickerSlotKey);
-      if (partDef && partDef.categoryKeywords.length > 0) {
-        // Prioritize items that match slot keyword
-        return combined.sort((a, b) => {
-          const aMatch = partDef.categoryKeywords.some((k) => a.name.toLowerCase().includes(k) || a.category.toLowerCase().includes(k));
-          const bMatch = partDef.categoryKeywords.some((k) => b.name.toLowerCase().includes(k) || b.category.toLowerCase().includes(k));
-          if (aMatch && !bMatch) return -1;
-          if (!aMatch && bMatch) return 1;
-          return 0;
+    addUnique(remoteProducts);
+    addUnique(slotCategoryProducts);
+    addUnique(availableProducts || []);
+
+    // Exclude PC builds from component picker
+    let scoped = combined.filter((p) => p.productType !== 'PC');
+
+    if (partDef) {
+      if (matchedSlotCategories.categoryIds.size > 0) {
+        // Strictly include only products belonging to the matched category (or its subcategories)
+        scoped = scoped.filter((p) =>
+          p.categoryIds.some((cid) => matchedSlotCategories.categoryIds.has(cid))
+        );
+      } else {
+        // Fallback when categories list has no matching category: strictly match keywords
+        const exclusions = SLOT_CATEGORY_EXCLUSIONS[partDef.id] || [];
+        scoped = scoped.filter((p) => {
+          const text = `${p.name} ${p.category}`.toLowerCase();
+          if (exclusions.some((ex) => text.includes(ex))) return false;
+          return partDef.categoryKeywords.some((k) => matchesKeyword(text, k));
         });
       }
-      return combined;
     }
 
-    return combined.filter(
+    if (!kw) return scoped;
+
+    return scoped.filter(
       (p) =>
         p.name.toLowerCase().includes(kw) ||
         p.sku.toLowerCase().includes(kw) ||
         p.id.includes(kw)
     );
-  }, [pickerSlotKey, searchKeyword, availableProducts, remoteProducts]);
+  }, [pickerSlotKey, searchKeyword, availableProducts, slotCategoryProducts, remoteProducts, matchedSlotCategories]);
 
   // Select product for PC slot
   const handleSelectProductForSlot = (slotKey: string, product: any, defaultWarranty = '36 Tháng') => {
@@ -846,7 +999,7 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
                             className="px-3 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 text-xs font-medium transition-colors inline-flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
                           >
                             <Plus className="w-3.5 h-3.5 text-slate-500" />
-                            Chọn {part.key}
+                            Chọn
                           </button>
                         )}
                       </div>
@@ -1097,7 +1250,11 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
                   Chọn linh kiện cho: <span className="text-blue-600 uppercase">{pickerSlotLabel}</span>
                 </span>
               }
-              subtitle="Tìm kiếm và chọn từ danh mục sản phẩm của hệ thống"
+              subtitle={
+                matchedSlotCategories.categoryNames.length > 0
+                  ? `Chỉ hiển thị sản phẩm thuộc danh mục: ${matchedSlotCategories.categoryNames.join(', ')}`
+                  : 'Tìm kiếm và chọn từ danh mục sản phẩm của hệ thống'
+              }
               icon={Cpu}
               onClose={() => setPickerSlotKey(null)}
             />
@@ -1116,7 +1273,12 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
 
             {/* Product List */}
             <div className="flex-1 overflow-y-auto min-h-0 divide-y divide-slate-200/80">
-              {filteredAvailableProducts.length > 0 ? (
+              {(isLoadingSlotProducts || isSearchingRemote) && filteredAvailableProducts.length === 0 ? (
+                <div className="text-center py-10">
+                  <Loader2 className="w-6 h-6 text-blue-600 animate-spin mx-auto mb-2" />
+                  <p className="text-xs text-slate-500">Đang tải danh sách sản phẩm trong danh mục...</p>
+                </div>
+              ) : filteredAvailableProducts.length > 0 ? (
                 filteredAvailableProducts.map((prod) => (
                   <div
                     key={prod.id}

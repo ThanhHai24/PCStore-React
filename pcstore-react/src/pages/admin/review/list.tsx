@@ -869,8 +869,14 @@ export const ReviewCommentList: React.FC = () => {
                         <AdminModalFooter>
                             <AdminButton
                                 type="button"
+                                variant="secondary"
+                                onClick={() => setSelectedReview(null)}
+                            >
+                                Đóng
+                            </AdminButton>
+                            <AdminButton
+                                type="button"
                                 variant="danger"
-                                size="sm"
                                 icon={Trash2}
                                 onClick={() =>
                                     setDeleteTarget({
@@ -883,14 +889,6 @@ export const ReviewCommentList: React.FC = () => {
                                 }
                             >
                                 Xóa đánh giá
-                            </AdminButton>
-                            <AdminButton
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => setSelectedReview(null)}
-                            >
-                                Đóng
                             </AdminButton>
                         </AdminModalFooter>
                     ) : undefined

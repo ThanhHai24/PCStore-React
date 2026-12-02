@@ -51,13 +51,15 @@ export function collectDescendantCategoryIds(
   tree: CategoryTreeResponse[],
   flatCategories: CategoryResponse[]
 ): Set<number> {
-  const ids = new Set<number>([rootId]);
+  const normalizedRootId = Number(rootId);
+  const ids = new Set<number>([normalizedRootId]);
 
   const walkTree = (nodes: CategoryTreeResponse[], collecting: boolean) => {
     for (const node of nodes) {
-      const isMatch = collecting || node.id === rootId;
+      const nodeId = Number(node.id);
+      const isMatch = collecting || nodeId === normalizedRootId;
       if (isMatch) {
-        ids.add(node.id);
+        ids.add(nodeId);
       }
       if (node.children && node.children.length > 0) {
         walkTree(node.children, isMatch);
@@ -73,8 +75,10 @@ export function collectDescendantCategoryIds(
   while (changed) {
     changed = false;
     for (const cat of flatCategories) {
-      if (cat.parentId != null && ids.has(cat.parentId) && !ids.has(cat.id)) {
-        ids.add(cat.id);
+      const catId = Number(cat.id);
+      const parentId = cat.parentId != null ? Number(cat.parentId) : null;
+      if (parentId != null && ids.has(parentId) && !ids.has(catId)) {
+        ids.add(catId);
         changed = true;
       }
     }
@@ -131,10 +135,10 @@ export function productMatchesDbCategory(
   categoryIds: Set<number>
 ): boolean {
   if (categoryIds.size === 0) return false;
-  if (product.primaryCategoryId != null && categoryIds.has(product.primaryCategoryId)) {
+  if (product.primaryCategoryId != null && categoryIds.has(Number(product.primaryCategoryId))) {
     return true;
   }
-  if (product.categoryIds?.some((id) => categoryIds.has(id))) {
+  if (product.categoryIds?.some((id) => categoryIds.has(Number(id)))) {
     return true;
   }
   return false;

@@ -861,15 +861,6 @@ export default function InvoiceList() {
                         <Download className="w-4 h-4 text-slate-500" />
                         <span>Xuất CSV</span>
                     </button>
-
-                    <button
-                        type="button"
-                        onClick={handleOpenCreateModal}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
-                    >
-                        <Plus className="w-4 h-4" />
-                        <span>Phát hành hóa đơn</span>
-                    </button>
                 </div>
             </div>
 
@@ -938,6 +929,16 @@ export default function InvoiceList() {
                         setQuickTab('ALL');
                         setCurrentPage(1);
                     }}
+                    actions={
+                        <button
+                            type="button"
+                            onClick={handleOpenCreateModal}
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                        >
+                            <Plus className="w-3.5 h-3.5 text-white" />
+                            <span>Phát hành hóa đơn</span>
+                        </button>
+                    }
                 />
 
                 {/* Batch Selection Banner */}
@@ -1376,7 +1377,7 @@ export default function InvoiceList() {
                             {/* TAB 3: CHỈNH SỬA THÔNG TIN VAT & GHI CHÚ */}
                             {activeTab === 'edit' && (
                                 <div className="space-y-4">
-                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                                         <div className="md:col-span-6">
                                             <AdminSelect
                                                 label="Loại hóa đơn"
@@ -1419,7 +1420,7 @@ export default function InvoiceList() {
                                             <div className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
                                                 Thông tin doanh nghiệp nhận hóa đơn GTGT
                                             </div>
-                                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                            <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                                                 <div className="md:col-span-8">
                                                     <AdminInput
                                                         label="Tên công ty / Đơn vị"
@@ -1457,7 +1458,7 @@ export default function InvoiceList() {
                                         </div>
                                     )}
 
-                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                                         <div className="md:col-span-6">
                                             <AdminInput
                                                 label="Email nhận hóa đơn điện tử"
@@ -1518,7 +1519,8 @@ export default function InvoiceList() {
                 size="lg"
                 formRef={createFormRef}
                 onSubmit={handleCreateInvoice}
-                submitText="Phát hành hóa đơn"
+                cancelText="Hủy"
+                submitText="Thêm"
                 submitIcon={FileCheck}
             >
                 {() => (
@@ -1543,7 +1545,7 @@ export default function InvoiceList() {
                             </div>
                         )}
 
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                             <div className="md:col-span-6">
                                 <AdminSelect
                                     label="Loại hóa đơn"
@@ -1631,7 +1633,7 @@ export default function InvoiceList() {
                                 <p className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
                                     Thông tin xuất hóa đơn đỏ (GTGT)
                                 </p>
-                                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                                     <div className="md:col-span-8">
                                         <AdminInput
                                             label="Tên doanh nghiệp"
@@ -1675,7 +1677,7 @@ export default function InvoiceList() {
                             </div>
                         )}
 
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                             <div className="md:col-span-4">
                                 <AdminInput
                                     label="Tổng tiền hàng (VND)"

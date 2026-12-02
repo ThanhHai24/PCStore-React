@@ -28,7 +28,6 @@ import {
     AdminInput,
     AdminSelect,
     AdminButton,
-    AdminTextarea,
     type AdminSelectOption,
     type ModalTab,
 } from '../../../components/admin/common/modal';
@@ -206,14 +205,16 @@ export default function SupplierList() {
     const supplierRules = {
         name: (val: string) => (isBlank(val) ? 'Vui lòng nhập tên nhà cung cấp' : undefined),
         code: (val: string) => (isBlank(val) ? 'Vui lòng nhập mã nhà cung cấp' : undefined),
+        taxCode: (val: string) => (isBlank(val) ? 'Vui lòng nhập mã số thuế' : undefined),
+        contactPerson: (val: string) => (isBlank(val) ? 'Vui lòng nhập họ và tên người đại diện' : undefined),
+        phoneNumber: (val: string) => {
+            if (isBlank(val)) return 'Vui lòng nhập số điện thoại';
+            if (!isValidPhoneVN(val)) return 'Số điện thoại không hợp lệ (bắt đầu bằng 0 hoặc +84, gồm 10-11 số)';
+            return undefined;
+        },
         email: (val: string) => {
             if (isBlank(val)) return 'Vui lòng nhập email liên hệ';
             if (!isValidEmail(val)) return 'Định dạng email không hợp lệ';
-            return undefined;
-        },
-        phoneNumber: (val: string) => {
-            if (isBlank(val)) return undefined;
-            if (!isValidPhoneVN(val)) return 'Số điện thoại không hợp lệ (bắt đầu bằng 0 hoặc +84, gồm 10-11 số)';
             return undefined;
         },
     };
@@ -231,17 +232,15 @@ export default function SupplierList() {
     // Options cho Select Dropdown trạng thái NCC
     const supplierStatusOptions: AdminSelectOption[] = [
         {
-            label: 'Đang hợp tác (ACTIVE)',
+            label: 'Đang hợp tác',
             value: 'ACTIVE',
             dotColor: 'bg-emerald-500',
-            badge: 'ACTIVE',
             description: 'Cho phép tạo đơn đặt hàng (PO) và phiếu nhập kho từ đối tác này',
         },
         {
-            label: 'Ngừng hợp tác (INACTIVE)',
+            label: 'Ngừng hợp tác',
             value: 'INACTIVE',
             dotColor: 'bg-gray-400',
-            badge: 'INACTIVE',
             description: 'Tạm khóa giao dịch đặt hàng mới với nhà cung cấp này',
         },
     ];
@@ -288,14 +287,12 @@ export default function SupplierList() {
                     label: 'Đang hợp tác',
                     value: 'ACTIVE',
                     dotColor: 'bg-emerald-500',
-                    badge: 'ACTIVE',
                     description: 'Đang hoạt động giao dịch nhập hàng',
                 },
                 {
                     label: 'Ngừng hợp tác',
                     value: 'INACTIVE',
                     dotColor: 'bg-gray-400',
-                    badge: 'INACTIVE',
                     description: 'Tạm dừng hợp tác phân phối',
                 },
             ],
@@ -862,6 +859,126 @@ export default function SupplierList() {
         },
     ];
 
+    // Shared Supplier Form Fields (Create & Edit use identical layout)
+    const renderSupplierFormFields = (
+        form: typeof addForm,
+        updateForm: (updater: (prev: typeof addForm) => typeof addForm) => void,
+        validation: typeof addValidation
+    ) => (
+        <div className="space-y-5">
+            {/* Phần 1: Thông tin nhà cung cấp */}
+            <div className="space-y-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Thông tin nhà cung cấp
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <AdminInput
+                        containerClassName="md:col-span-2"
+                        label="Tên nhà cung cấp"
+                        required
+                        value={form.name}
+                        error={validation.errors.name}
+                        onBlur={() => validation.handleBlur('name', form)}
+                        onChange={(e) => {
+                            validation.clearFieldError('name');
+                            updateForm((prev) => ({ ...prev, name: e.target.value }));
+                        }}
+                    />
+                    <AdminInput
+                        label="Mã nhà cung cấp"
+                        required
+                        value={form.code}
+                        error={validation.errors.code}
+                        onBlur={() => validation.handleBlur('code', form)}
+                        onChange={(e) => {
+                            validation.clearFieldError('code');
+                            updateForm((prev) => ({ ...prev, code: e.target.value.toUpperCase() }));
+                        }}
+                        className="font-mono uppercase font-semibold tabular-nums"
+                    />
+                    <AdminInput
+                        label="Mã số thuế"
+                        required
+                        value={form.taxCode}
+                        error={validation.errors.taxCode}
+                        onBlur={() => validation.handleBlur('taxCode', form)}
+                        onChange={(e) => {
+                            validation.clearFieldError('taxCode');
+                            updateForm((prev) => ({ ...prev, taxCode: e.target.value }));
+                        }}
+                        className="font-mono tabular-nums"
+                    />
+                </div>
+            </div>
+
+            {/* Phần 2: Thông tin liên hệ */}
+            <div className="border-t border-slate-200 pt-4 space-y-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Thông tin liên hệ
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <AdminInput
+                        label="Họ và tên người đại diện"
+                        required
+                        value={form.contactPerson}
+                        error={validation.errors.contactPerson}
+                        onBlur={() => validation.handleBlur('contactPerson', form)}
+                        onChange={(e) => {
+                            validation.clearFieldError('contactPerson');
+                            updateForm((prev) => ({ ...prev, contactPerson: e.target.value }));
+                        }}
+                    />
+                    <AdminInput
+                        label="Số điện thoại"
+                        required
+                        type="tel"
+                        value={form.phoneNumber}
+                        error={validation.errors.phoneNumber}
+                        onBlur={() => validation.handleBlur('phoneNumber', form)}
+                        onChange={(e) => {
+                            validation.clearFieldError('phoneNumber');
+                            updateForm((prev) => ({ ...prev, phoneNumber: e.target.value }));
+                        }}
+                        className="font-mono tabular-nums"
+                    />
+                    <AdminInput
+                        label="Email liên hệ"
+                        required
+                        type="email"
+                        value={form.email}
+                        error={validation.errors.email}
+                        onBlur={() => validation.handleBlur('email', form)}
+                        onChange={(e) => {
+                            validation.clearFieldError('email');
+                            updateForm((prev) => ({ ...prev, email: e.target.value }));
+                        }}
+                    />
+                    <AdminInput
+                        label="Địa chỉ trụ sở chính"
+                        value={form.address}
+                        onChange={(e) => updateForm((prev) => ({ ...prev, address: e.target.value }))}
+                    />
+                </div>
+            </div>
+
+            {/* Dưới cùng: Trạng thái hoạt động */}
+            <div className="border-t border-slate-200 pt-4">
+                <AdminSelect
+                    label="Trạng thái hoạt động"
+                    required
+                    value={form.status}
+                    options={supplierStatusOptions}
+                    onChange={(e) =>
+                        updateForm((prev) => ({
+                            ...prev,
+                            status: e.target.value as BackendSupplierStatus,
+                        }))
+                    }
+                />
+            </div>
+        </div>
+    );
+
     // Tabs for Detail Modal
     const detailModalTabs: ModalTab[] = [
         { id: 'overview', label: 'Hồ sơ pháp lý & Liên hệ', icon: Building2 },
@@ -940,9 +1057,9 @@ export default function SupplierList() {
                             addValidation.resetErrors();
                             setIsAddModalOpen(true);
                         }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
                     >
-                        <Plus className="w-4 h-4" />
+                        <Plus className="w-3.5 h-3.5 text-white" />
                         <span>Thêm nhà cung cấp</span>
                     </button>
                 }
@@ -985,122 +1102,14 @@ export default function SupplierList() {
                         onCancel={() => setIsAddModalOpen(false)}
                         onSubmit={() => {}}
                         submitType="submit"
-                        cancelText="Hủy bỏ"
-                        submitText="Lưu nhà cung cấp"
+                        cancelText="Hủy"
+                        submitText="Thêm"
                         isSubmitting={isSubmitting}
-                        submittingText="Đang lưu..."
+                        submittingText="Đang thêm..."
                     />
                 }
             >
-                <div className="space-y-5">
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                        <div className="md:col-span-7">
-                            <AdminInput
-                                label="Tên nhà cung cấp"
-                                required
-                                placeholder="Ví dụ: Công ty TNHH Asus Việt Nam..."
-                                value={addForm.name}
-                                error={addValidation.errors.name}
-                                onBlur={() => addValidation.handleBlur('name', addForm)}
-                                onChange={(e) => {
-                                    addValidation.clearFieldError('name');
-                                    setAddForm({ ...addForm, name: e.target.value });
-                                }}
-                            />
-                        </div>
-                        <div className="md:col-span-5">
-                            <AdminInput
-                                label="Mã nhà cung cấp"
-                                required
-                                placeholder="Ví dụ: NCC_ASUS, NCC_FPT..."
-                                value={addForm.code}
-                                error={addValidation.errors.code}
-                                onBlur={() => addValidation.handleBlur('code', addForm)}
-                                onChange={(e) => {
-                                    addValidation.clearFieldError('code');
-                                    setAddForm({ ...addForm, code: e.target.value.toUpperCase() });
-                                }}
-                                className="font-mono uppercase font-semibold tabular-nums"
-                            />
-                        </div>
-                        <div className="md:col-span-6">
-                            <AdminInput
-                                label="Mã số thuế doanh nghiệp (MST)"
-                                placeholder="Ví dụ: 0312345678"
-                                value={addForm.taxCode}
-                                onChange={(e) => setAddForm({ ...addForm, taxCode: e.target.value })}
-                                className="font-mono tabular-nums"
-                            />
-                        </div>
-                        <div className="md:col-span-6">
-                            <AdminSelect
-                                label="Trạng thái hoạt động"
-                                value={addForm.status}
-                                options={supplierStatusOptions}
-                                onChange={(e) =>
-                                    setAddForm({
-                                        ...addForm,
-                                        status: e.target.value as BackendSupplierStatus,
-                                    })
-                                }
-                            />
-                        </div>
-                    </div>
-
-                    <div className="border-t border-slate-200 pt-4">
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                            <div className="md:col-span-4">
-                                <AdminInput
-                                    label="Người đại diện liên hệ"
-                                    placeholder="Ví dụ: Nguyễn Văn A"
-                                    value={addForm.contactPerson}
-                                    onChange={(e) =>
-                                        setAddForm({ ...addForm, contactPerson: e.target.value })
-                                    }
-                                />
-                            </div>
-                            <div className="md:col-span-4">
-                                <AdminInput
-                                    label="Số điện thoại liên hệ"
-                                    type="tel"
-                                    placeholder="0901234567 hoặc +84..."
-                                    value={addForm.phoneNumber}
-                                    error={addValidation.errors.phoneNumber}
-                                    onBlur={() => addValidation.handleBlur('phoneNumber', addForm)}
-                                    onChange={(e) => {
-                                        addValidation.clearFieldError('phoneNumber');
-                                        setAddForm({ ...addForm, phoneNumber: e.target.value });
-                                    }}
-                                    className="font-mono tabular-nums"
-                                />
-                            </div>
-                            <div className="md:col-span-4">
-                                <AdminInput
-                                    label="Email chính thức"
-                                    required
-                                    type="email"
-                                    placeholder="contact@nhacungcap.vn"
-                                    value={addForm.email}
-                                    error={addValidation.errors.email}
-                                    onBlur={() => addValidation.handleBlur('email', addForm)}
-                                    onChange={(e) => {
-                                        addValidation.clearFieldError('email');
-                                        setAddForm({ ...addForm, email: e.target.value });
-                                    }}
-                                />
-                            </div>
-                            <div className="md:col-span-12">
-                                <AdminTextarea
-                                    label="Địa chỉ trụ sở / Kho xuất hàng"
-                                    rows={3}
-                                    placeholder="Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành phố..."
-                                    value={addForm.address}
-                                    onChange={(e) => setAddForm({ ...addForm, address: e.target.value })}
-                                />
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                {renderSupplierFormFields(addForm, (updater) => setAddForm((prev) => updater(prev)), addValidation)}
             </AdminModal>
 
             {/* ========================================================================= */}
@@ -1120,122 +1129,18 @@ export default function SupplierList() {
                             onCancel={() => setIsEditModalOpen(false)}
                             onSubmit={() => {}}
                             submitType="submit"
-                            cancelText="Hủy bỏ"
-                            submitText="Cập nhật nhà cung cấp"
+                            cancelText="Hủy"
+                            submitText="Lưu"
                             isSubmitting={isSubmitting}
                             submittingText="Đang lưu..."
                         />
                     }
                 >
-                    <div className="space-y-5">
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                            <div className="md:col-span-7">
-                                <AdminInput
-                                    label="Tên nhà cung cấp"
-                                    required
-                                    value={editForm.name}
-                                    error={editValidation.errors.name}
-                                    onBlur={() => editValidation.handleBlur('name', editForm)}
-                                    onChange={(e) => {
-                                        editValidation.clearFieldError('name');
-                                        setEditForm({ ...editForm, name: e.target.value });
-                                    }}
-                                />
-                            </div>
-                            <div className="md:col-span-5">
-                                <AdminInput
-                                    label="Mã nhà cung cấp"
-                                    required
-                                    value={editForm.code}
-                                    error={editValidation.errors.code}
-                                    onBlur={() => editValidation.handleBlur('code', editForm)}
-                                    onChange={(e) => {
-                                        editValidation.clearFieldError('code');
-                                        setEditForm({
-                                            ...editForm,
-                                            code: e.target.value.toUpperCase(),
-                                        });
-                                    }}
-                                    className="font-mono uppercase font-semibold tabular-nums"
-                                />
-                            </div>
-                            <div className="md:col-span-6">
-                                <AdminInput
-                                    label="Mã số thuế doanh nghiệp (MST)"
-                                    value={editForm.taxCode}
-                                    onChange={(e) =>
-                                        setEditForm({ ...editForm, taxCode: e.target.value })
-                                    }
-                                    className="font-mono tabular-nums"
-                                />
-                            </div>
-                            <div className="md:col-span-6">
-                                <AdminSelect
-                                    label="Trạng thái hoạt động"
-                                    value={editForm.status}
-                                    options={supplierStatusOptions}
-                                    onChange={(e) =>
-                                        setEditForm({
-                                            ...editForm,
-                                            status: e.target.value as BackendSupplierStatus,
-                                        })
-                                    }
-                                />
-                            </div>
-                        </div>
-
-                        <div className="border-t border-slate-200 pt-4">
-                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                                <div className="md:col-span-4">
-                                    <AdminInput
-                                        label="Người đại diện liên hệ"
-                                        value={editForm.contactPerson}
-                                        onChange={(e) =>
-                                            setEditForm({ ...editForm, contactPerson: e.target.value })
-                                        }
-                                    />
-                                </div>
-                                <div className="md:col-span-4">
-                                    <AdminInput
-                                        label="Số điện thoại liên hệ"
-                                        type="tel"
-                                        value={editForm.phoneNumber}
-                                        error={editValidation.errors.phoneNumber}
-                                        onBlur={() => editValidation.handleBlur('phoneNumber', editForm)}
-                                        onChange={(e) => {
-                                            editValidation.clearFieldError('phoneNumber');
-                                            setEditForm({ ...editForm, phoneNumber: e.target.value });
-                                        }}
-                                        className="font-mono tabular-nums"
-                                    />
-                                </div>
-                                <div className="md:col-span-4">
-                                    <AdminInput
-                                        label="Email chính thức"
-                                        required
-                                        type="email"
-                                        value={editForm.email}
-                                        error={editValidation.errors.email}
-                                        onBlur={() => editValidation.handleBlur('email', editForm)}
-                                        onChange={(e) => {
-                                            editValidation.clearFieldError('email');
-                                            setEditForm({ ...editForm, email: e.target.value });
-                                        }}
-                                    />
-                                </div>
-                                <div className="md:col-span-12">
-                                    <AdminTextarea
-                                        label="Địa chỉ trụ sở / Kho xuất hàng"
-                                        rows={3}
-                                        value={editForm.address}
-                                        onChange={(e) =>
-                                            setEditForm({ ...editForm, address: e.target.value })
-                                        }
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    {renderSupplierFormFields(
+                        editForm,
+                        (updater) => setEditForm((prev) => (prev ? { ...prev, ...updater(prev) } : null)),
+                        editValidation
+                    )}
                 </AdminModal>
             )}
 
@@ -1264,26 +1169,24 @@ export default function SupplierList() {
                             <span className="text-xs text-slate-500 tabular-nums">
                                 Ngày tạo: <strong className="font-medium text-slate-700">{selectedSupplier.createdDate}</strong>
                             </span>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2.5">
                                 <AdminButton
                                     type="button"
                                     variant="secondary"
-                                    size="sm"
+                                    onClick={() => setIsDetailModalOpen(false)}
+                                >
+                                    Đóng
+                                </AdminButton>
+                                <AdminButton
+                                    type="button"
+                                    variant="primary"
                                     onClick={() => {
                                         setIsDetailModalOpen(false);
                                         handleOpenEdit(selectedSupplier);
                                     }}
                                     icon={Edit}
                                 >
-                                    Chỉnh sửa hồ sơ
-                                </AdminButton>
-                                <AdminButton
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={() => setIsDetailModalOpen(false)}
-                                >
-                                    Đóng
+                                    Chỉnh sửa
                                 </AdminButton>
                             </div>
                         </AdminModalFooter>
@@ -1471,8 +1374,8 @@ export default function SupplierList() {
                     statusTargetSupplier
                         ? `Bạn có chắc chắn muốn chuyển trạng thái nhà cung cấp "${statusTargetSupplier.name
                         }" sang ${statusTargetSupplier.status === 'ACTIVE'
-                            ? 'Ngừng hợp tác (INACTIVE)'
-                            : 'Đang hợp tác (ACTIVE)'
+                            ? 'Ngừng hợp tác'
+                            : 'Đang hợp tác'
                         }?`
                         : ''
                 }

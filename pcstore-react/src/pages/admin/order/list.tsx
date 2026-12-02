@@ -1553,15 +1553,6 @@ export default function OrderList() {
                         <Download className="w-4 h-4 text-slate-500" />
                         <span>Xuất CSV</span>
                     </button>
-
-                    <button
-                        type="button"
-                        onClick={handleOpenCreateModal}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
-                    >
-                        <Plus className="w-4 h-4" />
-                        <span>Tạo đơn hàng mới</span>
-                    </button>
                 </div>
             </div>
 
@@ -1577,11 +1568,10 @@ export default function OrderList() {
                                 setStatusFilter(tab.key);
                                 setCurrentPage(1);
                             }}
-                            className={`pb-2.5 text-sm font-medium whitespace-nowrap border-b-2 -mb-px transition-colors cursor-pointer focus-visible:outline-none focus-visible:text-blue-600 ${
-                                isActive
-                                    ? 'border-blue-600 text-blue-600'
-                                    : 'border-transparent text-slate-500 hover:text-slate-900'
-                            }`}
+                            className={`pb-2.5 text-sm font-medium whitespace-nowrap border-b-2 -mb-px transition-colors cursor-pointer focus-visible:outline-none focus-visible:text-blue-600 ${isActive
+                                ? 'border-blue-600 text-blue-600'
+                                : 'border-transparent text-slate-500 hover:text-slate-900'
+                                }`}
                         >
                             {tab.label}
                         </button>
@@ -1607,6 +1597,16 @@ export default function OrderList() {
                     values={filterValues}
                     onFilterChange={handleFilterChange}
                     onReset={handleResetFilters}
+                    actions={
+                        <button
+                            type="button"
+                            onClick={handleOpenCreateModal}
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                        >
+                            <Plus className="w-3.5 h-3.5 text-white" />
+                            <span>Tạo đơn hàng mới</span>
+                        </button>
+                    }
                 />
 
                 {/* Error banner if any */}
@@ -1881,11 +1881,10 @@ export default function OrderList() {
                                                             <span className="text-slate-400 text-xs">Đang tải...</span>
                                                         ) : detailStockMap[item.productId] !== undefined ? (
                                                             <span
-                                                                className={`font-semibold ${
-                                                                    detailStockMap[item.productId] < item.quantity
-                                                                        ? 'text-rose-600'
-                                                                        : 'text-emerald-700'
-                                                                }`}
+                                                                className={`font-semibold ${detailStockMap[item.productId] < item.quantity
+                                                                    ? 'text-rose-600'
+                                                                    : 'text-emerald-700'
+                                                                    }`}
                                                                 title={
                                                                     detailStockMap[item.productId] < item.quantity
                                                                         ? `Không đủ hàng (thiếu ${item.quantity - detailStockMap[item.productId]})`
@@ -1966,7 +1965,6 @@ export default function OrderList() {
                 isOpen={isCreateModalOpen}
                 onClose={() => setIsCreateModalOpen(false)}
                 title="Tạo đơn hàng mới"
-                subtitle="Dành cho nhân viên bán hàng tại quầy (POS) hoặc đặt hàng trực tuyến cho khách"
                 size="2xl"
                 tabs={createTabs}
                 activeTab={activeCreateTab}
@@ -1986,13 +1984,13 @@ export default function OrderList() {
                             )}
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2.5">
                             <AdminButton
                                 type="button"
                                 variant="secondary"
                                 onClick={() => setIsCreateModalOpen(false)}
                             >
-                                Hủy bỏ
+                                Hủy
                             </AdminButton>
 
                             {activeCreateTab !== 'summary' ? (
@@ -2016,7 +2014,7 @@ export default function OrderList() {
                                     loading={isSubmitting}
                                     icon={!isSubmitting ? <Check className="w-4 h-4" /> : undefined}
                                 >
-                                    Xác nhận tạo đơn hàng
+                                    Thêm
                                 </AdminButton>
                             )}
                         </div>
@@ -2027,45 +2025,20 @@ export default function OrderList() {
                 {activeCreateTab === 'customer' && (
                     <div className="space-y-5">
                         {/* Order Type Selection */}
-                        <div className="space-y-2">
-                            <AdminLabel>Loại hình đơn hàng</AdminLabel>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <button
-                                    type="button"
-                                    onClick={() => setCreateForm((prev) => ({ ...prev, type: 'IN_STORE' }))}
-                                    className={`p-3 rounded-md border text-left transition-colors cursor-pointer flex items-center gap-3 ${
-                                        createForm.type === 'IN_STORE'
-                                            ? 'bg-blue-50 text-blue-900 border-blue-600'
-                                            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
-                                    }`}
-                                >
-                                    <Store className={`w-4 h-4 shrink-0 ${createForm.type === 'IN_STORE' ? 'text-blue-600' : 'text-slate-400'}`} />
-                                    <div>
-                                        <div className="font-semibold text-xs">Bán lẻ tại quầy (IN_STORE)</div>
-                                        <div className="text-[11px] text-slate-500">
-                                            Khách nhận máy ngay tại cửa hàng
-                                        </div>
-                                    </div>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() => setCreateForm((prev) => ({ ...prev, type: 'ONLINE' }))}
-                                    className={`p-3 rounded-md border text-left transition-colors cursor-pointer flex items-center gap-3 ${
-                                        createForm.type === 'ONLINE'
-                                            ? 'bg-blue-50 text-blue-900 border-blue-600'
-                                            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
-                                    }`}
-                                >
-                                    <Globe className={`w-4 h-4 shrink-0 ${createForm.type === 'ONLINE' ? 'text-blue-600' : 'text-slate-400'}`} />
-                                    <div>
-                                        <div className="font-semibold text-xs">Đặt trực tuyến & Giao tận nơi (ONLINE)</div>
-                                        <div className="text-[11px] text-slate-500">
-                                            Đóng gói gửi chuyển phát nhanh
-                                        </div>
-                                    </div>
-                                </button>
-                            </div>
+                        <div>
+                            <AdminSelect
+                                label="Loại hình đơn hàng"
+                                value={createForm.type}
+                                onChange={(e) =>
+                                    setCreateForm((prev) => ({
+                                        ...prev,
+                                        type: e.target.value as 'IN_STORE' | 'ONLINE',
+                                    }))
+                                }
+                            >
+                                <option value="IN_STORE">Bán lẻ tại quầy</option>
+                                <option value="ONLINE">Đặt trực tuyến & Giao tận nơi</option>
+                            </AdminSelect>
                         </div>
 
                         {/* Customer Search & Select */}
@@ -2141,12 +2114,11 @@ export default function OrderList() {
                         </div>
 
                         {/* Recipient Details - 12-column form layout */}
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                             <div className="md:col-span-6">
                                 <AdminLabel required>Họ tên người nhận</AdminLabel>
                                 <AdminInput
                                     type="text"
-                                    placeholder="Nguyễn Văn A"
                                     value={createForm.recipientName}
                                     onChange={(e) => setCreateForm({ ...createForm, recipientName: e.target.value })}
                                 />
@@ -2156,7 +2128,6 @@ export default function OrderList() {
                                 <AdminLabel required>Số điện thoại người nhận</AdminLabel>
                                 <AdminInput
                                     type="text"
-                                    placeholder="0987654321"
                                     value={createForm.recipientPhone}
                                     onChange={(e) => setCreateForm({ ...createForm, recipientPhone: e.target.value })}
                                     className="font-mono tabular-nums"
@@ -2168,7 +2139,6 @@ export default function OrderList() {
                                     label="Địa chỉ nhận hàng"
                                     required={createForm.type === 'ONLINE'}
                                     type="text"
-                                    placeholder={createForm.type === 'IN_STORE' ? 'Nhận tại quầy PC Store' : 'Số 123 Đường Cầu Giấy, Hà Nội'}
                                     value={createForm.address}
                                     error={createOrderValidation.errors.address}
                                     onBlur={() => createOrderValidation.handleBlur('address', createForm)}
@@ -2183,7 +2153,6 @@ export default function OrderList() {
                                 <AdminLabel>Ghi chú đơn hàng</AdminLabel>
                                 <AdminTextarea
                                     rows={2}
-                                    placeholder="Giao hàng buổi sáng, kiểm hàng trước khi thanh toán..."
                                     value={createForm.note}
                                     onChange={(e) => setCreateForm({ ...createForm, note: e.target.value })}
                                 />
@@ -2205,124 +2174,120 @@ export default function OrderList() {
                                 onClick={() => setIsProductPickerOpen(true)}
                                 icon={<Plus className="w-3.5 h-3.5" />}
                             >
-                                Thêm linh kiện / sản phẩm
+                                Thêm sản phẩm
                             </AdminButton>
                         </div>
 
                         <div data-field-error={createOrderValidation.errors.items ? 'true' : undefined}>
-                        {createForm.items.length === 0 ? (
-                            <div className={`p-8 text-center border border-dashed rounded-md space-y-3 ${createOrderValidation.errors.items ? 'border-red-500' : 'border-slate-300'}`}>
-                                <div className="p-2.5 bg-slate-100 rounded-md w-fit mx-auto text-slate-400">
-                                    <Boxes className="w-6 h-6" />
+                            {createForm.items.length === 0 ? (
+                                <div className={`p-8 text-center border border-dashed rounded-md space-y-3 ${createOrderValidation.errors.items ? 'border-red-500' : 'border-slate-300'}`}>
+                                    <div className="p-2.5 bg-slate-100 rounded-md w-fit mx-auto text-slate-400">
+                                        <Boxes className="w-6 h-6" />
+                                    </div>
+                                    <div>
+                                        <p className="text-sm font-medium text-slate-700">Chưa có sản phẩm nào trong đơn</p>
+                                    </div>
+                                    <AdminButton
+                                        type="button"
+                                        variant="primary"
+                                        onClick={() => {
+                                            createOrderValidation.clearFieldError('items');
+                                            setIsProductPickerOpen(true);
+                                        }}
+                                    >
+                                        Chọn sản phẩm ngay
+                                    </AdminButton>
                                 </div>
-                                <div>
-                                    <p className="text-sm font-medium text-slate-700">Chưa có sản phẩm nào trong đơn</p>
-                                    <p className="text-xs text-slate-500 mt-0.5">
-                                        Nhấn nút &ldquo;Thêm linh kiện / sản phẩm&rdquo; để chọn mặt hàng cho đơn này
-                                    </p>
-                                </div>
-                                <AdminButton
-                                    type="button"
-                                    variant="primary"
-                                    onClick={() => {
-                                        createOrderValidation.clearFieldError('items');
-                                        setIsProductPickerOpen(true);
-                                    }}
-                                >
-                                    Chọn sản phẩm ngay
-                                </AdminButton>
-                            </div>
-                        ) : (
-                            <div className="border border-slate-200 rounded-md overflow-hidden">
-                                <table className="w-full text-left text-sm">
-                                    <thead className="bg-slate-50 text-slate-600 text-xs font-medium border-b border-slate-200">
-                                        <tr>
-                                            <th className="py-2 px-3">Sản phẩm</th>
-                                            <th className="py-2 px-3 w-32">Đơn giá (₫)</th>
-                                            <th className="py-2 px-3 w-24 text-center">Số lượng</th>
-                                            <th className="py-2 px-3 w-28">Giảm giá (₫)</th>
-                                            <th className="py-2 px-3 text-right">Thành tiền</th>
-                                            <th className="py-2 px-2 text-center w-10"></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-200">
-                                        {createForm.items.map((row, index) => (
-                                            <tr key={row.productId} className="hover:bg-slate-50/70">
-                                                <td className="py-2 px-3">
-                                                    <div className="flex items-center gap-2.5">
-                                                        {row.imageUrl ? (
-                                                            <img
-                                                                src={row.imageUrl}
-                                                                alt={row.productName}
-                                                                className="w-9 h-9 object-cover rounded-md border border-slate-200 shrink-0"
-                                                            />
-                                                        ) : (
-                                                            <div className="w-9 h-9 bg-slate-100 text-slate-400 rounded-md border border-slate-200 flex items-center justify-center shrink-0">
-                                                                <Boxes className="w-4 h-4" />
-                                                            </div>
-                                                        )}
-                                                        <div>
-                                                            <p className="font-medium text-slate-900 line-clamp-1">{row.productName}</p>
-                                                            <p className="font-mono text-xs text-slate-500 tabular-nums">Mã: {row.productCode}</p>
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                                <td className="py-2 px-3">
-                                                    <input
-                                                        type="number"
-                                                        value={row.unitPrice}
-                                                        onChange={(e) =>
-                                                            handleChangeFormItem(index, 'unitPrice', Number(e.target.value))
-                                                        }
-                                                        className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
-                                                    />
-                                                </td>
-                                                <td className="py-2 px-3 text-center">
-                                                    <input
-                                                        type="number"
-                                                        min={1}
-                                                        value={row.quantity}
-                                                        onChange={(e) =>
-                                                            handleChangeFormItem(index, 'quantity', Number(e.target.value))
-                                                        }
-                                                        className="w-16 px-2 py-1 text-xs font-mono tabular-nums text-center border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 mx-auto"
-                                                    />
-                                                </td>
-                                                <td className="py-2 px-3">
-                                                    <input
-                                                        type="number"
-                                                        value={row.discountAmount}
-                                                        onChange={(e) =>
-                                                            handleChangeFormItem(index, 'discountAmount', Number(e.target.value))
-                                                        }
-                                                        placeholder="0"
-                                                        className="w-full px-2 py-1 text-xs font-mono tabular-nums text-rose-600 border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
-                                                    />
-                                                </td>
-                                                <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                                                    {formatVND(row.subtotal)}
-                                                </td>
-                                                <td className="py-2 px-2 text-center">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleRemoveProductFromForm(index)}
-                                                        className="p-1 text-slate-400 hover:text-rose-600 rounded-md transition-colors cursor-pointer"
-                                                        title="Xóa dòng này"
-                                                    >
-                                                        <Trash2 className="w-4 h-4" />
-                                                    </button>
-                                                </td>
+                            ) : (
+                                <div className="border border-slate-200 rounded-md overflow-hidden">
+                                    <table className="w-full text-left text-sm">
+                                        <thead className="bg-slate-50 text-slate-600 text-xs font-medium border-b border-slate-200">
+                                            <tr>
+                                                <th className="py-2 px-3">Sản phẩm</th>
+                                                <th className="py-2 px-3 w-32">Đơn giá (₫)</th>
+                                                <th className="py-2 px-3 w-24 text-center">Số lượng</th>
+                                                <th className="py-2 px-3 w-28">Giảm giá (₫)</th>
+                                                <th className="py-2 px-3 text-right">Thành tiền</th>
+                                                <th className="py-2 px-2 text-center w-10"></th>
                                             </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                        {createOrderValidation.errors.items && (
-                            <p role="alert" className="text-xs text-red-600 mt-1 leading-tight">
-                                {createOrderValidation.errors.items}
-                            </p>
-                        )}
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-200">
+                                            {createForm.items.map((row, index) => (
+                                                <tr key={row.productId} className="hover:bg-slate-50/70">
+                                                    <td className="py-2 px-3">
+                                                        <div className="flex items-center gap-2.5">
+                                                            {row.imageUrl ? (
+                                                                <img
+                                                                    src={row.imageUrl}
+                                                                    alt={row.productName}
+                                                                    className="w-9 h-9 object-cover rounded-md border border-slate-200 shrink-0"
+                                                                />
+                                                            ) : (
+                                                                <div className="w-9 h-9 bg-slate-100 text-slate-400 rounded-md border border-slate-200 flex items-center justify-center shrink-0">
+                                                                    <Boxes className="w-4 h-4" />
+                                                                </div>
+                                                            )}
+                                                            <div>
+                                                                <p className="font-medium text-slate-900 line-clamp-1">{row.productName}</p>
+                                                                <p className="font-mono text-xs text-slate-500 tabular-nums">Mã: {row.productCode}</p>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td className="py-2 px-3">
+                                                        <input
+                                                            type="number"
+                                                            value={row.unitPrice}
+                                                            onChange={(e) =>
+                                                                handleChangeFormItem(index, 'unitPrice', Number(e.target.value))
+                                                            }
+                                                            className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
+                                                        />
+                                                    </td>
+                                                    <td className="py-2 px-3 text-center">
+                                                        <input
+                                                            type="number"
+                                                            min={1}
+                                                            value={row.quantity}
+                                                            onChange={(e) =>
+                                                                handleChangeFormItem(index, 'quantity', Number(e.target.value))
+                                                            }
+                                                            className="w-16 px-2 py-1 text-xs font-mono tabular-nums text-center border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 mx-auto"
+                                                        />
+                                                    </td>
+                                                    <td className="py-2 px-3">
+                                                        <input
+                                                            type="number"
+                                                            value={row.discountAmount}
+                                                            onChange={(e) =>
+                                                                handleChangeFormItem(index, 'discountAmount', Number(e.target.value))
+                                                            }
+                                                            className="w-full px-2 py-1 text-xs font-mono tabular-nums text-rose-600 border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
+                                                        />
+                                                    </td>
+                                                    <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                                                        {formatVND(row.subtotal)}
+                                                    </td>
+                                                    <td className="py-2 px-2 text-center">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleRemoveProductFromForm(index)}
+                                                            className="p-1 text-slate-400 hover:text-rose-600 rounded-md transition-colors cursor-pointer"
+                                                            title="Xóa dòng này"
+                                                        >
+                                                            <Trash2 className="w-4 h-4" />
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                            {createOrderValidation.errors.items && (
+                                <p role="alert" className="text-xs text-red-600 mt-1 leading-tight">
+                                    {createOrderValidation.errors.items}
+                                </p>
+                            )}
                         </div>
 
                         {/* Overall Discount on Order */}
@@ -2340,7 +2305,6 @@ export default function OrderList() {
                                                 discountAmount: Math.max(0, Number(e.target.value) || 0),
                                             })
                                         }
-                                        placeholder="0"
                                         className="font-mono tabular-nums"
                                     />
                                 </div>
@@ -2367,16 +2331,6 @@ export default function OrderList() {
                 {/* TAB 3: SUMMARY & CONFIRM */}
                 {activeCreateTab === 'summary' && (
                     <div className="space-y-5">
-                        <div className="px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-md flex items-center gap-3">
-                            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                            <div>
-                                <h4 className="text-xs font-semibold text-emerald-900">Sẵn sàng khởi tạo đơn hàng</h4>
-                                <p className="text-xs text-emerald-700 mt-0.5">
-                                    Vui lòng kiểm tra lại thông tin khách hàng và danh sách sản phẩm trước khi xác nhận.
-                                </p>
-                            </div>
-                        </div>
-
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div className="space-y-2 text-xs">
                                 <h5 className="font-semibold text-slate-900 uppercase tracking-wider border-b border-slate-200 pb-1.5">
@@ -2441,12 +2395,11 @@ export default function OrderList() {
                 isOpen={isProductPickerOpen}
                 onClose={() => setIsProductPickerOpen(false)}
                 title="Chọn linh kiện & sản phẩm"
-                subtitle="Tìm kiếm theo mã linh kiện, tên sản phẩm để thêm vào đơn"
                 size="lg"
                 footer={
                     <AdminModalFooter
                         onSubmit={() => setIsProductPickerOpen(false)}
-                        submitText="Hoàn tất chọn sản phẩm"
+                        submitText="Xong"
                     />
                 }
             >
@@ -2517,7 +2470,7 @@ export default function OrderList() {
                                             icon={<Plus className="w-3.5 h-3.5" />}
                                             className="!py-1.5 !px-2.5 !text-xs shrink-0"
                                         >
-                                            Thêm vào đơn
+                                            Thêm
                                         </AdminButton>
                                     </div>
                                 ))
@@ -2539,8 +2492,8 @@ export default function OrderList() {
                             onCancel={() => setIsStatusModalOpen(false)}
                             onSubmit={handleConfirmStatusUpdate}
                             isSubmitting={isUpdatingStatus}
-                            cancelText="Hủy bỏ"
-                            submitText="Cập nhật đơn hàng"
+                            cancelText="Hủy"
+                            submitText="Lưu"
                         />
                     }
                 >
@@ -2573,9 +2526,8 @@ export default function OrderList() {
                                         <label
                                             key={st}
                                             onClick={() => setTargetStatus(st)}
-                                            className={`px-3 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
-                                                isSelected ? 'bg-blue-50/70' : 'bg-white hover:bg-slate-50'
-                                            }`}
+                                            className={`px-3 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors ${isSelected ? 'bg-blue-50/70' : 'bg-white hover:bg-slate-50'
+                                                }`}
                                         >
                                             <div className="space-y-0.5 min-w-0">
                                                 <div>{renderOrderStatusIndicator(st)}</div>
@@ -2610,7 +2562,7 @@ export default function OrderList() {
                     message={`Bạn có chắc chắn muốn xóa đơn hàng "${orderToDelete.code}" không?`}
                     description="Hành động này sẽ thực hiện xóa mềm đơn hàng khỏi hệ thống và không thể hoàn tác."
                     confirmText="Xác nhận xóa"
-                    cancelText="Hủy bỏ"
+                    cancelText="Hủy"
                     itemPreview={{
                         title: orderToDelete.code,
                         subtitle: `${orderToDelete.recipientName} · ${formatVND(orderToDelete.finalAmount)}`,
@@ -2704,16 +2656,14 @@ export default function OrderList() {
                                     </span>
                                 ) : (
                                     <span
-                                        className={`inline-flex items-center gap-1.5 font-medium px-2 py-0.5 rounded-md border text-xs ${
-                                            appraisalResult?.isAvailable
-                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                : 'bg-rose-50 text-rose-700 border-rose-200'
-                                        }`}
+                                        className={`inline-flex items-center gap-1.5 font-medium px-2 py-0.5 rounded-md border text-xs ${appraisalResult?.isAvailable
+                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                                            }`}
                                     >
                                         <span
-                                            className={`w-1.5 h-1.5 rounded-full ${
-                                                appraisalResult?.isAvailable ? 'bg-emerald-600' : 'bg-rose-600'
-                                            }`}
+                                            className={`w-1.5 h-1.5 rounded-full ${appraisalResult?.isAvailable ? 'bg-emerald-600' : 'bg-rose-600'
+                                                }`}
                                         />
                                         {appraisalResult?.isAvailable ? 'Đủ hàng trong kho' : 'Không đủ hàng tồn kho'}
                                     </span>
@@ -2796,7 +2746,7 @@ export default function OrderList() {
                                 Ghi chú xử lý
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                                 <div className="md:col-span-4">
                                     <AdminLabel>Nhân viên xử lý</AdminLabel>
                                     <AdminInput

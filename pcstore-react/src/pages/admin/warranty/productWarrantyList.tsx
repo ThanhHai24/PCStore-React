@@ -789,10 +789,10 @@ export default function ProductWarrantyList() {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsExtendOpen(false)}
-                        cancelText="Hủy bỏ"
+                        cancelText="Hủy"
                         onSubmit={handleConfirmExtend}
                         isSubmitting={isExtending}
-                        submitText="Xác nhận gia hạn bảo hành"
+                        submitText="Lưu"
                     />
                 }
             >
@@ -810,7 +810,7 @@ export default function ProductWarrantyList() {
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                         <div className="md:col-span-12">
                             <AdminLabel required>Số ngày gia hạn thêm</AdminLabel>
                             <AdminSelect
@@ -850,11 +850,11 @@ export default function ProductWarrantyList() {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsIntakeOpen(false)}
-                        cancelText="Hủy bỏ"
+                        cancelText="Hủy"
                         onSubmit={() => {}}
                         submitType="submit"
                         isSubmitting={isSubmittingIntake}
-                        submitText="Tạo phiếu tiếp nhận bảo hành"
+                        submitText="Thêm"
                     />
                 }
             >
@@ -882,7 +882,7 @@ export default function ProductWarrantyList() {
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                         <div className="md:col-span-12">
                             <AdminTextarea
                                 label="Mô tả hiện tượng lỗi khách hàng báo"

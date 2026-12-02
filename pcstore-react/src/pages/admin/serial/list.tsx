@@ -942,9 +942,9 @@ export default function ProductSerialList() {
                     <button
                         type="button"
                         onClick={handleOpenScanner}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
                     >
-                        <Zap className="w-4 h-4" />
+                        <Zap className="w-3.5 h-3.5 text-white" />
                         <span>Quét nhanh Barcode</span>
                     </button>
                 }

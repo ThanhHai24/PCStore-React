@@ -448,10 +448,10 @@ export default function SparePartsList() {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsStatusModalOpen(false)}
-                        cancelText="Hủy bỏ"
+                        cancelText="Hủy"
                         onSubmit={handleConfirmStatus}
                         isSubmitting={isUpdating}
-                        submitText="Lưu linh kiện thay thế"
+                        submitText="Lưu"
                     />
                 }
             >
@@ -481,7 +481,7 @@ export default function SparePartsList() {
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
                         <div className="md:col-span-12">
                             <AdminLabel required>Trạng thái mới của linh kiện</AdminLabel>
                             <AdminSelect

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { AlertTriangle, Trash2, AlertCircle, CheckCircle2, X, Loader2 } from 'lucide-react';
-import { renderIconNode } from './formElements';
+import { AlertTriangle, Trash2, AlertCircle, CheckCircle2, X } from 'lucide-react';
+import { AdminButton, renderIconNode } from './formElements';
 
 export type ConfirmVariant = 'danger' | 'warning' | 'info' | 'primary' | 'success';
 
@@ -35,7 +35,7 @@ export const AdminConfirmModal: React.FC<AdminConfirmModalProps> = ({
     message,
     description,
     confirmText = 'Xác nhận',
-    cancelText = 'Hủy bỏ',
+    cancelText = 'Hủy',
     variant = 'danger',
     icon: CustomIcon,
     isLoading = false,
@@ -169,23 +169,31 @@ export const AdminConfirmModal: React.FC<AdminConfirmModalProps> = ({
 
                 {/* Compact Footer */}
                 <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 rounded-b-md">
-                    <button
+                    <AdminButton
                         type="button"
+                        variant="secondary"
                         onClick={onClose}
                         disabled={busy}
-                        className="border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 rounded-md px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
                     >
                         {cancelText}
-                    </button>
-                    <button
+                    </AdminButton>
+                    <AdminButton
                         type="button"
+                        variant={variant === 'danger' ? 'danger' : 'primary'}
                         onClick={onConfirm}
                         disabled={busy}
-                        className={`rounded-md px-3.5 py-2 text-sm font-medium text-white transition-colors inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-1 ${variantConfig.confirmBtn}`}
+                        isLoading={busy}
+                        loadingText="Đang xử lý..."
+                        className={
+                            variant === 'warning'
+                                ? '!bg-amber-600 hover:!bg-amber-700 !border-amber-600 focus-visible:ring-amber-600'
+                                : variant === 'success'
+                                    ? '!bg-emerald-600 hover:!bg-emerald-700 !border-emerald-600 focus-visible:ring-emerald-600'
+                                    : ''
+                        }
                     >
-                        {busy && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
-                        <span>{busy ? 'Đang xử lý...' : confirmText}</span>
-                    </button>
+                        {confirmText}
+                    </AdminButton>
                 </div>
             </div>
         </div>

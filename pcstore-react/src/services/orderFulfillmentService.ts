@@ -1,6 +1,5 @@
 import { adminOrderService } from './adminOrderService';
 import { adminGoodsReceiptService } from './adminGoodsReceiptService';
-import { adminProductService } from './adminProductService';
 import { deliveryService, type DeliveryResponse, type DeliveryStatus } from './deliveryService';
 import type { OrderResponse, OrderStatus } from '../types/adminOrder';
 import type {
@@ -11,104 +10,216 @@ import type {
   CarrierTrackingEvent,
 } from '../types/orderFulfillment';
 
-const STORAGE_KEY = 'pcstore_order_fulfillment_records_v2';
-const LEGACY_STORAGE_KEY = 'pcstore_order_fulfillment_records_v1';
+const LEGACY_STORAGE_KEYS = [
+  'pcstore_order_fulfillment_records_v1',
+  'pcstore_order_fulfillment_records_v2',
+];
+
+// In-memory session cache derived strictly from Backend OrderResponse & DeliveryResponse
+const fulfillmentCache = new Map<number, OrderFulfillmentRecord>();
+
+// Clear any legacy localStorage mock caches on module load
+try {
+  LEGACY_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+} catch {
+  // ignore storage access errors
+}
+
+function extractAssignedSerialsFromOrder(order: OrderResponse): AssignedOrderSerialItem[] {
+  const result: AssignedOrderSerialItem[] = [];
+  const serialStatus: AssignedOrderSerialItem['status'] =
+    order.status === 'COMPLETED'
+      ? 'SOLD'
+      : order.status === 'DELIVERING'
+      ? 'PACKED'
+      : 'ASSIGNED';
+
+  (order.items || []).forEach((item) => {
+    (item.serialNumbers || []).forEach((sn, idx) => {
+      result.push({
+        id: `${order.id}-${item.id}-${sn}-${idx}`,
+        orderId: order.id,
+        orderCode: order.code,
+        orderItemId: item.id,
+        productId: item.productId,
+        productName: item.productName,
+        productCode: item.productCode,
+        productPrice: item.unitPrice,
+        serialNumber: sn,
+        receiptDate: order.lastModifiedDate || order.createdDate || '',
+        assignedAt: order.lastModifiedDate || order.createdDate || new Date().toISOString(),
+        assignedBy: 'Hệ thống',
+        status: serialStatus,
+      });
+    });
+  });
+
+  return result;
+}
+
+function areAllItemsAssignedSerials(order: OrderResponse): boolean {
+  const items = order.items || [];
+  if (items.length === 0) return false;
+  return items.every((item) => (item.serialNumbers?.length || 0) >= item.quantity);
+}
+
+/**
+ * Chuyển trạng thái vận đơn đúng theo máy trạng thái BE:
+ * PICKED_UP -> IN_TRANSIT -> DELIVERED (không nhảy thẳng PICKED_UP -> DELIVERED)
+ * PICKED_UP / IN_TRANSIT -> RETURNED
+ */
+async function transitionDeliveryToTarget(
+  delivery: DeliveryResponse,
+  targetStatus: DeliveryStatus
+): Promise<DeliveryResponse> {
+  if (delivery.status === targetStatus) {
+    return delivery;
+  }
+  let current = delivery;
+  if (targetStatus === 'DELIVERED' && current.status === 'PICKED_UP') {
+    current = await deliveryService.updateDeliveryStatus(current.id, 'IN_TRANSIT');
+  }
+  if (current.status === targetStatus) {
+    return current;
+  }
+  return deliveryService.updateDeliveryStatus(current.id, targetStatus);
+}
+
+function deriveFulfillmentStatusFromOrder(order: OrderResponse): {
+  fulfillmentStatus: OrderFulfillmentStatus;
+  stage: 1 | 2 | 3 | 4;
+  stageName: string;
+} {
+  switch (order.status) {
+    case 'PENDING':
+      return {
+        fulfillmentStatus: 'PENDING_REVIEW',
+        stage: 2,
+        stageName: 'GĐ 2: Thẩm định đơn hàng',
+      };
+    case 'CONFIRMED':
+      return {
+        fulfillmentStatus: 'READY_TO_PACK',
+        stage: 3,
+        stageName: 'GĐ 3: Chờ kho soạn hàng & Đóng gói',
+      };
+    case 'DELIVERING':
+      if (areAllItemsAssignedSerials(order)) {
+        return {
+          fulfillmentStatus: 'PACKED_WAITING_HANDOVER',
+          stage: 3,
+          stageName: 'GĐ 3: Đóng gói hoàn tất - Chờ bàn giao ĐVVC',
+        };
+      }
+      return {
+        fulfillmentStatus: 'PACKING_IN_PROGRESS',
+        stage: 3,
+        stageName: 'GĐ 3: Soạn hàng FIFO & Đóng gói',
+      };
+    case 'COMPLETED':
+      return {
+        fulfillmentStatus: 'COMPLETED',
+        stage: 4,
+        stageName: 'GĐ 4: Hoàn tất quy trình bán hàng',
+      };
+    case 'CANCELLED':
+    case 'REJECTED':
+    case 'RETURNED':
+      return {
+        fulfillmentStatus: 'OUT_OF_STOCK_CANCELLED',
+        stage: 2,
+        stageName: 'GĐ 2: Đã hủy / Từ chối đơn',
+      };
+    default:
+      return {
+        fulfillmentStatus: 'PENDING_REVIEW',
+        stage: 2,
+        stageName: 'GĐ 2: Thẩm định đơn hàng',
+      };
+  }
+}
 
 export const orderFulfillmentService = {
   /**
-   * Lấy danh sách hồ sơ fulfillment từ Storage, kết hợp đồng bộ đơn từ Backend (không seed dữ liệu mẫu)
+   * Lấy danh sách hồ sơ fulfillment hiện tại trong bộ nhớ phiên (đồng bộ từ Backend)
    */
   getFulfillments(): OrderFulfillmentRecord[] {
-    try {
-      localStorage.removeItem(LEGACY_STORAGE_KEY);
-      const data = localStorage.getItem(STORAGE_KEY);
-      if (!data) {
-        return [];
-      }
-      return JSON.parse(data) as OrderFulfillmentRecord[];
-    } catch {
-      return [];
-    }
-  },
-
-  /**
-   * Lưu danh sách hồ sơ fulfillment vào Storage
-   */
-  saveFulfillments(records: OrderFulfillmentRecord[]): void {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-    } catch (e) {
-      console.error('Không thể lưu hồ sơ fulfillment vào localStorage', e);
-    }
+    return Array.from(fulfillmentCache.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
   },
 
   /**
    * Lấy chi tiết hồ sơ fulfillment theo Order ID hoặc Code
    */
   getFulfillmentByOrderId(idOrCode: number | string): OrderFulfillmentRecord | undefined {
-    const list = this.getFulfillments();
-    return list.find((r) => r.orderId === Number(idOrCode) || r.orderCode === String(idOrCode));
+    const numId = Number(idOrCode);
+    if (!Number.isNaN(numId) && fulfillmentCache.has(numId)) {
+      return fulfillmentCache.get(numId);
+    }
+    const strCode = String(idOrCode);
+    for (const rec of fulfillmentCache.values()) {
+      if (rec.orderCode === strCode) return rec;
+    }
+    return undefined;
   },
 
   /**
    * Xóa hồ sơ fulfillment khi đơn hàng bị xóa khỏi hệ thống
    */
   removeFulfillmentRecord(idOrCode: number | string): void {
-    const list = this.getFulfillments();
-    const updated = list.filter((r) => r.orderId !== Number(idOrCode) && r.orderCode !== String(idOrCode));
-    this.saveFulfillments(updated);
+    const numId = Number(idOrCode);
+    if (!Number.isNaN(numId)) {
+      fulfillmentCache.delete(numId);
+    }
+    const strCode = String(idOrCode);
+    for (const [key, rec] of fulfillmentCache.entries()) {
+      if (rec.orderCode === strCode) {
+        fulfillmentCache.delete(key);
+      }
+    }
   },
 
   /**
-   * Đảm bảo một đơn hàng có hồ sơ fulfillment trong hệ thống (tạo mới nếu chưa có)
+   * Đồng bộ hồ sơ fulfillment từ dữ liệu OrderResponse thật của Backend
    */
   ensureFulfillmentRecord(order: OrderResponse): OrderFulfillmentRecord {
-    const list = this.getFulfillments();
-    const existing = list.find((r) => r.orderId === order.id || r.orderCode === order.code);
+    const existing = fulfillmentCache.get(order.id);
+    const derived = deriveFulfillmentStatusFromOrder(order);
+    const assignedFromBackend = extractAssignedSerialsFromOrder(order);
+
     if (existing) {
-      if (existing.backendStatus !== order.status) {
-        existing.backendStatus = order.status;
-        if (order.status === 'CONFIRMED' && existing.stage < 3) {
-          existing.stage = 3;
-          existing.stageName = 'GĐ 3: Soạn hàng FIFO & Đóng gói';
-          existing.fulfillmentStatus = 'READY_TO_PACK';
-        } else if (order.status === 'DELIVERING' && existing.stage < 3) {
-          existing.stage = 3;
-          existing.stageName = 'GĐ 3: Soạn hàng FIFO & Đóng gói';
-          existing.fulfillmentStatus = 'PACKING_IN_PROGRESS';
-        } else if (order.status === 'COMPLETED') {
-          existing.stage = 4;
-          existing.stageName = 'GĐ 4: Vận chuyển & Giao nhận';
-          existing.fulfillmentStatus = 'COMPLETED';
-        } else if (order.status === 'CANCELLED') {
-          existing.fulfillmentStatus = 'OUT_OF_STOCK_CANCELLED';
-        }
-        this.saveFulfillments(list);
-      }
-      return existing;
+      // Giữ lại thông tin vận đơn nếu đã được đồng bộ từ /api/deliveries cho đơn DELIVERING
+      const hasCarrierHandover = Boolean(existing.carrierInfo) && order.status === 'DELIVERING';
+      const nextStatus: OrderFulfillmentStatus = hasCarrierHandover
+        ? existing.fulfillmentStatus
+        : derived.fulfillmentStatus;
+      const nextStage: 1 | 2 | 3 | 4 = hasCarrierHandover ? existing.stage : derived.stage;
+      const nextStageName = hasCarrierHandover ? existing.stageName : derived.stageName;
+
+      const updated: OrderFulfillmentRecord = {
+        ...existing,
+        orderCode: order.code,
+        orderType: order.type,
+        customerName: order.customerName || order.recipientName,
+        customerPhone: order.customerPhone || order.recipientPhone,
+        customerEmail: order.customerEmail || undefined,
+        recipientName: order.recipientName,
+        recipientPhone: order.recipientPhone,
+        address: order.address,
+        note: order.note || undefined,
+        totalAmount: order.totalAmount,
+        finalAmount: order.finalAmount,
+        backendStatus: order.status,
+        stage: nextStage,
+        stageName: nextStageName,
+        fulfillmentStatus: nextStatus,
+        assignedSerials:
+          assignedFromBackend.length > 0 ? assignedFromBackend : existing.assignedSerials,
+      };
+      fulfillmentCache.set(order.id, updated);
+      return updated;
     }
-
-    const initialStatus: OrderFulfillmentStatus =
-      order.status === 'PENDING'
-        ? 'PENDING_REVIEW'
-        : order.status === 'CONFIRMED'
-        ? 'READY_TO_PACK'
-        : order.status === 'DELIVERING'
-        ? 'PACKING_IN_PROGRESS'
-        : order.status === 'COMPLETED'
-        ? 'COMPLETED'
-        : order.status === 'CANCELLED'
-        ? 'OUT_OF_STOCK_CANCELLED'
-        : 'PENDING_REVIEW';
-
-    const stage =
-      initialStatus === 'PENDING_REVIEW' || initialStatus === 'OUT_OF_STOCK_CANCELLED'
-        ? 2
-        : initialStatus === 'READY_TO_PACK' || initialStatus === 'PACKING_IN_PROGRESS'
-        ? 3
-        : 4;
-
-    const stageName = stage === 2 ? 'GĐ 2: Thẩm định đơn hàng' : stage === 3 ? 'GĐ 3: Soạn hàng FIFO & Đóng gói' : 'GĐ 4: Vận chuyển & Giao nhận';
 
     const newRecord: OrderFulfillmentRecord = {
       orderId: order.id,
@@ -124,11 +235,11 @@ export const orderFulfillmentService = {
       totalAmount: order.totalAmount,
       finalAmount: order.finalAmount,
       createdAt: order.createdDate || new Date().toISOString(),
-      stage,
-      stageName,
-      fulfillmentStatus: initialStatus,
+      stage: derived.stage,
+      stageName: derived.stageName,
+      fulfillmentStatus: derived.fulfillmentStatus,
       backendStatus: order.status,
-      assignedSerials: [],
+      assignedSerials: assignedFromBackend,
       carrierTimeline: [
         {
           id: `evt-${order.id}-init`,
@@ -141,13 +252,13 @@ export const orderFulfillmentService = {
       ],
     };
 
-    const updated = [newRecord, ...list];
-    this.saveFulfillments(updated);
+    fulfillmentCache.set(order.id, newRecord);
     return newRecord;
   },
 
   /**
-   * GIAI ĐOẠN 2 - BƯỚC 2: Kiểm tra số lượng tồn kho khả dụng của các sản phẩm trong đơn hàng
+   * GIAI ĐOẠN 2 - BƯỚC 2: Kiểm tra số lượng tồn kho khả dụng thực tế từ Backend
+   * (Đếm trực tiếp số serial trạng thái IN_STOCK qua GET /api/product-serials/by-product/{productId})
    */
   async checkStockAvailability(order: OrderResponse): Promise<{
     isAvailable: boolean;
@@ -160,135 +271,89 @@ export const orderFulfillmentService = {
       isSufficient: boolean;
     }[];
   }> {
-    try {
-      const [grRes, prodRes] = await Promise.all([
-        adminGoodsReceiptService.getAllReceipts({ size: 100 }).catch(() => null),
-        adminProductService.getAllProducts({ size: 100 }).catch(() => null),
-      ]);
+    const items = order.items || [];
+    const uniqueProductIds = Array.from(new Set(items.map((it) => it.productId)));
 
-      const serialMap = new Map<number, number>();
-      if (grRes?.content) {
-        grRes.content.forEach((gr) => {
-          (gr.items || []).forEach((it) => {
-            (it.productSerials || []).forEach((ser) => {
-              if (
-                !ser.isTerminated &&
-                !ser.terminated &&
-                (ser.status === 'IN_STOCK' || ser.status === 'GOOD_CONDITION')
-              ) {
-                const count = serialMap.get(ser.productId) || 0;
-                serialMap.set(ser.productId, count + 1);
-              }
-            });
-          });
+    const stockEntries = await Promise.all(
+      uniqueProductIds.map(async (productId) => {
+        const res = await adminGoodsReceiptService.getActiveSerialsByProduct(productId, {
+          status: 'IN_STOCK',
+          page: 0,
+          size: 1,
         });
-      }
+        return [productId, Number(res.totalElements ?? res.content?.length ?? 0)] as const;
+      })
+    );
 
-      const itemsCheck = (order.items || []).map((item) => {
-        // Fallback default stock to make sure realistic values show
-        let inStockQty = serialMap.get(item.productId);
-        if (inStockQty === undefined) {
-          // If no receipts exist, estimate mock available stock (at least 5 for demo)
-          inStockQty = Math.max(3, item.quantity + 4);
-        }
-        const isSufficient = inStockQty >= item.quantity;
-        return {
-          productId: item.productId,
-          productName: item.productName,
-          productCode: item.productCode,
-          requestedQty: item.quantity,
-          inStockQty,
-          isSufficient,
-        };
-      });
+    const stockMap = new Map<number, number>(stockEntries);
 
-      const isAvailable = itemsCheck.every((it) => it.isSufficient);
-
+    const itemsCheck = items.map((item) => {
+      const inStockQty = stockMap.get(item.productId) ?? 0;
       return {
-        isAvailable,
-        itemsCheck,
-      };
-    } catch {
-      // Fallback khi offline
-      const itemsCheck = (order.items || []).map((item) => ({
         productId: item.productId,
         productName: item.productName,
         productCode: item.productCode,
         requestedQty: item.quantity,
-        inStockQty: Math.max(3, item.quantity + 2),
-        isSufficient: true,
-      }));
-      return { isAvailable: true, itemsCheck };
-    }
+        inStockQty,
+        isSufficient: inStockQty >= item.quantity,
+      };
+    });
+
+    return {
+      isAvailable: itemsCheck.every((it) => it.isSufficient),
+      itemsCheck,
+    };
   },
 
   /**
    * GIAI ĐOẠN 2 - BƯỚC 3 (NHÁNH CÒN HÀNG):
-   * Nhân viên bán hàng xác nhận đơn đặt hàng, chuyển trạng thái "Chờ đóng gói" và gửi yêu cầu sang kho
+   * Nhân viên bán hàng xác nhận đơn đặt hàng trên Backend và chuyển sang kho đóng gói
    */
   async approveOrderToPackaging(
     orderId: number,
     payload: {
       staffName: string;
       notes?: string;
-      stockCheckResult?: any;
+      stockCheckResult?: unknown;
     }
   ): Promise<OrderFulfillmentRecord> {
-    const list = this.getFulfillments();
-    let record = list.find((r) => r.orderId === orderId);
+    // Bắt buộc đồng bộ Backend trước — nếu BE từ chối sẽ ném lỗi về UI
+    const updatedOrder = await adminOrderService.updateOrderStatus(orderId, 'CONFIRMED');
+    const baseRecord = this.ensureFulfillmentRecord(updatedOrder);
     const now = new Date().toISOString();
 
-    if (!record) {
-      const order = await adminOrderService.getOrderById(orderId);
-      record = this.ensureFulfillmentRecord(order);
-    }
-
     const updatedTimeline: CarrierTrackingEvent[] = [
-      ...record.carrierTimeline,
+      ...baseRecord.carrierTimeline,
       {
         id: `evt-${orderId}-${Date.now()}`,
         timestamp: now,
         statusTitle: 'Bán hàng xác nhận đơn & Gửi yêu cầu đóng gói xuống kho',
-        description: `Nhân viên bán hàng ${payload.staffName} đã thẩm định dữ liệu tồn kho khả dụng đáp ứng đủ. Đơn chuyển trạng thái sang "Chờ đóng gói" và thông tin chi tiết được gửi xuống bộ phận kho. ${payload.notes ? `(Ghi chú: ${payload.notes})` : ''}`,
-        actorRole: 'NHÂN VIÊN KHO',
+        description: `Nhân viên bán hàng ${payload.staffName} đã thẩm định tồn kho khả dụng đáp ứng đủ và xác nhận đơn.${payload.notes ? ` (Ghi chú: ${payload.notes})` : ''}`,
+        actorRole: 'NHÂN VIÊN BÁN HÀNG',
         actorName: payload.staffName,
       },
     ];
 
     const updatedRecord: OrderFulfillmentRecord = {
-      ...record,
+      ...baseRecord,
       stage: 3,
       stageName: 'GĐ 3: Chờ kho soạn hàng & Đóng gói',
       fulfillmentStatus: 'READY_TO_PACK',
-      backendStatus: 'CONFIRMED',
+      backendStatus: updatedOrder.status,
       appraisalStaffName: payload.staffName,
       appraisalAt: now,
       appraisalNotes: payload.notes || 'Tồn kho khả dụng đầy đủ, chuyển yêu cầu đóng gói sang kho.',
-      stockCheckResult: payload.stockCheckResult,
+      stockCheckResult: payload.stockCheckResult as OrderFulfillmentRecord['stockCheckResult'],
       carrierTimeline: updatedTimeline,
     };
 
-    const idx = list.findIndex((r) => r.orderId === orderId);
-    if (idx !== -1) {
-      list[idx] = updatedRecord;
-    } else {
-      list.unshift(updatedRecord);
-    }
-    this.saveFulfillments(list);
-
-    // Đồng bộ sang backend API nếu có kết nối
-    try {
-      await adminOrderService.updateOrderStatus(orderId, 'CONFIRMED');
-    } catch (e) {
-      console.warn('Backend sync updateOrderStatus CONFIRMED warning:', e);
-    }
-
+    fulfillmentCache.set(orderId, updatedRecord);
     return updatedRecord;
   },
 
   /**
    * GIAI ĐOẠN 2 - BƯỚC 3 (NHÁNH HẾT HÀNG):
-   * Nhân viên bán hàng gửi thông báo hết hàng, khách hàng đồng ý hủy đơn -> Cập nhật trạng thái Đã hủy
+   * Nhân viên bán hàng cập nhật hủy đơn trên Backend sau khi khách hàng đồng ý hủy
    */
   async cancelOrderOutOfStock(
     orderId: number,
@@ -298,40 +363,40 @@ export const orderFulfillmentService = {
       customerAgreed: boolean;
     }
   ): Promise<OrderFulfillmentRecord> {
-    const list = this.getFulfillments();
-    let record = list.find((r) => r.orderId === orderId);
-    const now = new Date().toISOString();
-
-    if (!record) {
-      const order = await adminOrderService.getOrderById(orderId);
-      record = this.ensureFulfillmentRecord(order);
+    if (!payload.customerAgreed) {
+      throw new Error('Cần có xác nhận đồng ý hủy đơn từ khách hàng trước khi hủy.');
     }
 
+    // Bắt buộc đồng bộ Backend trước
+    const updatedOrder = await adminOrderService.updateOrderStatus(orderId, 'CANCELLED');
+    const baseRecord = this.ensureFulfillmentRecord(updatedOrder);
+    const now = new Date().toISOString();
+
     const updatedTimeline: CarrierTrackingEvent[] = [
-      ...record.carrierTimeline,
+      ...baseRecord.carrierTimeline,
       {
         id: `evt-${orderId}-${Date.now()}-1`,
         timestamp: now,
         statusTitle: 'Thẩm định tồn kho: Hết hàng tồn khả dụng',
-        description: `Nhân viên bán hàng ${payload.staffName} kiểm tra tồn kho không đủ đáp ứng, đã gửi thông báo hết hàng tới khách hàng và đề xuất hủy đơn.`,
-        actorRole: 'NHÂN VIÊN KHO',
+        description: `Nhân viên bán hàng ${payload.staffName} kiểm tra tồn kho không đủ đáp ứng và đề xuất hủy đơn.`,
+        actorRole: 'NHÂN VIÊN BÁN HÀNG',
         actorName: payload.staffName,
       },
       {
         id: `evt-${orderId}-${Date.now()}-2`,
         timestamp: now,
         statusTitle: 'Khách hàng đồng ý hủy đơn đặt hàng',
-        description: `Khách hàng nhận thông báo từ nhân viên bán hàng và đồng ý xác nhận hủy đơn. Lý do: ${payload.cancellationReason}. Cập nhật trạng thái HỦY ĐƠN trên hệ thống và kết thúc quy trình.`,
+        description: `Lý do: ${payload.cancellationReason}. Đã cập nhật trạng thái HỦY ĐƠN trên hệ thống.`,
         actorRole: 'KHÁCH HÀNG',
       },
     ];
 
     const updatedRecord: OrderFulfillmentRecord = {
-      ...record,
+      ...baseRecord,
       stage: 2,
       stageName: 'GĐ 2: Hết hàng - Đã hủy đơn',
       fulfillmentStatus: 'OUT_OF_STOCK_CANCELLED',
-      backendStatus: 'CANCELLED',
+      backendStatus: updatedOrder.status,
       appraisalStaffName: payload.staffName,
       appraisalAt: now,
       cancellationReason: payload.cancellationReason,
@@ -339,127 +404,59 @@ export const orderFulfillmentService = {
       carrierTimeline: updatedTimeline,
     };
 
-    const idx = list.findIndex((r) => r.orderId === orderId);
-    if (idx !== -1) {
-      list[idx] = updatedRecord;
-    } else {
-      list.unshift(updatedRecord);
-    }
-    this.saveFulfillments(list);
-
-    // Đồng bộ sang backend API
-    try {
-      await adminOrderService.updateOrderStatus(orderId, 'CANCELLED');
-    } catch (e) {
-      console.warn('Backend sync updateOrderStatus CANCELLED warning:', e);
-    }
-
+    fulfillmentCache.set(orderId, updatedRecord);
     return updatedRecord;
   },
 
   /**
    * GIAI ĐOẠN 3 - BƯỚC 2: Lấy hàng theo nguyên tắc "Nhập trước - Xuất trước" (FIFO)
-   * Truy vấn các mã Serial còn trong kho của sản phẩm, sắp xếp theo ngày nhập kho cũ nhất trước
+   * Truy vấn trực tiếp các mã Serial trạng thái IN_STOCK từ Backend, sắp xếp tăng dần theo ngày tạo (createdDate,asc)
    */
-  async getFifoAvailableSerials(productId: number, quantityNeeded = 1): Promise<{
-    serialNumber: string;
-    serialId: number;
-    receiptCode: string;
-    receiptDate: string;
-    warehouseLocation: string;
-    isFifoRecommended: boolean;
-  }[]> {
-    try {
-      const grRes = await adminGoodsReceiptService.getAllReceipts({ size: 100 }).catch(() => null);
-      const candidates: {
-        serialNumber: string;
-        serialId: number;
-        receiptCode: string;
-        receiptDate: string;
-        receiptTimestamp: number;
-        warehouseLocation: string;
-      }[] = [];
+  async getFifoAvailableSerials(
+    productId: number,
+    quantityNeeded = 1
+  ): Promise<
+    {
+      serialNumber: string;
+      serialId: number;
+      receiptCode: string;
+      receiptDate: string;
+      warehouseLocation: string;
+      isFifoRecommended: boolean;
+    }[]
+  > {
+    const fetchSize = Math.max(quantityNeeded + 20, 50);
+    const res = await adminGoodsReceiptService.getActiveSerialsByProduct(productId, {
+      status: 'IN_STOCK',
+      page: 0,
+      size: fetchSize,
+      sort: ['createdDate,asc'],
+    });
 
-      if (grRes?.content) {
-        grRes.content.forEach((gr) => {
-          const recDateStr = gr.receivedAt || gr.createdDate || '2026-01-01';
-          const recTime = new Date(recDateStr).getTime();
-          const formattedDate = new Date(recDateStr).toLocaleDateString('vi-VN');
+    const serials = (res.content || []).filter(
+      (ser) => !ser.isTerminated && !ser.terminated && ser.status === 'IN_STOCK'
+    );
 
-          (gr.items || []).forEach((item) => {
-            (item.productSerials || []).forEach((ser) => {
-              if (
-                ser.productId === productId &&
-                !ser.isTerminated &&
-                !ser.terminated &&
-                (ser.status === 'IN_STOCK' || ser.status === 'GOOD_CONDITION')
-              ) {
-                candidates.push({
-                  serialNumber: ser.serialNumber,
-                  serialId: ser.id,
-                  receiptCode: gr.code,
-                  receiptDate: formattedDate,
-                  receiptTimestamp: recTime,
-                  warehouseLocation: `Kệ ${(ser.id % 4) + 1}-Hàng ${(ser.id % 5) + 1}-Ô ${(ser.id % 10) + 1}`,
-                });
-              }
-            });
-          });
-        });
-      }
+    // Đảm bảo sắp xếp FIFO (nhập sớm nhất lên đầu)
+    serials.sort((a, b) => {
+      const timeA = a.createdDate ? new Date(a.createdDate).getTime() : 0;
+      const timeB = b.createdDate ? new Date(b.createdDate).getTime() : 0;
+      return timeA !== timeB ? timeA - timeB : a.id - b.id;
+    });
 
-      // Sắp xếp theo FIFO: Phiếu nhập cũ nhất (receiptTimestamp nhỏ nhất) lên đầu
-      candidates.sort((a, b) => a.receiptTimestamp - b.receiptTimestamp);
-
-      // Nếu không đủ dữ liệu thật, tạo mock serials theo FIFO mẫu
-      if (candidates.length < quantityNeeded) {
-        const baseDates = [
-          { date: '10/10/2026', time: 1728518400000, receipt: 'GR-2026-0012' },
-          { date: '15/10/2026', time: 1728950400000, receipt: 'GR-2026-0018' },
-          { date: '22/10/2026', time: 1729555200000, receipt: 'GR-2026-0024' },
-          { date: '28/10/2026', time: 1730073600000, receipt: 'GR-2026-0035' },
-        ];
-        for (let i = candidates.length; i < quantityNeeded + 3; i++) {
-          const bd = baseDates[i % baseDates.length];
-          candidates.push({
-            serialNumber: `SN-PROD-${productId}-FIFO-${String(i + 1).padStart(3, '0')}`,
-            serialId: 9000 + i,
-            receiptCode: bd.receipt,
-            receiptDate: bd.date,
-            receiptTimestamp: bd.time,
-            warehouseLocation: `Kệ A${(i % 3) + 1} - Hàng ${(i % 4) + 1} - Ô ${i + 1}`,
-          });
-        }
-      }
-
-      return candidates.map((c, idx) => ({
-        serialNumber: c.serialNumber,
-        serialId: c.serialId,
-        receiptCode: c.receiptCode,
-        receiptDate: c.receiptDate,
-        warehouseLocation: c.warehouseLocation,
-        isFifoRecommended: idx < quantityNeeded, // Đánh dấu gợi ý theo FIFO
-      }));
-    } catch {
-      return [
-        {
-          serialNumber: `SN-PROD-${productId}-FIFO-001`,
-          serialId: 9001,
-          receiptCode: 'GR-2026-0012',
-          receiptDate: '10/10/2026 (Nhập sớm nhất)',
-          warehouseLocation: 'Kệ A1 - Hàng 2 - Ô 03',
-          isFifoRecommended: true,
-        },
-        {
-          serialNumber: `SN-PROD-${productId}-FIFO-002`,
-          serialId: 9002,
-          receiptCode: 'GR-2026-0022',
-          receiptDate: '18/10/2026',
-          warehouseLocation: 'Kệ A1 - Hàng 2 - Ô 04',
-          isFifoRecommended: false,
-        },
-      ];
-    }
+    return serials.map((ser, idx) => {
+      const dateStr = ser.createdDate
+        ? new Date(ser.createdDate).toLocaleDateString('vi-VN')
+        : '---';
+      return {
+        serialNumber: ser.serialNumber,
+        serialId: ser.id,
+        receiptCode: ser.receiptItemId ? `PN-#${ser.receiptItemId}` : 'Kho chính',
+        receiptDate: dateStr,
+        warehouseLocation: 'Kho chính',
+        isFifoRecommended: idx < quantityNeeded,
+      };
+    });
   },
 
   /**
@@ -475,24 +472,36 @@ export const orderFulfillmentService = {
       boxDimensionsCm?: string;
     }
   ): Promise<OrderFulfillmentRecord> {
-    const list = this.getFulfillments();
-    let record = list.find((r) => r.orderId === orderId);
-    const now = new Date().toISOString();
+    const itemSerialsMap: Record<number, string[]> = {};
+    payload.assignedSerials.forEach((s) => {
+      if (s.orderItemId && s.serialNumber) {
+        if (!itemSerialsMap[s.orderItemId]) {
+          itemSerialsMap[s.orderItemId] = [];
+        }
+        itemSerialsMap[s.orderItemId].push(s.serialNumber.trim());
+      }
+    });
 
-    if (!record) {
-      const order = await adminOrderService.getOrderById(orderId);
-      record = this.ensureFulfillmentRecord(order);
+    if (Object.keys(itemSerialsMap).length === 0) {
+      throw new Error('Vui lòng quét đầy đủ mã serial cho các sản phẩm trước khi xác nhận đóng gói.');
     }
 
-    const serialListText = payload.assignedSerials.map((s) => `${s.productName} (SN: ${s.serialNumber} - FIFO ${s.receiptDate})`).join(', ');
+    // Bắt buộc gọi Backend assignSerials trước — nếu serial không hợp lệ / không IN_STOCK sẽ ném lỗi về UI
+    const updatedOrder = await adminOrderService.assignSerials(orderId, itemSerialsMap);
+    const baseRecord = this.ensureFulfillmentRecord(updatedOrder);
+    const now = new Date().toISOString();
+
+    const serialListText = payload.assignedSerials
+      .map((s) => `${s.productName} (SN: ${s.serialNumber})`)
+      .join(', ');
 
     const updatedTimeline: CarrierTrackingEvent[] = [
-      ...record.carrierTimeline,
+      ...baseRecord.carrierTimeline,
       {
         id: `evt-${orderId}-${Date.now()}-pack1`,
         timestamp: now,
         statusTitle: 'Lấy hàng theo nguyên tắc FIFO & Quét mã Serial',
-        description: `Nhân viên kho ${payload.warehouseStaffName} đã lấy các sản phẩm có ngày nhập kho sớm nhất (FIFO) và quét mã định danh duy nhất (Serial) liên kết trực tiếp vào đơn hàng: ${serialListText}.`,
+        description: `Nhân viên kho ${payload.warehouseStaffName} đã gán mã Serial vào đơn hàng: ${serialListText}.`,
         actorRole: 'NHÂN VIÊN KHO',
         actorName: payload.warehouseStaffName,
       },
@@ -500,18 +509,18 @@ export const orderFulfillmentService = {
         id: `evt-${orderId}-${Date.now()}-pack2`,
         timestamp: now,
         statusTitle: 'Đóng gói kiện hàng thành công & Chờ bàn giao ĐVVC',
-        description: `Kiện hàng đã được bọc xốp chống va đập, dán tem niêm phong và phiếu đóng gói. Kích thước: ${payload.boxDimensionsCm || '40x30x20 cm'}, Trọng lượng: ${payload.boxWeightKg || 2.5} kg. Cập nhật trạng thái đơn thành "Đang đóng gói / Chờ bàn giao ĐVVC".`,
+        description: `Kiện hàng đã được đóng gói hoàn tất. Kích thước: ${payload.boxDimensionsCm || '40x30x20 cm'}, Trọng lượng: ${payload.boxWeightKg || 2.5} kg.`,
         actorRole: 'NHÂN VIÊN KHO',
         actorName: payload.warehouseStaffName,
       },
     ];
 
     const updatedRecord: OrderFulfillmentRecord = {
-      ...record,
+      ...baseRecord,
       stage: 3,
-      stageName: 'GĐ 3: Đóng gói hoàn tất',
+      stageName: 'GĐ 3: Đóng gói hoàn tất - Chờ bàn giao ĐVVC',
       fulfillmentStatus: 'PACKED_WAITING_HANDOVER',
-      backendStatus: 'DELIVERING',
+      backendStatus: updatedOrder.status,
       warehouseStaffName: payload.warehouseStaffName,
       packedAt: now,
       packingNotes: payload.packingNotes,
@@ -522,35 +531,7 @@ export const orderFulfillmentService = {
       carrierTimeline: updatedTimeline,
     };
 
-    const idx = list.findIndex((r) => r.orderId === orderId);
-    if (idx !== -1) {
-      list[idx] = updatedRecord;
-    } else {
-      list.unshift(updatedRecord);
-    }
-    this.saveFulfillments(list);
-
-    // Đồng bộ sang backend API (gán serials và cập nhật sang PACKING)
-    try {
-      const itemSerialsMap: Record<number, string[]> = {};
-      payload.assignedSerials.forEach((s) => {
-        if (s.orderItemId && s.serialNumber) {
-          if (!itemSerialsMap[s.orderItemId]) {
-            itemSerialsMap[s.orderItemId] = [];
-          }
-          itemSerialsMap[s.orderItemId].push(s.serialNumber);
-        }
-      });
-
-      if (Object.keys(itemSerialsMap).length > 0) {
-        await adminOrderService.assignSerials(orderId, itemSerialsMap);
-      } else {
-        await adminOrderService.updateOrderStatus(orderId, 'DELIVERING');
-      }
-    } catch (e) {
-      console.warn('Backend sync assignSerials warning:', e);
-    }
-
+    fulfillmentCache.set(orderId, updatedRecord);
     return updatedRecord;
   },
 
@@ -573,14 +554,28 @@ export const orderFulfillmentService = {
       estimatedDeliveryDate?: string;
     }
   ): Promise<OrderFulfillmentRecord> {
-    const list = this.getFulfillments();
-    let record = list.find((r) => r.orderId === orderId);
-    const now = new Date().toISOString();
-
-    if (!record) {
-      const order = await adminOrderService.getOrderById(orderId);
-      record = this.ensureFulfillmentRecord(order);
+    // 1. Tạo hoặc cập nhật vận đơn thật trên Backend (/api/deliveries)
+    const existingDelivery = await deliveryService.getDeliveryByResource('ORDER', orderId);
+    if (existingDelivery) {
+      await deliveryService.updateDeliveryMetadata(existingDelivery.id, {
+        carrierName: payload.carrierName,
+        trackingCode: payload.trackingNumber,
+        shippingFee: payload.shippingFee ?? 0,
+      });
+    } else {
+      await deliveryService.createDelivery({
+        resourceType: 'ORDER',
+        resourceId: orderId,
+        carrierName: payload.carrierName,
+        trackingCode: payload.trackingNumber,
+        shippingFee: payload.shippingFee ?? 0,
+      });
     }
+
+    // 2. Đồng bộ trạng thái bàn giao trên đơn hàng (POST /api/orders/{id}/handover)
+    const updatedOrder = await adminOrderService.handoverToCarrier(orderId);
+    const baseRecord = this.ensureFulfillmentRecord(updatedOrder);
+    const now = new Date().toISOString();
 
     const carrierInfo: CarrierHandoverInfo = {
       carrierName: payload.carrierName,
@@ -597,123 +592,84 @@ export const orderFulfillmentService = {
     };
 
     const updatedTimeline: CarrierTrackingEvent[] = [
-      ...record.carrierTimeline,
+      ...baseRecord.carrierTimeline,
       {
         id: `evt-${orderId}-${Date.now()}-handover`,
         timestamp: now,
         statusTitle: `Bàn giao kiện hàng cho ĐVVC: ${payload.carrierName}`,
-        description: `Nhân viên kho ${payload.handoverStaffName} đã bàn giao kiện hàng hoàn chỉnh cùng chứng từ giao hàng cho đối tác vận chuyển bên ngoài. Mã vận đơn: ${payload.trackingNumber}. Tài xế tiếp nhận: ${payload.driverName || 'Shipper điều phối'} (${payload.driverPhone || 'Tổng đài'}). Trạng thái đơn cập nhật sang "Đã bàn giao cho ĐVVC".`,
+        description: `Nhân viên kho ${payload.handoverStaffName} đã bàn giao kiện hàng cho đối tác vận chuyển. Mã vận đơn: ${payload.trackingNumber}.`,
         actorRole: 'NHÂN VIÊN KHO',
         actorName: payload.handoverStaffName,
-      },
-      {
-        id: `evt-${orderId}-${Date.now()}-carrier1`,
-        timestamp: new Date(Date.now() + 5000).toISOString(),
-        statusTitle: 'ĐVVC tiếp nhận đơn hàng (Dịch vụ ngoài hệ thống)',
-        description: `Đơn vị vận chuyển ${payload.carrierName} tiếp nhận kiện hàng và chứng từ giao hàng từ kho thông qua thông điệp tiếp nhận. Kiện hàng bắt đầu lộ trình phát hàng.`,
-        actorRole: 'ĐƠN VỊ VẬN CHUYỂN',
-        actorName: payload.carrierName,
       },
     ];
 
     const updatedRecord: OrderFulfillmentRecord = {
-      ...record,
+      ...baseRecord,
       stage: 4,
       stageName: 'GĐ 4: Vận chuyển (ĐVVC ngoài)',
       fulfillmentStatus: 'HANDED_OVER_TO_CARRIER',
+      backendStatus: updatedOrder.status,
       carrierInfo,
-      assignedSerials: record.assignedSerials.map((s) => ({ ...s, status: 'HANDED_OVER' })),
+      assignedSerials: baseRecord.assignedSerials.map((s) => ({ ...s, status: 'HANDED_OVER' })),
       carrierTimeline: updatedTimeline,
     };
 
-    const idx = list.findIndex((r) => r.orderId === orderId);
-    if (idx !== -1) {
-      list[idx] = updatedRecord;
-    } else {
-      list.unshift(updatedRecord);
-    }
-    this.saveFulfillments(list);
-
-    // Đồng bộ sang backend API: tạo hoặc cập nhật vận đơn qua /api/deliveries và đồng bộ trạng thái bàn giao
-    try {
-      const existingDelivery = await deliveryService.getDeliveryByResource('ORDER', orderId);
-      if (existingDelivery) {
-        await deliveryService.updateDeliveryMetadata(existingDelivery.id, {
-          carrierName: payload.carrierName,
-          trackingCode: payload.trackingNumber,
-          shippingFee: payload.shippingFee ?? 0,
-        });
-      } else {
-        await deliveryService.createDelivery({
-          resourceType: 'ORDER',
-          resourceId: orderId,
-          carrierName: payload.carrierName,
-          trackingCode: payload.trackingNumber,
-          shippingFee: payload.shippingFee ?? 0,
-        });
-      }
-    } catch (deliveryErr) {
-      console.warn('Backend sync /api/deliveries warning:', deliveryErr);
-    }
-
-    try {
-      await adminOrderService.handoverToCarrier(orderId);
-    } catch (e) {
-      console.warn('Backend sync handoverToCarrier warning:', e);
-    }
-
+    fulfillmentCache.set(orderId, updatedRecord);
     return updatedRecord;
   },
 
   /**
-   * Đồng bộ danh sách vận đơn thực tế từ Backend GET /api/deliveries (resourceType=ORDER)
+   * Đồng bộ danh sách đơn hàng & vận đơn thực tế từ Backend
    */
   async syncFromBackendDeliveries(): Promise<OrderFulfillmentRecord[]> {
-    try {
-      const [deliveryPage, ordersPage] = await Promise.all([
-        deliveryService.getDeliveries({ resourceType: 'ORDER', page: 0, size: 100 }),
-        adminOrderService.getAllOrders({ page: 0, size: 100 }).catch(() => ({ content: [] as OrderResponse[] })),
-      ]);
+    const [deliveryPage, ordersPage] = await Promise.all([
+      deliveryService.getDeliveries({ resourceType: 'ORDER', page: 0, size: 100 }),
+      adminOrderService.getAllOrders({ page: 0, size: 100 }),
+    ]);
 
-      const orderMap = new Map<number, OrderResponse>();
-      (ordersPage?.content || []).forEach((o) => orderMap.set(o.id, o));
+    const orderMap = new Map<number, OrderResponse>();
+    const activeIds = new Set<number>();
+    (ordersPage?.content || []).forEach((o) => {
+      orderMap.set(o.id, o);
+      activeIds.add(o.id);
+      if (o.status === 'CONFIRMED' || o.status === 'DELIVERING' || o.status === 'COMPLETED') {
+        this.ensureFulfillmentRecord(o);
+      }
+    });
 
-      // Đảm bảo các đơn hàng đang đóng gói/giao có hồ sơ fulfillment
-      (ordersPage?.content || []).forEach((o) => {
-        if (o.status === 'CONFIRMED' || o.status === 'DELIVERING' || o.status === 'COMPLETED') {
-          this.ensureFulfillmentRecord(o);
-        }
-      });
+    // Dọn các bản ghi không còn nằm trong danh sách trả về từ Backend
+    for (const cachedId of Array.from(fulfillmentCache.keys())) {
+      if (!activeIds.has(cachedId)) {
+        fulfillmentCache.delete(cachedId);
+      }
+    }
 
-      const list = this.getFulfillments();
-      const mapDeliveryStatus = (st: DeliveryStatus): OrderFulfillmentStatus => {
-        if (st === 'DELIVERED') return 'COMPLETED';
-        if (st === 'IN_TRANSIT') return 'SHIPPING_IN_TRANSIT';
-        if (st === 'RETURNED') return 'OUT_OF_STOCK_CANCELLED';
-        return 'HANDED_OVER_TO_CARRIER';
-      };
+    const mapDeliveryStatus = (st: DeliveryStatus): OrderFulfillmentStatus => {
+      if (st === 'DELIVERED') return 'COMPLETED';
+      if (st === 'IN_TRANSIT') return 'SHIPPING_IN_TRANSIT';
+      if (st === 'RETURNED') return 'OUT_OF_STOCK_CANCELLED';
+      return 'HANDED_OVER_TO_CARRIER';
+    };
 
-      const applyDelivery = (deliv: DeliveryResponse) => {
-        let rec = list.find((r) => r.orderId === deliv.resourceId);
-        if (!rec) {
-          const order = orderMap.get(deliv.resourceId);
-          if (order) {
-            rec = this.ensureFulfillmentRecord(order);
-            list.unshift(rec);
-          } else {
-            return;
-          }
-        }
-        const mappedStatus = mapDeliveryStatus(deliv.status);
-        rec.stage = 4;
-        rec.stageName = mappedStatus === 'COMPLETED'
-          ? 'GĐ 4: Hoàn tất quy trình bán hàng'
-          : 'GĐ 4: Vận chuyển (ĐVVC ngoài)';
-        rec.fulfillmentStatus = mappedStatus;
-        if (deliv.status === 'DELIVERED') {
-          rec.backendStatus = 'COMPLETED';
-        }
-        rec.carrierInfo = {
+    const applyDelivery = (deliv: DeliveryResponse) => {
+      let rec = fulfillmentCache.get(deliv.resourceId);
+      if (!rec) {
+        const order = orderMap.get(deliv.resourceId);
+        if (!order) return;
+        rec = this.ensureFulfillmentRecord(order);
+      }
+
+      const mappedStatus = mapDeliveryStatus(deliv.status);
+      const updated: OrderFulfillmentRecord = {
+        ...rec,
+        stage: 4,
+        stageName:
+          mappedStatus === 'COMPLETED'
+            ? 'GĐ 4: Hoàn tất quy trình bán hàng'
+            : 'GĐ 4: Vận chuyển (ĐVVC ngoài)',
+        fulfillmentStatus: mappedStatus,
+        backendStatus: deliv.status === 'DELIVERED' ? 'COMPLETED' : rec.backendStatus,
+        carrierInfo: {
           ...(rec.carrierInfo || {
             carrierName: deliv.carrierName || 'ĐVVC ngoài',
             trackingNumber: deliv.trackingCode || `VD-${deliv.id}`,
@@ -723,16 +679,13 @@ export const orderFulfillmentService = {
           carrierName: deliv.carrierName || rec.carrierInfo?.carrierName || 'ĐVVC ngoài',
           trackingNumber: deliv.trackingCode || rec.carrierInfo?.trackingNumber || `VD-${deliv.id}`,
           shippingFee: deliv.shippingFee ?? rec.carrierInfo?.shippingFee ?? 0,
-        };
+        },
       };
+      fulfillmentCache.set(deliv.resourceId, updated);
+    };
 
-      deliveryPage.content.forEach(applyDelivery);
-      this.saveFulfillments(list);
-      return list;
-    } catch (e) {
-      console.warn('Backend sync /api/deliveries failed, fallback local cache:', e);
-      return this.getFulfillments();
-    }
+    deliveryPage.content.forEach(applyDelivery);
+    return this.getFulfillments();
   },
 
   /**
@@ -745,22 +698,23 @@ export const orderFulfillmentService = {
     const existing = await deliveryService.getDeliveryByResource('ORDER', orderId);
     if (!existing) return null;
     const updated = await deliveryService.updateDeliveryMetadata(existing.id, payload);
-    const list = this.getFulfillments();
-    const idx = list.findIndex((r) => r.orderId === orderId);
-    if (idx !== -1 && list[idx].carrierInfo) {
-      list[idx].carrierInfo = {
-        ...list[idx].carrierInfo!,
-        carrierName: updated.carrierName || list[idx].carrierInfo!.carrierName,
-        trackingNumber: updated.trackingCode || list[idx].carrierInfo!.trackingNumber,
-        shippingFee: updated.shippingFee,
-      };
-      this.saveFulfillments(list);
+    const rec = fulfillmentCache.get(orderId);
+    if (rec && rec.carrierInfo) {
+      fulfillmentCache.set(orderId, {
+        ...rec,
+        carrierInfo: {
+          ...rec.carrierInfo,
+          carrierName: updated.carrierName || rec.carrierInfo.carrierName,
+          trackingNumber: updated.trackingCode || rec.carrierInfo.trackingNumber,
+          shippingFee: updated.shippingFee,
+        },
+      });
     }
     return updated;
   },
 
   /**
-   * GIAI ĐOẠN 4 - BƯỚC 1 & 2: Cập nhật lộ trình vận chuyển từ đối tác ĐVVC ngoài hệ thống (Webhook / Tra cứu)
+   * GIAI ĐOẠN 4 - BƯỚC 1 & 2: Cập nhật trạng thái vận đơn trên Backend
    */
   async addCarrierTimelineEvent(
     orderId: number,
@@ -771,13 +725,31 @@ export const orderFulfillmentService = {
       fulfillmentStatus?: OrderFulfillmentStatus;
     }
   ): Promise<OrderFulfillmentRecord> {
-    const list = this.getFulfillments();
-    const idx = list.findIndex((r) => r.orderId === orderId);
-    if (idx === -1) throw new Error('Không tìm thấy đơn hàng');
+    const record = fulfillmentCache.get(orderId);
+    if (!record) {
+      throw new Error('Không tìm thấy thông tin đơn hàng cần cập nhật vận đơn.');
+    }
 
-    const record = list[idx];
+    const existingDelivery = await deliveryService.getDeliveryByResource('ORDER', orderId);
+    const targetStatus: DeliveryStatus | null =
+      event.fulfillmentStatus === 'SHIPPING_IN_TRANSIT' ||
+      event.fulfillmentStatus === 'OUT_FOR_DELIVERY'
+        ? 'IN_TRANSIT'
+        : event.fulfillmentStatus === 'DELIVERED_SUCCESS' ||
+          event.fulfillmentStatus === 'COMPLETED'
+        ? 'DELIVERED'
+        : event.fulfillmentStatus === 'OUT_OF_STOCK_CANCELLED'
+        ? 'RETURNED'
+        : null;
+
+    if (targetStatus) {
+      if (!existingDelivery) {
+        throw new Error('Đơn hàng chưa có vận đơn trên hệ thống để cập nhật trạng thái giao vận.');
+      }
+      await transitionDeliveryToTarget(existingDelivery, targetStatus);
+    }
+
     const now = new Date().toISOString();
-
     const newEvent: CarrierTrackingEvent = {
       id: `evt-${orderId}-${Date.now()}`,
       timestamp: now,
@@ -794,35 +766,37 @@ export const orderFulfillmentService = {
       carrierTimeline: [...record.carrierTimeline, newEvent],
     };
 
-    list[idx] = updatedRecord;
-    this.saveFulfillments(list);
-
-    // Đồng bộ trạng thái vận đơn sang BE PATCH /api/deliveries/{id}/status
-    try {
-      const existingDelivery = await deliveryService.getDeliveryByResource('ORDER', orderId);
-      if (existingDelivery) {
-        const targetStatus: DeliveryStatus | null =
-          event.fulfillmentStatus === 'SHIPPING_IN_TRANSIT' || event.fulfillmentStatus === 'OUT_FOR_DELIVERY'
-            ? 'IN_TRANSIT'
-            : event.fulfillmentStatus === 'DELIVERED_SUCCESS' || event.fulfillmentStatus === 'COMPLETED'
-            ? 'DELIVERED'
-            : event.fulfillmentStatus === 'OUT_OF_STOCK_CANCELLED'
-            ? 'RETURNED'
-            : null;
-        if (targetStatus && existingDelivery.status !== targetStatus) {
-          await deliveryService.updateDeliveryStatus(existingDelivery.id, targetStatus);
-        }
-      }
-    } catch (e) {
-      console.warn('Backend sync delivery status warning:', e);
-    }
-
+    fulfillmentCache.set(orderId, updatedRecord);
     return updatedRecord;
   },
 
   /**
-   * GIAI ĐOẠN 4 - BƯỚC 3: Khách hàng tiếp nhận đơn hàng, kiểm tra ngoại quan kiện hàng, xác nhận nhận hàng thành công
-   * Kết thúc quy trình bán hàng & chuyển trạng thái serial thành SOLD
+   * Cập nhật trạng thái đơn hàng từ trang Quản lý đơn hàng (Admin):
+   * Nếu đơn đang có vận đơn và chuyển sang COMPLETED / CANCELLED / RETURNED,
+   * sẽ đồng bộ thông qua trạng thái vận đơn (/api/deliveries/{id}/status) để tuân thủ nghiệp vụ BE.
+   */
+  async updateOrderStatusAwareOfDelivery(
+    orderId: number,
+    targetStatus: OrderStatus
+  ): Promise<OrderResponse> {
+    if (
+      targetStatus === 'COMPLETED' ||
+      targetStatus === 'CANCELLED' ||
+      targetStatus === 'RETURNED'
+    ) {
+      const existingDelivery = await deliveryService.getDeliveryByResource('ORDER', orderId);
+      if (existingDelivery) {
+        const deliveryTarget: DeliveryStatus =
+          targetStatus === 'COMPLETED' ? 'DELIVERED' : 'RETURNED';
+        await transitionDeliveryToTarget(existingDelivery, deliveryTarget);
+        return adminOrderService.getOrderById(orderId);
+      }
+    }
+    return adminOrderService.updateOrderStatus(orderId, targetStatus);
+  },
+
+  /**
+   * GIAI ĐOẠN 4 - BƯỚC 3: Xác nhận giao hàng thành công & Hoàn tất đơn hàng (Serial -> SOLD)
    */
   async confirmCustomerDelivery(
     orderId: number,
@@ -833,30 +807,28 @@ export const orderFulfillmentService = {
       staffName?: string;
     }
   ): Promise<OrderFulfillmentRecord> {
-    const list = this.getFulfillments();
-    let record = list.find((r) => r.orderId === orderId);
-    const now = new Date().toISOString();
+    // Bắt buộc đồng bộ sang Backend trước — không nuốt lỗi, không fallback sang /complete nếu đã có vận đơn
+    const existingDelivery = await deliveryService.getDeliveryByResource('ORDER', orderId);
+    if (existingDelivery) {
+      await transitionDeliveryToTarget(existingDelivery, 'DELIVERED');
+    } else {
+      await adminOrderService.completeOrder(orderId);
+    }
 
+    let record = fulfillmentCache.get(orderId);
     if (!record) {
       const order = await adminOrderService.getOrderById(orderId);
       record = this.ensureFulfillmentRecord(order);
     }
 
+    const now = new Date().toISOString();
     const updatedTimeline: CarrierTrackingEvent[] = [
       ...record.carrierTimeline,
       {
-        id: `evt-${orderId}-${Date.now()}-deliv`,
-        timestamp: now,
-        statusTitle: 'Bàn giao đơn hàng cho khách hàng',
-        description: `Nhân viên giao hàng vận chuyển kiện hàng đến địa chỉ đăng ký (${record.address}) và tiến hành bàn giao cho người nhận: ${payload.customerName}.`,
-        actorRole: 'ĐƠN VỊ VẬN CHUYỂN',
-        actorName: record.carrierInfo?.driverName || record.carrierInfo?.carrierName || 'Shipper ĐVVC',
-      },
-      {
         id: `evt-${orderId}-${Date.now()}-cust`,
         timestamp: now,
-        statusTitle: 'Tiếp nhận đơn hàng (Khách hàng) & Xác nhận nhận hàng thành công',
-        description: `Khách hàng ${payload.customerName} đã nhận hàng, kiểm tra ngoại quan kiện hàng nguyên vẹn niêm phong (${payload.inspectionPassed ? 'Đạt chuẩn ngoại quan' : 'Có ghi chú'}), ký nhận biên bản giao hàng thành công. Tất cả các mã serial chính thức chuyển trạng thái "ĐÃ BÁN" (SOLD). Kết thúc toàn bộ quy trình bán hàng. ${payload.customerNotes ? `(Phản hồi của khách: ${payload.customerNotes})` : ''}`,
+        statusTitle: 'Khách hàng xác nhận nhận hàng thành công',
+        description: `Khách hàng ${payload.customerName} đã kiểm tra ngoại quan (${payload.inspectionPassed ? 'Đạt chuẩn' : 'Có ghi chú'}) và xác nhận nhận hàng. Toàn bộ serial chuyển sang SOLD.${payload.customerNotes ? ` (${payload.customerNotes})` : ''}`,
         actorRole: 'KHÁCH HÀNG',
         actorName: payload.customerName,
       },
@@ -877,48 +849,20 @@ export const orderFulfillmentService = {
       carrierTimeline: updatedTimeline,
     };
 
-    const idx = list.findIndex((r) => r.orderId === orderId);
-    if (idx !== -1) {
-      list[idx] = updatedRecord;
-    } else {
-      list.unshift(updatedRecord);
-    }
-    this.saveFulfillments(list);
-
-    // Đồng bộ sang backend API: cập nhật trạng thái vận đơn DELIVERED (BE tự đồng bộ đơn COMPLETED & serial SOLD)
-    let syncedViaDelivery = false;
-    try {
-      const existingDelivery = await deliveryService.getDeliveryByResource('ORDER', orderId);
-      if (existingDelivery && existingDelivery.status !== 'DELIVERED') {
-        await deliveryService.updateDeliveryStatus(existingDelivery.id, 'DELIVERED');
-        syncedViaDelivery = true;
-      }
-    } catch (e) {
-      console.warn('Backend sync delivery DELIVERED warning:', e);
-    }
-
-    if (!syncedViaDelivery) {
-      try {
-        await adminOrderService.completeOrder(orderId);
-      } catch (e) {
-        console.warn('Backend sync completeOrder warning:', e);
-        try {
-          await adminOrderService.updateOrderStatus(orderId, 'COMPLETED');
-        } catch (err) {
-          console.warn('Backend sync updateOrderStatus COMPLETED warning:', err);
-        }
-      }
-    }
-
+    fulfillmentCache.set(orderId, updatedRecord);
     return updatedRecord;
   },
 
   /**
-   * Xóa cache cục bộ
+   * Xóa cache phiên cục bộ
    */
   resetSampleData(): OrderFulfillmentRecord[] {
-    localStorage.removeItem(LEGACY_STORAGE_KEY);
-    localStorage.removeItem(STORAGE_KEY);
+    fulfillmentCache.clear();
+    try {
+      LEGACY_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+    } catch {
+      // ignore
+    }
     return [];
   },
 };

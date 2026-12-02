@@ -805,9 +805,14 @@ export default function OrderList() {
 
         try {
             setIsUpdatingStatus(true);
-            const updated = await adminOrderService.updateOrderStatus(orderToUpdateStatus.numericId, targetStatus);
+            const updated = await orderFulfillmentService.updateOrderStatusAwareOfDelivery(
+                orderToUpdateStatus.numericId,
+                targetStatus
+            );
             orderFulfillmentService.ensureFulfillmentRecord(updated);
-            toast.success(`Đã cập nhật trạng thái đơn ${updated.code} sang "${ORDER_STATUS_CONFIG[targetStatus]?.label}"`);
+            toast.success(
+                `Đã cập nhật trạng thái đơn ${updated.code} sang "${ORDER_STATUS_CONFIG[updated.status]?.label || ORDER_STATUS_CONFIG[targetStatus]?.label}"`
+            );
             setIsStatusModalOpen(false);
 
             // If detail modal is open with this order, update it as well

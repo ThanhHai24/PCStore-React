@@ -553,90 +553,75 @@ export default function SystemLogList() {
         );
     };
 
-    // Table columns definition (high-density, no horizontal overflow at 1440px)
+    // Table columns definition: Người thực hiện -> Địa chỉ IP -> Chức năng -> Hành động -> Mô tả -> Trạng thái -> Thời gian
     const tableColumns: Column<SystemLogItem>[] = [
-        {
-            key: 'timestamp',
-            header: 'Thời gian',
-            sortable: true,
-            sortValue: (item) => new Date(item.timestamp).getTime(),
-            headerClassName: 'w-[175px]',
-            render: (log) => (
-                <div className="space-y-0.5">
-                    <div className="text-xs font-medium text-slate-900 tabular-nums whitespace-nowrap">
-                        {formatLogDateTime(log.timestamp)}
-                    </div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-mono tabular-nums whitespace-nowrap">
-                        <span className="truncate max-w-[130px]" title={log.id}>
-                            {log.id}
-                        </span>
-                        {log.executionTimeMs !== undefined && (
-                            <>
-                                <span className="text-slate-300">·</span>
-                                <span title="Thời gian phản hồi">{log.executionTimeMs}ms</span>
-                            </>
-                        )}
-                    </div>
-                </div>
-            ),
-        },
         {
             key: 'actor',
             header: 'Người thực hiện',
-            headerClassName: 'w-[195px]',
+            headerClassName: 'w-[160px]',
             render: (log) => (
-                <div className="min-w-0 max-w-[185px] space-y-0.5">
+                <div className="min-w-0 max-w-[150px] space-y-0.5">
                     <p className="text-xs font-semibold text-slate-900 truncate" title={log.actor.fullName}>
                         {log.actor.fullName}
                     </p>
-                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 truncate">
-                        <span className="shrink-0">
-                            {ROLE_LABELS[log.actor.role] || log.actor.role}
-                        </span>
-                        <span className="text-slate-300 shrink-0">·</span>
-                        <span className="font-mono tabular-nums truncate" title={log.ipAddress}>
-                            {log.ipAddress}
-                        </span>
-                    </div>
+                    <p className="text-[11px] text-slate-500 truncate">
+                        {ROLE_LABELS[log.actor.role] || log.actor.role}
+                    </p>
                 </div>
             ),
         },
         {
-            key: 'action_target',
-            header: 'Hành động & Đối tượng',
-            headerClassName: 'w-[205px]',
+            key: 'ipAddress',
+            header: 'Địa chỉ IP',
+            headerClassName: 'w-[125px]',
             render: (log) => (
-                <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                        {renderActionBadge(log.action)}
-                        <span className="text-xs font-medium text-slate-700 whitespace-nowrap">
-                            {MODULE_LABELS[log.module] || log.module}
-                        </span>
+                <span
+                    className="font-mono text-xs text-slate-700 tabular-nums whitespace-nowrap"
+                    title={log.ipAddress || '—'}
+                >
+                    {log.ipAddress || '—'}
+                </span>
+            ),
+        },
+        {
+            key: 'module',
+            header: 'Chức năng',
+            headerClassName: 'w-[135px]',
+            render: (log) => (
+                <div className="min-w-0 max-w-[130px] space-y-0.5">
+                    <div className="text-xs font-medium text-slate-800 whitespace-nowrap truncate">
+                        {MODULE_LABELS[log.module] || log.module}
                     </div>
-                    {log.targetId ? (
+                    {log.targetId && (
                         <div className="flex items-center gap-1 text-[11px] text-slate-500 min-w-0">
-                            {log.targetEntity && (
-                                <span className="truncate max-w-[85px]">{log.targetEntity}:</span>
-                            )}
                             <span
-                                className="font-mono font-medium text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.2 rounded-md tabular-nums truncate max-w-[115px]"
-                                title={log.targetId}
+                                className="font-mono font-medium text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.2 rounded-md tabular-nums truncate max-w-[120px]"
+                                title={log.targetEntity ? `${log.targetEntity}: ${log.targetId}` : log.targetId}
                             >
                                 {log.targetId}
                             </span>
                         </div>
-                    ) : (
-                        <span className="text-[11px] text-slate-400">—</span>
                     )}
                 </div>
             ),
         },
         {
-            key: 'description',
-            header: 'Mô tả chi tiết',
-            className: 'max-w-[290px]',
+            key: 'action',
+            header: 'Hành động',
+            headerClassName: 'w-[125px]',
             render: (log) => (
-                <div className="max-w-[280px] space-y-0.5">
+                <div className="flex items-center">
+                    {renderActionBadge(log.action)}
+                </div>
+            ),
+        },
+        {
+            key: 'description',
+            header: 'Mô tả',
+            headerClassName: 'min-w-[240px]',
+            className: 'min-w-[240px]',
+            render: (log) => (
+                <div className="w-full space-y-0.5">
                     <p className="text-xs font-medium text-slate-900 truncate" title={log.actionTitle}>
                         {log.actionTitle}
                     </p>
@@ -652,7 +637,7 @@ export default function SystemLogList() {
         {
             key: 'status',
             header: 'Trạng thái',
-            headerClassName: 'w-[125px]',
+            headerClassName: 'w-[120px]',
             render: (log) => (
                 <div className="space-y-0.5">
                     <div>{renderStatusIndicator(log.level)}</div>
@@ -670,10 +655,35 @@ export default function SystemLogList() {
             ),
         },
         {
+            key: 'timestamp',
+            header: 'Thời gian',
+            sortable: true,
+            sortValue: (item) => new Date(item.timestamp).getTime(),
+            headerClassName: 'w-[165px]',
+            render: (log) => (
+                <div className="space-y-0.5">
+                    <div className="text-xs font-medium text-slate-900 tabular-nums whitespace-nowrap">
+                        {formatLogDateTime(log.timestamp)}
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-mono tabular-nums whitespace-nowrap">
+                        <span className="truncate max-w-[115px]" title={log.id}>
+                            {log.id}
+                        </span>
+                        {log.executionTimeMs !== undefined && (
+                            <>
+                                <span className="text-slate-300">·</span>
+                                <span title="Thời gian phản hồi">{log.executionTimeMs}ms</span>
+                            </>
+                        )}
+                    </div>
+                </div>
+            ),
+        },
+        {
             key: 'actions',
             header: 'Thao tác',
             align: 'right',
-            headerClassName: 'w-[90px]',
+            headerClassName: 'w-[80px]',
             render: (log) => (
                 <AdminActionDropdown
                     onView={() => handleOpenDetail(log)}

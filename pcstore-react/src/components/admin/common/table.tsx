@@ -318,7 +318,7 @@ export function AdminTable<T>({
             <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50/80 text-slate-500 text-[11px] font-semibold uppercase tracking-wider border-b border-slate-200">
-                        <tr>
+                        <tr className="[&>th:not(:last-child)]:border-r [&>th:not(:last-child)]:border-slate-200">
                             {selectable && (
                                 <th className="px-3.5 py-2.5 w-10 text-center">
                                     <input

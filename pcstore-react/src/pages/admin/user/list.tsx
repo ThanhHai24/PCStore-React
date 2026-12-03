@@ -130,43 +130,43 @@ const ROLE_OPTIONS: Array<{
     desc: string;
     icon: React.ElementType;
 }> = [
-    {
-        role: 'CUSTOMER',
-        title: 'Khách hàng',
-        desc: 'Mua sắm & xem đơn hàng',
-        icon: User,
-    },
-    {
-        role: 'STAFF_SALES',
-        title: 'Nhân viên bán hàng',
-        desc: 'Tư vấn & bán hàng',
-        icon: UserCheck,
-    },
-    {
-        role: 'STAFF_WAREHOUSE',
-        title: 'Thủ kho',
-        desc: 'Quản lý & xuất nhập kho',
-        icon: Package,
-    },
-    {
-        role: 'STAFF_TECH',
-        title: 'Kỹ thuật viên',
-        desc: 'Lắp ráp & bảo hành',
-        icon: Wrench,
-    },
-    {
-        role: 'MANAGER',
-        title: 'Quản lý',
-        desc: 'Quản lý & báo cáo',
-        icon: PieChart,
-    },
-    {
-        role: 'ADMIN',
-        title: 'Quản trị viên',
-        desc: 'Toàn quyền hệ thống',
-        icon: Shield,
-    },
-];
+        {
+            role: 'CUSTOMER',
+            title: 'Khách hàng',
+            desc: '',
+            icon: User,
+        },
+        {
+            role: 'STAFF_SALES',
+            title: 'Nhân viên bán hàng',
+            desc: '',
+            icon: UserCheck,
+        },
+        {
+            role: 'STAFF_WAREHOUSE',
+            title: 'Thủ kho',
+            desc: '',
+            icon: Package,
+        },
+        {
+            role: 'STAFF_TECH',
+            title: 'Kỹ thuật viên',
+            desc: '',
+            icon: Wrench,
+        },
+        {
+            role: 'MANAGER',
+            title: 'Quản lý',
+            desc: '',
+            icon: PieChart,
+        },
+        {
+            role: 'ADMIN',
+            title: 'Quản trị viên',
+            desc: '',
+            icon: Shield,
+        },
+    ];
 
 const STAFF_ROLES: BackendRole[] = ['ADMIN', 'MANAGER', 'STAFF_SALES', 'STAFF_WAREHOUSE', 'STAFF_TECH'];
 const STAFF_ROLE_OPTIONS = ROLE_OPTIONS.filter((r) => r.role !== 'CUSTOMER');
@@ -868,11 +868,11 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
             icon: Shield,
             options: [
                 { label: 'Tất cả vai trò nhân viên', value: '' },
-                { label: 'Quản trị viên (ADMIN)', value: 'ADMIN' },
-                { label: 'Quản lý (MANAGER)', value: 'MANAGER' },
-                { label: 'Nhân viên bán hàng (STAFF_SALES)', value: 'STAFF_SALES' },
-                { label: 'Thủ kho (STAFF_WAREHOUSE)', value: 'STAFF_WAREHOUSE' },
-                { label: 'Kỹ thuật viên (STAFF_TECH)', value: 'STAFF_TECH' },
+                { label: 'Quản trị viên ', value: 'ADMIN' },
+                { label: 'Quản lý ', value: 'MANAGER' },
+                { label: 'Nhân viên bán hàng ', value: 'STAFF_SALES' },
+                { label: 'Thủ kho ', value: 'STAFF_WAREHOUSE' },
+                { label: 'Kỹ thuật viên', value: 'STAFF_TECH' },
             ],
         },
         {
@@ -1174,30 +1174,30 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                     moreActions={[
                         ...(canChangeAccountRole
                             ? [
-                                  {
-                                      key: 'role',
-                                      label: 'Nâng quyền nhân viên',
-                                      description: 'Chuyển tài khoản khách thành nhân viên',
-                                      icon: ShieldCheck,
-                                      variant: 'primary' as const,
-                                      onClick: () => handleOpenRoleModal(user),
-                                  },
-                              ]
+                                {
+                                    key: 'role',
+                                    label: 'Nâng quyền nhân viên',
+                                    description: 'Chuyển tài khoản khách thành nhân viên',
+                                    icon: ShieldCheck,
+                                    variant: 'primary' as const,
+                                    onClick: () => handleOpenRoleModal(user),
+                                },
+                            ]
                             : []),
                         ...(canChangeAccountStatus
                             ? [
-                                  {
-                                      key: 'toggle-status',
-                                      label: user.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản',
-                                      description:
-                                          user.status === 'ACTIVE'
-                                              ? 'Tạm ngưng quyền đăng nhập'
-                                              : 'Khôi phục quyền đăng nhập',
-                                      icon: user.status === 'ACTIVE' ? Lock : Unlock,
-                                      variant: (user.status === 'ACTIVE' ? 'warning' : 'success') as 'warning' | 'success',
-                                      onClick: () => handleOpenToggleStatusModal(user),
-                                  },
-                              ]
+                                {
+                                    key: 'toggle-status',
+                                    label: user.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản',
+                                    description:
+                                        user.status === 'ACTIVE'
+                                            ? 'Tạm ngưng quyền đăng nhập'
+                                            : 'Khôi phục quyền đăng nhập',
+                                    icon: user.status === 'ACTIVE' ? Lock : Unlock,
+                                    variant: (user.status === 'ACTIVE' ? 'warning' : 'success') as 'warning' | 'success',
+                                    onClick: () => handleOpenToggleStatusModal(user),
+                                },
+                            ]
                             : []),
                     ]}
                     onDelete={canDeleteAccount ? () => handleOpenDeleteModal(user) : undefined}
@@ -1225,7 +1225,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
         const isCreateCustomer = mode === 'create' && !isStaffTab;
         const roleSelectOptions = (mode === 'create' && isStaffTab ? STAFF_ROLE_OPTIONS : ROLE_OPTIONS).map((r) => ({
             value: r.role,
-            label: `${r.title} — ${r.desc}`,
+            label: `${r.title}`,
         }));
 
         const statusSelectOptions = [
@@ -1475,18 +1475,16 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                         role="tab"
                         aria-selected={isStaffTab}
                         onClick={() => handleTabChange('STAFF')}
-                        className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
-                            isStaffTab
-                                ? 'bg-white text-slate-900 font-semibold border border-slate-200'
-                                : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent'
-                        }`}
+                        className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${isStaffTab
+                            ? 'bg-white text-slate-900 font-semibold border border-slate-200'
+                            : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent'
+                            }`}
                     >
                         <ShieldCheck className={`w-3.5 h-3.5 ${isStaffTab ? 'text-blue-600' : 'text-slate-400'}`} />
                         <span>Nhân viên</span>
                         <span
-                            className={`px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${
-                                isStaffTab ? 'bg-slate-100 text-slate-800' : 'bg-slate-200/70 text-slate-600'
-                            }`}
+                            className={`px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${isStaffTab ? 'bg-slate-100 text-slate-800' : 'bg-slate-200/70 text-slate-600'
+                                }`}
                         >
                             {staffTotalCount}
                         </span>
@@ -1497,18 +1495,16 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                         role="tab"
                         aria-selected={!isStaffTab}
                         onClick={() => handleTabChange('CUSTOMER')}
-                        className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
-                            !isStaffTab
-                                ? 'bg-white text-slate-900 font-semibold border border-slate-200'
-                                : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent'
-                        }`}
+                        className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${!isStaffTab
+                            ? 'bg-white text-slate-900 font-semibold border border-slate-200'
+                            : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent'
+                            }`}
                     >
                         <Users className={`w-3.5 h-3.5 ${!isStaffTab ? 'text-blue-600' : 'text-slate-400'}`} />
                         <span>Khách hàng</span>
                         <span
-                            className={`px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${
-                                !isStaffTab ? 'bg-slate-100 text-slate-800' : 'bg-slate-200/70 text-slate-600'
-                            }`}
+                            className={`px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${!isStaffTab ? 'bg-slate-100 text-slate-800' : 'bg-slate-200/70 text-slate-600'
+                                }`}
                         >
                             {customerTotalCount}
                         </span>
@@ -1583,7 +1579,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsAddModalOpen(false)}
-                        onSubmit={() => {}}
+                        onSubmit={() => { }}
                         submitType="submit"
                         cancelText="Hủy"
                         isSubmitting={isSubmitting}
@@ -1813,11 +1809,10 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                     <button
                                         type="button"
                                         onClick={() => handleOpenToggleStatusModal(detailUser)}
-                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer shrink-0 focus:outline-none focus:ring-1 focus:ring-blue-600 ${
-                                            detailUser.status === 'ACTIVE'
-                                                ? 'border-rose-200 text-rose-700 bg-white hover:bg-rose-50'
-                                                : 'border-emerald-200 text-emerald-700 bg-white hover:bg-emerald-50'
-                                        }`}
+                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer shrink-0 focus:outline-none focus:ring-1 focus:ring-blue-600 ${detailUser.status === 'ACTIVE'
+                                            ? 'border-rose-200 text-rose-700 bg-white hover:bg-rose-50'
+                                            : 'border-emerald-200 text-emerald-700 bg-white hover:bg-emerald-50'
+                                            }`}
                                     >
                                         {detailUser.status === 'ACTIVE' ? (
                                             <>
@@ -1850,7 +1845,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsEditModalOpen(false)}
-                        onSubmit={() => {}}
+                        onSubmit={() => { }}
                         submitType="submit"
                         cancelText="Hủy"
                         isSubmitting={isSubmitting}
@@ -1931,11 +1926,11 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 itemPreview={
                     deleteTargetUser
                         ? {
-                              title: deleteTargetUser.fullName,
-                              subtitle: `@${deleteTargetUser.username} • ${deleteTargetUser.email}`,
-                              badge: deleteTargetUser.role,
-                              avatar: deleteTargetUser.avatar,
-                          }
+                            title: deleteTargetUser.fullName,
+                            subtitle: `@${deleteTargetUser.username} • ${deleteTargetUser.email}`,
+                            badge: deleteTargetUser.role,
+                            avatar: deleteTargetUser.avatar,
+                        }
                         : undefined
                 }
             />
@@ -1984,11 +1979,11 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 itemPreview={
                     statusTargetUser
                         ? {
-                              title: statusTargetUser.fullName,
-                              subtitle: `@${statusTargetUser.username} • ${statusTargetUser.email}`,
-                              badge: statusTargetUser.role,
-                              avatar: statusTargetUser.avatar,
-                          }
+                            title: statusTargetUser.fullName,
+                            subtitle: `@${statusTargetUser.username} • ${statusTargetUser.email}`,
+                            badge: statusTargetUser.role,
+                            avatar: statusTargetUser.avatar,
+                        }
                         : undefined
                 }
             />

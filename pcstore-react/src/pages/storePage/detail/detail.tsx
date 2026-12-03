@@ -100,6 +100,12 @@ export const ProductDetail: React.FC = () => {
 
                 if (!isMounted) return;
 
+                // Nếu người dùng vào bằng ID số và sản phẩm có slug, đồng bộ thanh địa chỉ sang URL slug
+                if (rawProduct.slug && id && /^\d+$/.test(id.trim())) {
+                    const slugUrl = `/product/${encodeURIComponent(rawProduct.slug)}${window.location.search}${window.location.hash}`;
+                    window.history.replaceState(null, '', slugUrl);
+                }
+
                 const catInfo = rawProduct.primaryCategoryId ? categoryMap.get(rawProduct.primaryCategoryId) : undefined;
                 const brandName = rawProduct.brandId ? brandMap.get(rawProduct.brandId) : undefined;
 

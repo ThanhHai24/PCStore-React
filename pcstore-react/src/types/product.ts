@@ -11,6 +11,7 @@ export interface SpecItem {
 
 export interface Product {
   id: string;
+  slug?: string;
   title: string;
   imageUrl?: string;
   images: string[];

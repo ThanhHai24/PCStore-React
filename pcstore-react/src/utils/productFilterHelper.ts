@@ -104,25 +104,51 @@ export function resolveCategoryFromDb(
 
   const raw = slugOrId.trim();
 
+  // Gom toàn bộ node từ cả flat list lẫn tree (tránh thiếu node nếu 1 endpoint phân trang/lỗi)
+  const pool: CategoryResponse[] = [...categories];
+  const seenIds = new Set<number>(pool.map((c) => Number(c.id)));
+  const flattenTree = (nodes: CategoryTreeResponse[]) => {
+    for (const n of nodes) {
+      const nid = Number(n.id);
+      if (!seenIds.has(nid)) {
+        seenIds.add(nid);
+        pool.push({
+          id: nid,
+          name: n.name,
+          slug: n.slug,
+          description: n.description,
+          status: n.status,
+          parentId: n.parentId ?? null,
+        });
+      }
+      if (n.children && n.children.length > 0) {
+        flattenTree(n.children);
+      }
+    }
+  };
+  if (categoryTree.length > 0) {
+    flattenTree(categoryTree);
+  }
+
   // 1. Khớp theo slug có trong DB
-  const bySlug = categories.find(
+  const bySlug = pool.find(
     (c) => Boolean(c.slug) && c.slug.toLowerCase() === raw.toLowerCase()
   );
   if (bySlug) {
     return {
       category: bySlug,
-      categoryIds: collectDescendantCategoryIds(bySlug.id, categoryTree, categories),
+      categoryIds: collectDescendantCategoryIds(bySlug.id, categoryTree, pool),
     };
   }
 
   // 2. Khớp theo ID số có trong DB (trường hợp dùng ?categoryId=123)
   if (/^\d+$/.test(raw)) {
     const numId = Number(raw);
-    const byId = categories.find((c) => c.id === numId);
+    const byId = pool.find((c) => Number(c.id) === numId);
     if (byId) {
       return {
         category: byId,
-        categoryIds: collectDescendantCategoryIds(byId.id, categoryTree, categories),
+        categoryIds: collectDescendantCategoryIds(byId.id, categoryTree, pool),
       };
     }
   }

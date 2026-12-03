@@ -15,6 +15,7 @@ export interface PromotionInfo {
 
 export interface ProductCardProps {
     id?: string | number;
+    slug?: string;
     title: string;
     image?: string;
     price: string;
@@ -35,6 +36,7 @@ export interface ProductCardProps {
 
 export const ProductCard: React.FC<ProductCardProps> = ({
     id,
+    slug,
     title,
     image = defaultPcImg,
     price,
@@ -47,7 +49,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     link,
 }) => {
     const { addToCart } = useCart();
-    const targetLink = link && link !== "#" ? link : `/product/${id || "pc-miku-ryzen7"}`;
+    const targetLink = link && link !== "#" ? link : `/product/${slug || id || "pc-miku-ryzen7"}`;
     const effectiveInStock = inStock && (stockQuantity === undefined || stockQuantity > 0);
 
     const handleQuickAddToCart = (e: React.MouseEvent) => {
@@ -58,6 +60,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         const numericPrice = Number(String(price).replace(/[^\d]/g, '')) || 0;
         const productObj: Product = {
             id: String(id || title),
+            slug,
             title,
             images: [image || defaultPcImg],
             price,

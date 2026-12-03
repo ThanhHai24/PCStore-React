@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { Product } from '../../../types/product';
+import { getProductPath } from '../../../services/productService';
 import ProductCard from '../boxProductCategory/productCard';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
@@ -117,6 +118,7 @@ export const RelatedProducts: React.FC<RelatedProductsProps> = ({
                     <ProductCard
                         key={product.id}
                         id={product.id}
+                        slug={product.slug}
                         title={product.title}
                         image={product.images[0]}
                         price={product.price}
@@ -124,7 +126,7 @@ export const RelatedProducts: React.FC<RelatedProductsProps> = ({
                         discountPercent={product.discountPercent}
                         badge={product.badge}
                         inStock={product.inStock}
-                        link={`/product/${product.id}`}
+                        link={getProductPath(product)}
                     />
                 ))}
             </div>

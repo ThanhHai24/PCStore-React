@@ -6,6 +6,7 @@ import {
   X,
   ChevronRight,
   ChevronLeft,
+  ChevronDown,
   LayoutGrid,
   List,
   AlertCircle,
@@ -65,16 +66,97 @@ function formatPriceShort(value?: number): string {
   return `${value.toLocaleString('vi-VN')}đ`;
 }
 
+function isActiveCategoryStatus(status: CategoryResponse['status']): boolean {
+  return status !== 0 && String(status).toUpperCase() !== 'INACTIVE';
+}
+
+function filterActiveTree(nodes: CategoryTreeResponse[]): CategoryTreeResponse[] {
+  return nodes
+    .filter((n) => isActiveCategoryStatus(n.status))
+    .map((n) => ({
+      ...n,
+      children: n.children ? filterActiveTree(n.children) : [],
+    }));
+}
+
+function buildTreeFromFlat(flat: CategoryResponse[]): CategoryTreeResponse[] {
+  const nodeMap = new Map<number, CategoryTreeResponse>();
+  flat.forEach((c) => {
+    nodeMap.set(Number(c.id), {
+      id: Number(c.id),
+      name: c.name,
+      slug: c.slug,
+      description: c.description,
+      status: c.status,
+      parentId: c.parentId != null ? Number(c.parentId) : null,
+      children: [],
+    });
+  });
+
+  const roots: CategoryTreeResponse[] = [];
+  nodeMap.forEach((node) => {
+    if (node.parentId != null && nodeMap.has(node.parentId)) {
+      nodeMap.get(node.parentId)!.children!.push(node);
+    } else {
+      roots.push(node);
+    }
+  });
+  return roots;
+}
+
+function flattenActiveTree(nodes: CategoryTreeResponse[]): CategoryResponse[] {
+  const result: CategoryResponse[] = [];
+  const walk = (list: CategoryTreeResponse[]) => {
+    for (const n of list) {
+      result.push({
+        id: Number(n.id),
+        name: n.name,
+        slug: n.slug,
+        description: n.description,
+        status: n.status,
+        parentId: n.parentId != null ? Number(n.parentId) : null,
+      });
+      if (n.children && n.children.length > 0) {
+        walk(n.children);
+      }
+    }
+  };
+  walk(nodes);
+  return result;
+}
+
+function findCategoryPathIds(
+  targetId: number,
+  nodes: CategoryTreeResponse[],
+  trail: number[] = []
+): number[] | null {
+  for (const node of nodes) {
+    const nid = Number(node.id);
+    const nextTrail = [...trail, nid];
+    if (nid === targetId) return nextTrail;
+    if (node.children && node.children.length > 0) {
+      const found = findCategoryPathIds(targetId, node.children, nextTrail);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
 export const StoreProductList: React.FC = () => {
   const { slug: routeCategorySlug } = useParams<{ slug?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
   // Remote data states
-  const [allProducts, setAllProducts] = useState<ProductResponse[]>([]);
+  const [products, setProducts] = useState<ProductResponse[]>([]);
+  const [totalResults, setTotalResults] = useState<number>(0);
+  const [totalPages, setTotalPages] = useState<number>(1);
+  const [allActiveCount, setAllActiveCount] = useState<number>(0);
+  const [categoryCounts, setCategoryCounts] = useState<Map<number, number>>(new Map());
   const [categories, setCategories] = useState<CategoryResponse[]>([]);
   const [categoryTree, setCategoryTree] = useState<CategoryTreeResponse[]>([]);
   const [brands, setBrands] = useState<BrandResponse[]>([]);
+  const [metaLoaded, setMetaLoaded] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -128,90 +210,108 @@ export const StoreProductList: React.FC = () => {
 
   const [brandSearch, setBrandSearch] = useState('');
   const [showAllBrands, setShowAllBrands] = useState(false);
-  const [showAllCategories, setShowAllCategories] = useState(false);
+  const [expandedCategoryIds, setExpandedCategoryIds] = useState<Set<number>>(new Set());
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
 
-  // Fetch products, categories, brands
-  const loadCatalogData = useCallback(async () => {
-    const [firstProductsPage, categoriesRes, treeRes, brandsRes] = await Promise.allSettled([
-      getProducts({ page: 0, size: 100, sort: ['id,desc'] }),
+  // 1. Tải metadata (danh mục, thương hiệu, tổng số sản phẩm) 1 lần
+  const loadMetadata = useCallback(async () => {
+    const [categoriesRes, treeRes, brandsRes, totalCountRes] = await Promise.allSettled([
       categoryService.getCategories(),
       categoryService.getCategoryTree(),
       brandService.getBrands(),
+      getProducts({ page: 0, size: 1, status: 'ACTIVE' }),
     ]);
 
-    if (firstProductsPage.status === 'rejected') {
-      throw new Error(
-        firstProductsPage.reason?.message || 'Không thể tải danh sách sản phẩm từ máy chủ.'
-      );
-    }
-
-    let combinedProducts: ProductResponse[] = firstProductsPage.value?.content || [];
-    const totalPages = Math.min(firstProductsPage.value?.totalPages || 1, 5);
-
-    if (totalPages > 1) {
-      const extraPromises = [];
-      for (let p = 1; p < totalPages; p++) {
-        extraPromises.push(getProducts({ page: p, size: 100, sort: ['id,desc'] }));
-      }
-      const extraResults = await Promise.allSettled(extraPromises);
-      extraResults.forEach((res) => {
-        if (res.status === 'fulfilled' && res.value?.content) {
-          combinedProducts = [...combinedProducts, ...res.value.content];
-        }
-      });
-    }
-
-    const visibleProducts = combinedProducts.filter(
-      (p) => String(p.status).toUpperCase() !== 'INACTIVE'
-    );
-
-    const activeCats =
+    const rawActiveCats =
       categoriesRes.status === 'fulfilled' && categoriesRes.value?.content
-        ? categoriesRes.value.content.filter(
-          (c) => c.status !== 0 && String(c.status).toUpperCase() !== 'INACTIVE'
-        )
+        ? categoriesRes.value.content.filter((c) => isActiveCategoryStatus(c.status))
         : [];
 
-    const treeData =
-      treeRes.status === 'fulfilled' && Array.isArray(treeRes.value) ? treeRes.value : [];
+    const rawActiveTree =
+      treeRes.status === 'fulfilled' && Array.isArray(treeRes.value)
+        ? filterActiveTree(treeRes.value)
+        : [];
+
+    const treeData = rawActiveTree.length > 0 ? rawActiveTree : buildTreeFromFlat(rawActiveCats);
+    const activeCats = rawActiveCats.length > 0 ? rawActiveCats : flattenActiveTree(treeData);
 
     const activeBrands =
       brandsRes.status === 'fulfilled' && brandsRes.value?.content
         ? brandsRes.value.content.filter((b) => b.status !== 0 && !b.isDeleted)
         : [];
 
-    return { visibleProducts, activeCats, treeData, activeBrands };
+    const totalActive =
+      totalCountRes.status === 'fulfilled' ? (totalCountRes.value?.totalElements ?? 0) : 0;
+
+    return { activeCats, treeData, activeBrands, totalActive };
   }, []);
 
   useEffect(() => {
     let cancelled = false;
 
-    loadCatalogData()
-      .then(({ visibleProducts, activeCats, treeData, activeBrands }) => {
+    loadMetadata()
+      .then(({ activeCats, treeData, activeBrands, totalActive }) => {
         if (cancelled) return;
-        setAllProducts(visibleProducts);
         setCategories(activeCats);
         setCategoryTree(treeData);
         setBrands(activeBrands);
-        setError(null);
+        setAllActiveCount(totalActive);
+        setMetaLoaded(true);
       })
       .catch((err) => {
         if (cancelled) return;
-        console.error('Lỗi tải danh sách sản phẩm:', err);
-        setError(err instanceof Error ? err.message : 'Đã xảy ra lỗi khi tải sản phẩm.');
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        console.error('Lỗi tải danh mục/thương hiệu:', err);
+        setMetaLoaded(true);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [loadCatalogData, reloadTick]);
+  }, [loadMetadata]);
+
+  // Helper: tải số lượng sản phẩm (size=1) cho các danh mục đang hiển thị trong sidebar
+  const fetchedCategoryCountIdsRef = React.useRef<Set<number>>(new Set());
+
+  const fetchCountsForCategoryIds = useCallback(async (ids: number[]) => {
+    const missing = ids.filter((id) => !fetchedCategoryCountIdsRef.current.has(id));
+    if (missing.length === 0) return;
+    missing.forEach((id) => fetchedCategoryCountIdsRef.current.add(id));
+
+    const results = await Promise.allSettled(
+      missing.map(async (catId) => {
+        const res = await getProducts({ page: 0, size: 1, status: 'ACTIVE', categoryId: catId });
+        return { catId, total: res.totalElements ?? 0 };
+      })
+    );
+
+    setCategoryCounts((prev) => {
+      const next = new Map(prev);
+      for (const r of results) {
+        if (r.status === 'fulfilled') {
+          next.set(r.value.catId, r.value.total);
+        }
+      }
+      return next;
+    });
+  }, []);
+
+  // Tải số lượng cho các danh mục gốc + các danh mục con đang mở rộng
+  useEffect(() => {
+    if (categoryTree.length === 0) return;
+    const visibleIds: number[] = [];
+    const collectVisible = (nodes: CategoryTreeResponse[]) => {
+      for (const n of nodes) {
+        const nid = Number(n.id);
+        visibleIds.push(nid);
+        if (expandedCategoryIds.has(nid) && n.children && n.children.length > 0) {
+          collectVisible(n.children);
+        }
+      }
+    };
+    collectVisible(categoryTree);
+    fetchCountsForCategoryIds(visibleIds);
+  }, [categoryTree, expandedCategoryIds, fetchCountsForCategoryIds]);
 
   const handleRetryFetch = () => {
     setLoading(true);
@@ -237,7 +337,32 @@ export const StoreProductList: React.FC = () => {
     () => resolveCategoryFromDb(activeCategorySlugOrId, categories, categoryTree),
     [activeCategorySlugOrId, categories, categoryTree]
   );
-  const isUnknownCategorySlug = Boolean(!loading && activeCategorySlugOrId && !activeDbCategory);
+  const isUnknownCategorySlug = Boolean(metaLoaded && activeCategorySlugOrId && !activeDbCategory);
+
+  // Tự động mở rộng nhánh danh mục cha chứa danh mục đang chọn
+  useEffect(() => {
+    if (!activeDbCategory || categoryTree.length === 0) return;
+    const pathIds = findCategoryPathIds(Number(activeDbCategory.category.id), categoryTree);
+    if (pathIds && pathIds.length > 0) {
+      setExpandedCategoryIds((prev) => {
+        const next = new Set(prev);
+        pathIds.forEach((pid) => next.add(pid));
+        return next;
+      });
+    }
+  }, [activeDbCategory, categoryTree]);
+
+  const toggleCategoryExpand = (catId: number) => {
+    setExpandedCategoryIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(catId)) {
+        next.delete(catId);
+      } else {
+        next.add(catId);
+      }
+      return next;
+    });
+  };
 
   // Dynamic document title
   useEffect(() => {
@@ -282,149 +407,143 @@ export const StoreProductList: React.FC = () => {
     [searchParams, setSearchParams]
   );
 
-  // Filter products step by step
-  const filteredProducts = useMemo(() => {
-    if (isUnknownCategorySlug) return [];
+  // 2. Gọi API sản phẩm mỗi khi filter / danh mục / từ khóa / sắp xếp / trang thay đổi
+  const needsClientSideFiltering =
+    minPrice !== undefined ||
+    maxPrice !== undefined ||
+    selectedBrandIds.length > 1 ||
+    onlyInStock;
 
-    return allProducts.filter((product) => {
-      // 1. Category filter (strictly by DB category & descendants)
-      if (activeDbCategory) {
-        if (!productMatchesDbCategory(product, activeDbCategory.categoryIds)) {
-          return false;
-        }
-      }
+  useEffect(() => {
+    // Chờ metadata xong nếu URL có slug danh mục để resolve categoryId chính xác
+    if (activeCategorySlugOrId && !metaLoaded) return;
 
-      // 2. Search keyword filter
-      if (searchQuery.trim()) {
-        if (!matchesSearchKeyword(product, searchQuery, categoryMap, brandMap)) {
-          return false;
-        }
-      }
+    if (isUnknownCategorySlug) {
+      setProducts([]);
+      setTotalResults(0);
+      setTotalPages(1);
+      setLoading(false);
+      setError(null);
+      return;
+    }
 
-      // 3. Brand filter
-      if (selectedBrandIds.length > 0) {
-        if (!product.brandId || !selectedBrandIds.includes(product.brandId)) {
-          return false;
-        }
-      }
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
 
-      // 4. Product type filter
-      if (selectedProductType !== 'ALL') {
-        if (String(product.productType || '').toUpperCase() !== selectedProductType) {
-          return false;
-        }
+    const sortParam: string[] = (() => {
+      switch (sortBy) {
+        case 'price_asc':
+          return ['price,asc'];
+        case 'price_desc':
+          return ['price,desc'];
+        case 'name_asc':
+          return ['name,asc'];
+        case 'name_desc':
+          return ['name,desc'];
+        case 'newest':
+        default:
+          return ['id,desc'];
       }
+    })();
 
-      // 5. Price filter
-      const priceNum = product.price != null ? Number(product.price) : 0;
-      if (minPrice !== undefined && priceNum < minPrice) {
-        return false;
-      }
-      if (maxPrice !== undefined && priceNum > maxPrice) {
-        return false;
-      }
+    const baseParams = {
+      status: 'ACTIVE',
+      categoryId: activeDbCategory ? activeDbCategory.category.id : undefined,
+      keyword: searchQuery.trim() || undefined,
+      productType: selectedProductType !== 'ALL' ? selectedProductType : undefined,
+      brandId: selectedBrandIds.length === 1 ? selectedBrandIds[0] : undefined,
+      sort: sortParam,
+    };
 
-      // 6. Stock filter
-      if (onlyInStock && String(product.status).toUpperCase() === 'OUT_OF_STOCK') {
-        return false;
-      }
+    const runFetch = async () => {
+      if (!needsClientSideFiltering) {
+        // Phân trang trực tiếp trên server: chỉ lấy đúng 16 sản phẩm của trang hiện tại
+        const res = await getProducts({
+          ...baseParams,
+          page: Math.max(0, currentPage - 1),
+          size: PAGE_SIZE,
+        });
+        if (cancelled) return;
+        setProducts(res.content || []);
+        setTotalResults(res.totalElements ?? (res.content?.length || 0));
+        setTotalPages(Math.max(1, res.totalPages || 1));
+      } else {
+        // Khi có bộ lọc khoảng giá / nhiều hãng / chỉ còn hàng (BE chưa hỗ trợ trực tiếp),
+        // vẫn gửi toàn bộ điều kiện server-side để thu hẹp tập dữ liệu rồi lọc phần còn lại
+        const res = await getProducts({
+          ...baseParams,
+          page: 0,
+          size: 500,
+        });
+        if (cancelled) return;
+        let list = (res.content || []).filter((product) => {
+          if (selectedBrandIds.length > 1) {
+            if (!product.brandId || !selectedBrandIds.includes(product.brandId)) {
+              return false;
+            }
+          }
+          const priceNum = product.price != null ? Number(product.price) : 0;
+          if (minPrice !== undefined && priceNum < minPrice) return false;
+          if (maxPrice !== undefined && priceNum > maxPrice) return false;
+          if (
+            onlyInStock &&
+            (String(product.status).toUpperCase() === 'OUT_OF_STOCK' ||
+              (typeof product.availableStock === 'number' && product.availableStock <= 0))
+          ) {
+            return false;
+          }
+          return true;
+        });
 
-      return true;
-    });
+        const nextTotal = list.length;
+        const nextTotalPages = Math.max(1, Math.ceil(nextTotal / PAGE_SIZE));
+        const clampedPage = Math.min(currentPage, nextTotalPages);
+        const start = (clampedPage - 1) * PAGE_SIZE;
+
+        setProducts(list.slice(start, start + PAGE_SIZE));
+        setTotalResults(nextTotal);
+        setTotalPages(nextTotalPages);
+      }
+    };
+
+    runFetch()
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('Lỗi tải danh sách sản phẩm:', err);
+        setError(err instanceof Error ? err.message : 'Đã xảy ra lỗi khi tải sản phẩm.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [
-    allProducts,
+    metaLoaded,
+    activeCategorySlugOrId,
     isUnknownCategorySlug,
     activeDbCategory,
-    categoryMap,
-    brandMap,
     searchQuery,
-    selectedBrandIds,
     selectedProductType,
+    selectedBrandIds,
     minPrice,
     maxPrice,
     onlyInStock,
+    sortBy,
+    currentPage,
+    needsClientSideFiltering,
+    reloadTick,
   ]);
 
-  // Sort filtered products
-  const sortedProducts = useMemo(() => {
-    const list = [...filteredProducts];
-    switch (sortBy) {
-      case 'price_asc':
-        list.sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
-        break;
-      case 'price_desc':
-        list.sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
-        break;
-      case 'name_asc':
-        list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'vi'));
-        break;
-      case 'name_desc':
-        list.sort((a, b) => (b.name || '').localeCompare(a.name || '', 'vi'));
-        break;
-      case 'newest':
-      default:
-        list.sort((a, b) => (b.id || 0) - (a.id || 0));
-        break;
-    }
-    return list;
-  }, [filteredProducts, sortBy]);
-
-  // Pagination calculation
-  const totalResults = sortedProducts.length;
-  const totalPages = Math.max(1, Math.ceil(totalResults / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
-  const paginatedProducts = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return sortedProducts.slice(start, start + PAGE_SIZE);
-  }, [sortedProducts, safePage]);
-
-  // Facet counts for categories & brands
-  const categoryCounts = useMemo(() => {
-    const counts = new Map<number, number>();
-    categories.forEach((cat) => {
-      const descendants = collectDescendantCategoryIds(cat.id, categoryTree, categories);
-      let count = 0;
-      for (const p of allProducts) {
-        if (
-          (p.primaryCategoryId && descendants.has(p.primaryCategoryId)) ||
-          p.categoryIds?.some((id) => descendants.has(id))
-        ) {
-          count++;
-        }
-      }
-      counts.set(cat.id, count);
-    });
-    return counts;
-  }, [categories, categoryTree, allProducts]);
-
-  const brandCounts = useMemo(() => {
-    const counts = new Map<number, number>();
-    if (isUnknownCategorySlug) return counts;
-    // Count brands within current category + search context so user sees relevant counts
-    const basePool = allProducts.filter((product) => {
-      if (activeDbCategory && !productMatchesDbCategory(product, activeDbCategory.categoryIds)) {
-        return false;
-      }
-      if (searchQuery.trim() && !matchesSearchKeyword(product, searchQuery, categoryMap, brandMap)) {
-        return false;
-      }
-      return true;
-    });
-
-    basePool.forEach((p) => {
-      if (p.brandId) {
-        counts.set(p.brandId, (counts.get(p.brandId) || 0) + 1);
-      }
-    });
-    return counts;
-  }, [allProducts, isUnknownCategorySlug, activeDbCategory, categoryMap, brandMap, searchQuery]);
+  const paginatedProducts = products;
 
   const filteredBrandList = useMemo(() => {
     const q = normalizeText(brandSearch);
-    const list = brands.filter((b) => !q || normalizeText(b.name).includes(q));
-    // Sort brands with matching products first
-    return [...list].sort((a, b) => (brandCounts.get(b.id) || 0) - (brandCounts.get(a.id) || 0));
-  }, [brands, brandSearch, brandCounts]);
+    return brands.filter((b) => !q || normalizeText(b.name).includes(q));
+  }, [brands, brandSearch]);
 
   // Active filter count (for badge & clear button)
   const activeFilterCount = useMemo(() => {
@@ -531,8 +650,93 @@ export const StoreProductList: React.FC = () => {
   }, [totalPages, safePage]);
 
   // Sidebar filter content (reused for desktop & mobile drawer)
+  const renderCategoryTreeNodes = (nodes: CategoryTreeResponse[], depth = 0): React.ReactNode => {
+    return nodes.map((node) => {
+      const nodeId = Number(node.id);
+      const hasChildren = Boolean(node.children && node.children.length > 0);
+      const isSelected = Number(activeDbCategory?.category.id) === nodeId;
+      const isAncestorOfSelected = Boolean(
+        !isSelected &&
+        activeDbCategory &&
+        hasChildren &&
+        collectDescendantCategoryIds(nodeId, categoryTree, categories).has(
+          Number(activeDbCategory.category.id)
+        )
+      );
+      const isExpanded = expandedCategoryIds.has(nodeId);
+      const count = categoryCounts.get(nodeId);
+
+      return (
+        <li key={nodeId}>
+          <div className="flex items-center gap-0.5">
+            {hasChildren ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleCategoryExpand(nodeId);
+                }}
+                aria-label={isExpanded ? `Thu gọn ${node.name}` : `Mở rộng ${node.name}`}
+                className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer shrink-0"
+              >
+                {isExpanded ? (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5" />
+                )}
+              </button>
+            ) : (
+              depth === 0 && <span className="w-5.5 shrink-0" />
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (hasChildren && !isExpanded) {
+                  setExpandedCategoryIds((prev) => new Set(prev).add(nodeId));
+                }
+                handleSelectCategory({
+                  id: nodeId,
+                  name: node.name,
+                  slug: node.slug,
+                  description: node.description,
+                  status: node.status,
+                  parentId: node.parentId ?? null,
+                });
+              }}
+              className={`flex-1 min-w-0 flex items-center justify-between px-2 py-1.5 rounded-lg transition-colors text-left cursor-pointer ${isSelected
+                ? 'bg-blue-600 text-white font-bold shadow-xs'
+                : isAncestorOfSelected
+                  ? 'bg-blue-50/80 text-blue-700 font-semibold'
+                  : 'text-gray-700 hover:bg-blue-50/70 hover:text-blue-600 font-medium'
+                }`}
+            >
+              <span className="truncate pr-2">{node.name}</span>
+              {count !== undefined && (
+                <span
+                  className={`text-[11px] px-1.5 py-0.5 rounded-full shrink-0 font-semibold tabular-nums ${isSelected
+                    ? 'bg-white/20 text-white'
+                    : isAncestorOfSelected
+                      ? 'bg-blue-100 text-blue-700'
+                      : 'bg-gray-100 text-gray-500'
+                    }`}
+                >
+                  {count}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {hasChildren && isExpanded && (
+            <ul className="mt-1 ml-3 pl-2 border-l border-gray-200 space-y-1">
+              {renderCategoryTreeNodes(node.children!, depth + 1)}
+            </ul>
+          )}
+        </li>
+      );
+    });
+  };
+
   const renderFilterSidebarContent = () => {
-    const visibleCategories = showAllCategories ? categories : categories.slice(0, 10);
     const visibleBrands = showAllBrands ? filteredBrandList : filteredBrandList.slice(0, 8);
 
     return (
@@ -555,7 +759,7 @@ export const StoreProductList: React.FC = () => {
             )}
           </div>
 
-          <ul className="space-y-1 text-xs">
+          <ul className="space-y-1 text-xs max-h-[380px] overflow-y-auto pr-1">
             <li>
               <button
                 type="button"
@@ -566,50 +770,14 @@ export const StoreProductList: React.FC = () => {
                   }`}
               >
                 <span>Tất cả sản phẩm</span>
-                <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600 font-semibold">
-                  {allProducts.length}
+                <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600 font-semibold tabular-nums">
+                  {allActiveCount}
                 </span>
               </button>
             </li>
 
-            {visibleCategories.map((cat) => {
-              const isSelected = activeDbCategory?.category.id === cat.id;
-              const count = categoryCounts.get(cat.id) || 0;
-
-              return (
-                <li key={cat.id}>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectCategory(cat)}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg transition-colors text-left cursor-pointer ${isSelected
-                      ? 'bg-blue-600 text-white font-bold shadow-xs'
-                      : 'text-gray-700 hover:bg-blue-50/70 hover:text-blue-600 font-medium'
-                      }`}
-                  >
-                    <span className="truncate pr-2">{cat.name}</span>
-                    <span
-                      className={`text-[11px] px-1.5 py-0.5 rounded-full shrink-0 font-semibold ${isSelected ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
-                        }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
+            {renderCategoryTreeNodes(categoryTree)}
           </ul>
-
-          {categories.length > 10 && (
-            <button
-              type="button"
-              onClick={() => setShowAllCategories((prev) => !prev)}
-              className="mt-2.5 w-full text-center text-xs font-semibold text-blue-600 hover:text-blue-700 py-1 cursor-pointer"
-            >
-              {showAllCategories
-                ? 'Thu gọn danh mục'
-                : `Xem thêm ${categories.length - 10} danh mục`}
-            </button>
-          )}
         </div>
 
         {/* 2. Khoảng giá */}
@@ -715,7 +883,6 @@ export const StoreProductList: React.FC = () => {
             <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
               {visibleBrands.map((brand) => {
                 const checked = selectedBrandIds.includes(brand.id);
-                const count = brandCounts.get(brand.id) || 0;
                 return (
                   <label
                     key={brand.id}
@@ -739,7 +906,6 @@ export const StoreProductList: React.FC = () => {
                       />
                       <span className="truncate">{brand.name}</span>
                     </div>
-                    <span className="text-[11px] text-gray-400 shrink-0 ml-2">({count})</span>
                   </label>
                 );
               })}

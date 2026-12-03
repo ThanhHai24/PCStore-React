@@ -29,6 +29,7 @@ import defaultPcImg from '../../../assets/images/products/pc.jpg';
 import { provinceService } from '../../../services/provinceService';
 import { orderService } from '../../../services/orderService';
 import { paymentService } from '../../../services/paymentService';
+import { getProductPath } from '../../../services/productService';
 import type { ProvinceResponse, WardResponse } from '../../../types/province';
 
 export const Cart: React.FC = () => {
@@ -606,7 +607,7 @@ export const Cart: React.FC = () => {
                                         </div>
                                         <div className="min-w-0 flex-1">
                                             <Link
-                                                to={`/product/${item.product.id}`}
+                                                to={getProductPath(item.product)}
                                                 className="text-xs font-bold text-gray-800 line-clamp-2 hover:text-red-600 transition-colors"
                                             >
                                                 {item.product.title}

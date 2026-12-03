@@ -37,6 +37,7 @@ import { ConfirmModal, useConfirmModal } from '../../components/admin/common/con
 import { orderService } from '../../services/orderService';
 import { authService } from '../../services/authService';
 import { reviewCommentService } from '../../services/reviewCommentService';
+import { getProductPath } from '../../services/productService';
 import type { OrderResponse, OrderStatus } from '../../types/order';
 import type { ReviewItem } from '../../types/review';
 
@@ -1010,7 +1011,7 @@ export const Account: React.FC = () => {
                                         >
                                             <div className="flex space-x-3">
                                                 <Link
-                                                    to={`/product/${item.id}`}
+                                                    to={getProductPath(item)}
                                                     className="w-20 h-20 shrink-0 bg-gray-50 rounded-xl overflow-hidden border border-gray-100 flex items-center justify-center p-1"
                                                 >
                                                     <img
@@ -1021,7 +1022,7 @@ export const Account: React.FC = () => {
                                                 </Link>
                                                 <div className="flex-1 min-w-0">
                                                     <Link
-                                                        to={`/product/${item.id}`}
+                                                        to={getProductPath(item)}
                                                         className="text-xs font-bold text-gray-900 hover:text-blue-600 line-clamp-2 leading-snug transition-colors"
                                                         title={item.title}
                                                     >

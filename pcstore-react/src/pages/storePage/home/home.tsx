@@ -20,7 +20,7 @@ import {
     RefreshCw
 } from 'lucide-react';
 import DealProduct from '../../../components/storePage/dealProduct/dealProduct';
-import BoxProductCategory from '../../../components/storePage/boxProductCategory/boxProductCategory';
+import BoxProductCategory, { type TabItem } from '../../../components/storePage/boxProductCategory/boxProductCategory';
 import type { ProductCardProps } from '../../../components/storePage/boxProductCategory/productCard';
 import type { DealProductCardProps } from '../../../components/storePage/dealProduct/dealProductCard';
 import {
@@ -30,6 +30,7 @@ import {
 } from '../../../services/productService';
 import { categoryService } from '../../../services/categoryService';
 import type { ProductResponse } from '../../../types/adminProduct';
+import type { CategoryTreeResponse } from '../../../types/adminCategory';
 import 'swiper/css';
 import 'swiper/css/navigation';
 import 'swiper/css/pagination';
@@ -51,23 +52,121 @@ const slideBanners = [
     banner6, banner7, banner8, banner9, banner10, banner11
 ];
 
+interface HomeCategorySection {
+    id: number | string;
+    title: string;
+    viewAllLink: string;
+    tabs: TabItem[];
+    products: ProductCardProps[];
+}
+
+const isCategoryActive = (status: CategoryTreeResponse['status']): boolean =>
+    status !== 0 && String(status).toUpperCase() !== 'INACTIVE';
+
+const filterActiveCategoryTree = (nodes: CategoryTreeResponse[]): CategoryTreeResponse[] =>
+    nodes
+        .filter((node) => isCategoryActive(node.status))
+        .map((node) => ({
+            ...node,
+            children: node.children ? filterActiveCategoryTree(node.children) : [],
+        }));
+
+const collectCategoryIds = (node: CategoryTreeResponse): Set<number> => {
+    const ids = new Set<number>([node.id]);
+    if (node.children && node.children.length > 0) {
+        for (const child of node.children) {
+            for (const cid of collectCategoryIds(child)) {
+                ids.add(cid);
+            }
+        }
+    }
+    return ids;
+};
+
+const normalizeStr = (str: string = ''): string =>
+    str
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/-/g, ' ')
+        .trim();
+
+const isComponentRootCategory = (node: CategoryTreeResponse): boolean => {
+    const text = normalizeStr(`${node.name} ${node.slug}`);
+    return text.includes('linh kien');
+};
+
+const matchAllowedComponentSlot = (node: CategoryTreeResponse): 'cpu' | 'ram' | 'vga' | null => {
+    const text = normalizeStr(`${node.name} ${node.slug}`);
+    if (
+        !text.includes('tan nhiet') &&
+        !text.includes('cooler') &&
+        !text.includes('fan') &&
+        !text.includes('quat') &&
+        !text.includes('keo') &&
+        (/(^|[^a-z0-9])cpu([^a-z0-9]|$)/.test(text) || text.includes('vi xu ly') || text.includes('bo xu ly'))
+    ) {
+        return 'cpu';
+    }
+    if (/(^|[^a-z0-9])ram([^a-z0-9]|$)/.test(text) || text.includes('bo nho trong')) {
+        return 'ram';
+    }
+    if (
+        /(^|[^a-z0-9])vga([^a-z0-9]|$)/.test(text) ||
+        /(^|[^a-z0-9])gpu([^a-z0-9]|$)/.test(text) ||
+        text.includes('card do hoa') ||
+        text.includes('card man hinh')
+    ) {
+        return 'vga';
+    }
+    return null;
+};
+
+const extractSelectedComponentCategories = (
+    componentRoot: CategoryTreeResponse
+): CategoryTreeResponse[] => {
+    const picked: Partial<Record<'cpu' | 'ram' | 'vga', CategoryTreeResponse>> = {};
+    const queue: CategoryTreeResponse[] = [...(componentRoot.children || [])];
+
+    while (queue.length > 0) {
+        const current = queue.shift()!;
+        const slot = matchAllowedComponentSlot(current);
+        if (slot && !picked[slot]) {
+            picked[slot] = current;
+            continue;
+        }
+        if (current.children && current.children.length > 0) {
+            queue.push(...current.children);
+        }
+    }
+
+    return (['cpu', 'ram', 'vga'] as const)
+        .map((k) => picked[k])
+        .filter((n): n is CategoryTreeResponse => Boolean(n));
+};
+
+const getProductCategoryIdSet = (prod: ProductResponse): Set<number> => {
+    const ids = new Set<number>();
+    if (prod.primaryCategoryId !== null && prod.primaryCategoryId !== undefined) {
+        const num = Number(prod.primaryCategoryId);
+        if (!Number.isNaN(num) && num > 0) ids.add(num);
+    }
+    if (Array.isArray(prod.categoryIds)) {
+        for (const rawId of prod.categoryIds) {
+            const num = Number(rawId);
+            if (!Number.isNaN(num) && num > 0) ids.add(num);
+        }
+    }
+    return ids;
+};
+
 export const Home: React.FC = () => {
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
     const [dealProducts, setDealProducts] = useState<DealProductCardProps[]>([]);
-    const [pcGamingProducts, setPcGamingProducts] = useState<ProductCardProps[]>([]);
-    const [laptopProducts, setLaptopProducts] = useState<ProductCardProps[]>([]);
-    const [pcDoHoaProducts, setPcDoHoaProducts] = useState<ProductCardProps[]>([]);
-    const [pcVanPhongProducts, setPcVanPhongProducts] = useState<ProductCardProps[]>([]);
-    const [pcAiProducts, setPcAiProducts] = useState<ProductCardProps[]>([]);
-    const [vgaProducts, setVgaProducts] = useState<ProductCardProps[]>([]);
-    const [ramProducts, setRamProducts] = useState<ProductCardProps[]>([]);
-    const [cpuProducts, setCpuProducts] = useState<ProductCardProps[]>([]);
-    const [manHinhProducts, setManHinhProducts] = useState<ProductCardProps[]>([]);
-    const [phuKienProducts, setPhuKienProducts] = useState<ProductCardProps[]>([]);
-    const [manHinhLink, setManHinhLink] = useState<string>('/category/man-hinh');
-    const [phuKienLink, setPhuKienLink] = useState<string>('/category/phu-kien');
+    const [categorySections, setCategorySections] = useState<HomeCategorySection[]>([]);
     const [allProductsCount, setAllProductsCount] = useState<number>(0);
 
     const fetchHomeData = useCallback(async () => {
@@ -75,162 +174,122 @@ export const Home: React.FC = () => {
         setError(null);
 
         try {
-            // Lấy danh mục và danh sách sản phẩm song song từ API
-            const [categoriesRes, productsRes] = await Promise.allSettled([
-                categoryService.getCategories(),
-                getProducts({ size: 100, sort: ['id,desc'] }),
+            // Lấy cây danh mục và danh sách sản phẩm song song từ API
+            const [treeRes, productsRes] = await Promise.allSettled([
+                categoryService.getCategoryTree(),
+                getProducts({ size: 200, sort: ['id,desc'] }),
             ]);
-
-            // Xây dựng map ID danh mục -> tên danh mục & lấy slug thật từ DB cho Màn hình / Phụ kiện
-            const categoryMap = new Map<number, string>();
-            if (categoriesRes.status === 'fulfilled' && categoriesRes.value?.content) {
-                categoriesRes.value.content.forEach((cat) => {
-                    categoryMap.set(cat.id, cat.name);
-                });
-
-                const dbManHinh = categoriesRes.value.content.find((cat) => {
-                    const nameLower = (cat.name || '').toLowerCase();
-                    const slugLower = (cat.slug || '').toLowerCase();
-                    return nameLower.includes('màn hình') || slugLower.includes('man-hinh') || slugLower.includes('monitor');
-                });
-                if (dbManHinh?.slug) {
-                    setManHinhLink(`/category/${dbManHinh.slug}`);
-                }
-
-                const dbPhuKien = categoriesRes.value.content.find((cat) => {
-                    const nameLower = (cat.name || '').toLowerCase();
-                    const slugLower = (cat.slug || '').toLowerCase();
-                    return nameLower.includes('phụ kiện') || slugLower.includes('phu-kien');
-                });
-                if (dbPhuKien?.slug) {
-                    setPhuKienLink(`/category/${dbPhuKien.slug}`);
-                }
-            }
 
             if (productsRes.status === 'rejected') {
                 throw new Error(productsRes.reason?.message || 'Không thể tải danh sách sản phẩm');
             }
 
-            const rawProducts: ProductResponse[] = productsRes.value?.content || [];
+            const rawProducts: ProductResponse[] = (productsRes.value?.content || []).filter(
+                (p) => String(p.status || '').toUpperCase() !== 'INACTIVE'
+            );
             setAllProductsCount(rawProducts.length);
 
-            // 1. Phân bổ sản phẩm khuyến mãi (Deal / Flash Sale)
-            // Lấy các sản phẩm có giá hoặc tối đa 8 sản phẩm đầu tiên
-            const dealList = rawProducts
-                .slice(0, 10)
-                .map(formatProductToDealCardProps);
+            // 1. Sản phẩm khuyến mãi / nổi bật (Deal)
+            const dealList = rawProducts.slice(0, 10).map(formatProductToDealCardProps);
             setDealProducts(dealList);
 
-            // 2. Phân loại sản phẩm vào các nhóm box category
-            const gamingList: ProductCardProps[] = [];
-            const laptopList: ProductCardProps[] = [];
-            const doHoaList: ProductCardProps[] = [];
-            const vanPhongList: ProductCardProps[] = [];
-            const aiList: ProductCardProps[] = [];
-            const vgaList: ProductCardProps[] = [];
-            const ramList: ProductCardProps[] = [];
-            const cpuList: ProductCardProps[] = [];
-            const manHinhList: ProductCardProps[] = [];
-            const phuKienList: ProductCardProps[] = [];
-
-            rawProducts.forEach((prod) => {
-                const prodName = (prod.name || '').toLowerCase();
-                const prodSlug = (prod.slug || '').toLowerCase();
-                const prodType = (prod.productType || '').toUpperCase();
-                const primaryCat = prod.primaryCategoryId ? (categoryMap.get(prod.primaryCategoryId) || '').toLowerCase() : '';
-                const allCats = (prod.categoryIds || []).map((id) => (categoryMap.get(id) || '').toLowerCase()).join(' ');
-                const text = `${prodName} ${prodSlug} ${prodType} ${primaryCat} ${allCats}`;
-
-                const card = formatProductToCardProps(prod);
-
-                // Laptop
-                if (prodType === 'LAPTOP' || text.includes('laptop') || primaryCat.includes('laptop')) {
-                    laptopList.push(card);
-                    return;
+            // 2. Xây dựng các BoxProductCategory dựa trên cây danh mục thật từ DB
+            let activeTree: CategoryTreeResponse[] = [];
+            if (treeRes.status === 'fulfilled' && Array.isArray(treeRes.value)) {
+                activeTree = filterActiveCategoryTree(treeRes.value);
+            } else {
+                // Fallback sang getCategories nếu endpoint tree lỗi
+                const flatRes = await categoryService.getCategories().catch(() => null);
+                if (flatRes?.content) {
+                    const activeFlat = flatRes.content.filter((c) => isCategoryActive(c.status));
+                    activeTree = activeFlat
+                        .filter((c) => !c.parentId)
+                        .map((root) => ({
+                            ...root,
+                            children: activeFlat
+                                .filter((c) => c.parentId === root.id)
+                                .map((ch) => ({ ...ch, children: [] })),
+                        }));
                 }
+            }
 
-                // Màn hình máy tính
-                if (
-                    primaryCat.includes('màn hình') ||
-                    allCats.includes('màn hình') ||
-                    text.includes('màn hình') ||
-                    text.includes('monitor')
-                ) {
-                    manHinhList.push(card);
-                    return;
+            // Tách riêng nhóm "Linh kiện máy tính" thành 3 box độc lập: CPU, RAM, VGA
+            const displayCategoryNodes: CategoryTreeResponse[] = [];
+            for (const root of activeTree) {
+                if (isComponentRootCategory(root)) {
+                    displayCategoryNodes.push(...extractSelectedComponentCategories(root));
+                } else {
+                    displayCategoryNodes.push(root);
                 }
+            }
 
-                // Card đồ họa (VGA)
-                if (
-                    prod.primaryCategoryId === 10006 ||
-                    primaryCat.includes('card đồ họa') ||
-                    text.includes('vga') ||
-                    text.includes('rtx') ||
-                    text.includes('gtx') ||
-                    text.includes('gpu') ||
-                    text.includes('radeon')
-                ) {
-                    vgaList.push(card);
-                    return;
-                }
+            const sections: HomeCategorySection[] = [];
 
-                // RAM
-                if (prod.primaryCategoryId === 10004 || primaryCat.includes('ram') || text.includes('ram')) {
-                    ramList.push(card);
-                    return;
-                }
+            const sectionCandidates = displayCategoryNodes.map((node) => {
+                const branchIds = collectCategoryIds(node);
+                const matched = rawProducts.filter((prod) => {
+                    const prodCatIds = getProductCategoryIdSet(prod);
+                    for (const cid of prodCatIds) {
+                        if (branchIds.has(cid)) return true;
+                    }
+                    return false;
+                });
 
-                // CPU
-                if (prod.primaryCategoryId === 10002 || primaryCat.includes('cpu') || text.includes('cpu') || text.includes('intel core') || text.includes('ryzen')) {
-                    cpuList.push(card);
-                    return;
-                }
+                const tabs: TabItem[] = (node.children || []).slice(0, 6).map((child) => ({
+                    name: child.name,
+                    link: child.slug ? `/category/${child.slug}` : `/products?categoryId=${child.id}`,
+                }));
 
-                // PC Đồ họa / Workstation
-                if (text.includes('đồ họa') || text.includes('workstation') || text.includes('render') || text.includes('máy ảo') || text.includes('server')) {
-                    doHoaList.push(card);
-                    return;
-                }
-
-                // PC Văn phòng
-                if (text.includes('văn phòng') || text.includes('đồng bộ') || text.includes('slim')) {
-                    vanPhongList.push(card);
-                    return;
-                }
-
-                // PC AI
-                if (text.includes('ai') || text.includes('trí tuệ nhân tạo') || text.includes('deepseek')) {
-                    aiList.push(card);
-                    return;
-                }
-
-                // PC Gaming & Bộ nâng cấp PC
-                if (
-                    prodType === 'PC' ||
-                    prod.primaryCategoryId === 10009 ||
-                    text.includes('pc') ||
-                    text.includes('gaming') ||
-                    text.includes('nâng cấp') ||
-                    text.includes('máy tính')
-                ) {
-                    gamingList.push(card);
-                    return;
-                }
-
-                // Phụ kiện máy tính (Bàn phím, Chuột, Tai nghe, Loa, Webcam, Phụ kiện khác...)
-                phuKienList.push(card);
+                return {
+                    root: node,
+                    tabs,
+                    matched,
+                };
             });
 
-            setPcGamingProducts(gamingList);
-            setLaptopProducts(laptopList);
-            setPcDoHoaProducts(doHoaList);
-            setPcVanPhongProducts(vanPhongList);
-            setPcAiProducts(aiList);
-            setVgaProducts(vgaList);
-            setRamProducts(ramList);
-            setCpuProducts(cpuList);
-            setManHinhProducts(manHinhList);
-            setPhuKienProducts(phuKienList);
+            // Với các danh mục chưa có sản phẩm trong batch đầu, thử truy vấn trực tiếp theo categoryId
+            const resolvedSections = await Promise.all(
+                sectionCandidates.map(async ({ root, tabs, matched }) => {
+                    let finalProducts = matched;
+                    if (finalProducts.length === 0) {
+                        try {
+                            const directRes = await getProducts({ categoryId: root.id, size: 12, sort: ['id,desc'] });
+                            finalProducts = (directRes?.content || []).filter(
+                                (p) => String(p.status || '').toUpperCase() !== 'INACTIVE'
+                            );
+                        } catch {
+                            finalProducts = [];
+                        }
+                    }
+
+                    return {
+                        id: root.id,
+                        title: root.name,
+                        viewAllLink: root.slug ? `/category/${root.slug}` : `/products?categoryId=${root.id}`,
+                        tabs,
+                        products: finalProducts.slice(0, 15).map(formatProductToCardProps),
+                    };
+                })
+            );
+
+            for (const sec of resolvedSections) {
+                if (sec.products.length > 0) {
+                    sections.push(sec);
+                }
+            }
+
+            // Fallback: nếu có sản phẩm nhưng chưa gán vào danh mục nào trong cây
+            if (sections.length === 0 && rawProducts.length > 0) {
+                sections.push({
+                    id: 'all-products',
+                    title: 'SẢN PHẨM NỔI BẬT',
+                    viewAllLink: '/products',
+                    tabs: [],
+                    products: rawProducts.slice(0, 15).map(formatProductToCardProps),
+                });
+            }
+
+            setCategorySections(sections);
         } catch (err) {
             console.error('Lỗi khi tải dữ liệu sản phẩm trang chủ:', err);
             setError(err instanceof Error ? err.message : 'Đã có lỗi xảy ra khi kết nối máy chủ');
@@ -373,147 +432,15 @@ export const Home: React.FC = () => {
                 </div>
             ) : (
                 <>
-                    {/* Box Product Category - PC GAMING & BỘ NÂNG CẤP */}
-                    {pcGamingProducts.length > 0 && (
+                    {categorySections.map((section) => (
                         <BoxProductCategory
-                            title="PC GAMING & BỘ MÁY TÍNH"
-                            tabs={[
-                                { name: "PC Gaming", link: "/category/pc-gaming" },
-                                { name: "Bộ Nâng Cấp PC", link: "/category/bo-nang-cap-pc" },
-                            ]}
-                            tabContent={pcGamingProducts}
-                            viewAllLink="/category/pc-gaming"
+                            key={section.id}
+                            title={section.title}
+                            tabs={section.tabs}
+                            tabContent={section.products}
+                            viewAllLink={section.viewAllLink}
                         />
-                    )}
-
-                    {/* Box Product Category - LAPTOP & MÁY TÍNH XÁCH TAY */}
-                    {laptopProducts.length > 0 && (
-                        <BoxProductCategory
-                            title="LAPTOP"
-                            tabs={[
-                                { name: "Laptop ASUS", link: "/category/laptop?search=ASUS" },
-                                { name: "Laptop Dell", link: "/category/laptop?search=Dell" },
-                                { name: "Laptop HP", link: "/category/laptop?search=HP" },
-                                { name: "Laptop Lenovo", link: "/category/laptop?search=Lenovo" },
-                                { name: "Laptop MSI", link: "/category/laptop?search=MSI" },
-                            ]}
-                            tabContent={laptopProducts}
-                            viewAllLink="/category/laptop"
-                        />
-                    )}
-
-                    {/* Box Product Category - PC ĐỒ HỌA */}
-                    {pcDoHoaProducts.length > 0 && (
-                        <BoxProductCategory
-                            title="PC ĐỒ HỌA - LÀM VIỆC"
-                            tabs={[
-                                { name: "Server - Máy Ảo Hóa", link: "/category/pc-do-hoa?search=Server" },
-                                { name: "Máy Tính Đồng Bộ", link: "/category/pc-do-hoa?search=Đồng%20bộ" },
-                                { name: "Máy Tính Đồ Họa", link: "/category/pc-do-hoa" },
-                            ]}
-                            tabContent={pcDoHoaProducts}
-                            viewAllLink="/category/pc-do-hoa"
-                        />
-                    )}
-
-                    {/* Box Product Category - PC VĂN PHÒNG */}
-                    {pcVanPhongProducts.length > 0 && (
-                        <BoxProductCategory
-                            title="PC VĂN PHÒNG"
-                            tabs={[
-                                { name: "PC Văn Phòng", link: "/category/pc-van-phong" },
-                            ]}
-                            tabContent={pcVanPhongProducts}
-                            viewAllLink="/category/pc-van-phong"
-                        />
-                    )}
-
-                    {/* Box Product Category - PC AI */}
-                    {pcAiProducts.length > 0 && (
-                        <BoxProductCategory
-                            title="PC AI - TRÍ TUỆ NHÂN TẠO"
-                            tabs={[
-                                { name: "PC AI Workstation", link: "/category/pc-ai" },
-                            ]}
-                            tabContent={pcAiProducts}
-                            viewAllLink="/category/pc-ai"
-                        />
-                    )}
-
-                    {/* Box Product Category - VGA - CARD ĐỒ HỌA */}
-                    {vgaProducts.length > 0 && (
-                        <BoxProductCategory
-                            title="VGA - CARD ĐỒ HỌA"
-                            tabs={[
-                                { name: "NVIDIA RTX Series", link: "/category/vga-card-do-hoa?search=RTX" },
-                                { name: "NVIDIA GTX", link: "/category/vga-card-do-hoa?search=GTX" },
-                                { name: "AMD Radeon", link: "/category/vga-card-do-hoa?search=Radeon" },
-                            ]}
-                            tabContent={vgaProducts}
-                            viewAllLink="/category/vga-card-do-hoa"
-                        />
-                    )}
-
-                    {/* Box Product Category - RAM - BỘ NHỚ TRONG */}
-                    {ramProducts.length > 0 && (
-                        <BoxProductCategory
-                            title="RAM - BỘ NHỚ TRONG"
-                            tabs={[
-                                { name: "RAM DDR5", link: "/category/ram-bo-nho-trong?search=DDR5" },
-                                { name: "RAM DDR4", link: "/category/ram-bo-nho-trong?search=DDR4" },
-                                { name: "RAM 16GB", link: "/category/ram-bo-nho-trong?search=16GB" },
-                                { name: "RAM 32GB", link: "/category/ram-bo-nho-trong?search=32GB" },
-                            ]}
-                            tabContent={ramProducts}
-                            viewAllLink="/category/ram-bo-nho-trong"
-                        />
-                    )}
-
-                    {/* Box Product Category - CPU - BỘ VI XỬ LÝ */}
-                    {cpuProducts.length > 0 && (
-                        <BoxProductCategory
-                            title="CPU - BỘ VI XỬ LÝ"
-                            tabs={[
-                                { name: "Intel Core i5", link: "/category/cpu-bo-vi-xu-ly?search=Core%20i5" },
-                                { name: "Intel Core i7", link: "/category/cpu-bo-vi-xu-ly?search=Core%20i7" },
-                                { name: "AMD Ryzen 5", link: "/category/cpu-bo-vi-xu-ly?search=Ryzen%205" },
-                                { name: "AMD Ryzen 7", link: "/category/cpu-bo-vi-xu-ly?search=Ryzen%207" },
-                            ]}
-                            tabContent={cpuProducts}
-                            viewAllLink="/category/cpu-bo-vi-xu-ly"
-                        />
-                    )}
-
-                    {/* Box Product Category - MÀN HÌNH MÁY TÍNH */}
-                    {manHinhProducts.length > 0 && (
-                        <BoxProductCategory
-                            title="MÀN HÌNH MÁY TÍNH"
-                            tabs={[
-                                { name: "Màn Hình Gaming", link: `${manHinhLink}?search=Gaming` },
-                                { name: "Màn Hình 24 Inch", link: `${manHinhLink}?search=24` },
-                                { name: "Màn Hình 27 Inch", link: `${manHinhLink}?search=27` },
-                                { name: "Màn Hình 144Hz+", link: `${manHinhLink}?search=Hz` },
-                            ]}
-                            tabContent={manHinhProducts}
-                            viewAllLink={manHinhLink}
-                        />
-                    )}
-
-                    {/* Box Product Category - PHỤ KIỆN */}
-                    {phuKienProducts.length > 0 && (
-                        <BoxProductCategory
-                            title="PHỤ KIỆN MÁY TÍNH"
-                            tabs={[
-                                { name: "Bàn Phím", link: `${phuKienLink}?search=Bàn%20phím` },
-                                { name: "Chuột Máy Tính", link: `${phuKienLink}?search=Chuột` },
-                                { name: "Tai Nghe", link: `${phuKienLink}?search=Tai%20nghe` },
-                                { name: "Loa & Mic", link: `${phuKienLink}?search=Loa` },
-                                { name: "Phụ Kiện Khác", link: phuKienLink },
-                            ]}
-                            tabContent={phuKienProducts}
-                            viewAllLink={phuKienLink}
-                        />
-                    )}
+                    ))}
                 </>
             )}
         </div>

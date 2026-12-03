@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Product } from '../../../types/product';
+import { getProductPath } from '../../../services/productService';
 import { Link } from 'react-router-dom';
 
 interface RecentlyViewedProps {
@@ -27,7 +28,7 @@ export const RecentlyViewed: React.FC<RecentlyViewedProps> = ({ products }) => {
                 {products.slice(0, 4).map((item) => (
                     <Link
                         key={item.id}
-                        to={`/product/${item.id}`}
+                        to={getProductPath(item)}
                         className="flex items-center space-x-3 p-2 rounded-xl border border-gray-100 hover:border-red-200 transition-all group"
                     >
                         <div className="w-14 h-14 bg-gray-50 rounded-lg shrink-0 flex items-center justify-center p-1 overflow-hidden">

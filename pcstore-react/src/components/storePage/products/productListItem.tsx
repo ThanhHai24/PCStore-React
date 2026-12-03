@@ -5,6 +5,7 @@ import type { ProductResponse } from '../../../types/adminProduct';
 import type { Product } from '../../../types/product';
 import {
   formatProductToCardProps,
+  getProductPath,
   parseSpecsTable,
 } from '../../../services/productService';
 import { useCart } from '../../../context/CartContext';
@@ -24,7 +25,7 @@ export const ProductListItem: React.FC<ProductListItemProps> = ({
   const { addToCart } = useCart();
   const card = formatProductToCardProps(product);
   const specs = parseSpecsTable(product.specification, product.name).slice(0, 4);
-  const targetLink = card.link || `/product/${product.id}`;
+  const targetLink = card.link || getProductPath(product);
 
   const handleQuickAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -34,6 +35,7 @@ export const ProductListItem: React.FC<ProductListItemProps> = ({
     const numericPrice = product.price != null ? Number(product.price) : 0;
     const productObj: Product = {
       id: String(product.id),
+      slug: product.slug || undefined,
       title: product.name,
       images: [card.image || defaultPcImg],
       price: card.price,

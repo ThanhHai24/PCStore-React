@@ -41,6 +41,15 @@ export function getDefaultImageForProduct(product: Partial<ProductResponse>): st
   return pcImg;
 }
 
+export function getProductPath(product: { slug?: string | null; id?: string | number | null }): string {
+  const slug = product?.slug?.trim();
+  if (slug) return `/product/${encodeURIComponent(slug)}`;
+  if (product?.id !== undefined && product?.id !== null && String(product.id).trim() !== '') {
+    return `/product/${product.id}`;
+  }
+  return '#';
+}
+
 export function formatProductToCardProps(product: ProductResponse): ProductCardProps {
   const priceNum = product.price != null ? Number(product.price) : 0;
   const priceStr = priceNum > 0 ? `${priceNum.toLocaleString('vi-VN')}đ` : 'Liên hệ';
@@ -70,6 +79,7 @@ export function formatProductToCardProps(product: ProductResponse): ProductCardP
 
   return {
     id: product.id,
+    slug: product.slug || undefined,
     title: product.name,
     image,
     price: priceStr,
@@ -85,7 +95,7 @@ export function formatProductToCardProps(product: ProductResponse): ProductCardP
     promotion: undefined,
     inStock,
     stockQuantity,
-    link: `/product/${product.id}`,
+    link: getProductPath(product),
   };
 }
 
@@ -114,7 +124,7 @@ export function formatProductToDealCardProps(product: ProductResponse): DealProd
     discountPercent: discountStr,
     sold,
     total,
-    link: `/product/${product.id}`,
+    link: getProductPath(product),
   };
 }
 
@@ -383,6 +393,7 @@ export function formatProductToDetail(
 
   return {
     id: String(product.id),
+    slug: product.slug || undefined,
     title: product.name,
     imageUrl: product.imageUrl ?? '',
     images,
@@ -436,6 +447,7 @@ export const productService = {
   getProducts,
   getProductById,
   getProductBySlug,
+  getProductPath,
   formatProductToCardProps,
   formatProductToDealCardProps,
   formatProductToDetail,

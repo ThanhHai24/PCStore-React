@@ -35,7 +35,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { useCart } from '../../../context/CartContext';
 import { useWishlist } from '../../../context/WishlistContext';
 import defaultPcImg from '../../../assets/images/products/pc.jpg';
-import { getProducts, getDefaultImageForProduct } from '../../../services/productService';
+import { getProducts, getDefaultImageForProduct, getProductPath } from '../../../services/productService';
 import { categoryService } from '../../../services/categoryService';
 import { brandService } from '../../../services/brandService';
 import type { ProductResponse } from '../../../types/adminProduct';
@@ -895,7 +895,7 @@ export const Header: React.FC = () => {
                                                     return (
                                                         <Link
                                                             key={item.id}
-                                                            to={`/product/${item.id}`}
+                                                            to={getProductPath(item)}
                                                             onClick={() => {
                                                                 setRecentSearches(addRecentSearch(searchQuery.trim()));
                                                                 setIsSearchOpen(false);

@@ -1,5 +1,6 @@
 import React from 'react';
-import type { BuilderProduct } from '../../../data/builderProducts';
+import type { BuilderProduct } from '../../../types/builder';
+import { getProductSpecs } from '../../../utils/pcBuilderValidator';
 import { RotateCcw } from 'lucide-react';
 
 export function getBrandFromTitle(title: string): string {
@@ -57,7 +58,6 @@ const GroupFilter: React.FC<GroupFilterProps> = ({
     onToggleSpec,
     onResetAll,
 }) => {
-    // Extract brands present in current candidates
     const candidateBrands = Array.from(
         new Set(products.map((p) => getBrandFromTitle(p.title)).filter((b) => b && b !== 'Khác'))
     );
@@ -69,7 +69,6 @@ const GroupFilter: React.FC<GroupFilterProps> = ({
         selectedPriceRanges.length > 0 ||
         Object.values(selectedSpecs).some((arr) => arr && arr.length > 0);
 
-    // Count helpers
     const getBrandCount = (brand: string) => {
         return products.filter((p) => getBrandFromTitle(p.title) === brand).length;
     };
@@ -88,41 +87,41 @@ const GroupFilter: React.FC<GroupFilterProps> = ({
 
     const getSpecCount = (specKey: string, value: string) => {
         return products.filter((p) => {
-            if (specKey === 'socket') return p.specs?.socket === value;
-            if (specKey === 'ramType') return p.specs?.ramType === value;
+            const specs = getProductSpecs(p);
+            if (specKey === 'socket') return specs.socket === value;
+            if (specKey === 'ramType') return specs.ramType === value;
             if (specKey === 'formFactor') {
-                return p.specs?.formFactor === value || p.specs?.supportedForms?.includes(value as any);
+                return specs.formFactor === value || specs.supportedForms?.includes(value as 'E-ATX' | 'ATX' | 'Micro-ATX' | 'Mini-ITX');
             }
             if (specKey === 'wattage') {
-                const w = p.specs?.wattage ?? 0;
+                const w = specs.wattage ?? 0;
                 if (!w) return false;
                 if (value === 'under-550w') return w < 550;
                 if (value === '550w-750w') return w >= 550 && w <= 750;
                 if (value === 'over-750w') return w > 750;
             }
-            if (specKey === 'coolerType') return p.specs?.coolerType === value;
+            if (specKey === 'coolerType') return specs.coolerType === value;
             return false;
         }).length;
     };
 
     return (
         <div className="space-y-3">
-            {/* Reset Filters button if active */}
             {hasActiveFilters && (
                 <button
                     type="button"
                     onClick={onResetAll}
-                    className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded text-xs font-semibold transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded-md text-xs font-medium transition-colors cursor-pointer"
                 >
                     <RotateCcw size={13} />
                     Xóa tất cả bộ lọc
                 </button>
             )}
 
-            {/* Hãng sản xuất (Brand Filter) */}
+            {/* Brand Filter */}
             {availableBrands.length > 0 && (
-                <div className="gr-filter bg-white border border-[#b7b7b7] rounded p-3">
-                    <h5 className="title-filter text-[#333] font-bold text-xs uppercase mb-2">
+                <div className="bg-white border border-slate-200 rounded-md p-3">
+                    <h5 className="text-slate-900 font-semibold text-xs mb-2">
                         Hãng sản xuất
                     </h5>
                     <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
@@ -132,20 +131,20 @@ const GroupFilter: React.FC<GroupFilterProps> = ({
                             return (
                                 <label
                                     key={brand}
-                                    className="flex items-center justify-between cursor-pointer text-xs text-[#333] hover:text-[#0f5b99] transition-colors"
+                                    className="flex items-center justify-between cursor-pointer text-xs text-slate-700 hover:text-slate-900 transition-colors"
                                 >
                                     <div className="flex items-center gap-2 min-w-0">
                                         <input
                                             type="checkbox"
                                             checked={isChecked}
                                             onChange={() => onToggleBrand(brand)}
-                                            className="cb-filter w-3.5 h-3.5 accent-[#0f5b99] rounded border-gray-300 cursor-pointer flex-shrink-0"
+                                            className="w-3.5 h-3.5 accent-slate-900 rounded border-slate-300 cursor-pointer shrink-0"
                                         />
-                                        <span className={`truncate ${isChecked ? 'font-bold text-[#0f5b99]' : ''}`}>
+                                        <span className={`truncate ${isChecked ? 'font-semibold text-slate-900' : ''}`}>
                                             {brand}
                                         </span>
                                     </div>
-                                    <span className="text-[11px] text-gray-400 font-normal ml-1 flex-shrink-0">
+                                    <span className="text-[11px] text-slate-400 font-normal ml-1 shrink-0 tabular-nums">
                                         ({count})
                                     </span>
                                 </label>
@@ -155,9 +154,9 @@ const GroupFilter: React.FC<GroupFilterProps> = ({
                 </div>
             )}
 
-            {/* Khoảng giá (Price Range Filter) */}
-            <div className="gr-filter bg-white border border-[#b7b7b7] rounded p-3">
-                <h5 className="title-filter text-[#333] font-bold text-xs uppercase mb-2">
+            {/* Price Range Filter */}
+            <div className="bg-white border border-slate-200 rounded-md p-3">
+                <h5 className="text-slate-900 font-semibold text-xs mb-2">
                     Khoảng giá
                 </h5>
                 <div className="space-y-1.5">
@@ -167,20 +166,20 @@ const GroupFilter: React.FC<GroupFilterProps> = ({
                         return (
                             <label
                                 key={range.key}
-                                className="flex items-center justify-between cursor-pointer text-xs text-[#333] hover:text-[#0f5b99] transition-colors"
+                                className="flex items-center justify-between cursor-pointer text-xs text-slate-700 hover:text-slate-900 transition-colors"
                             >
                                 <div className="flex items-center gap-2 min-w-0">
                                     <input
                                         type="checkbox"
                                         checked={isChecked}
                                         onChange={() => onTogglePriceRange(range.key)}
-                                        className="cb-filter w-3.5 h-3.5 accent-[#0f5b99] rounded border-gray-300 cursor-pointer flex-shrink-0"
+                                        className="w-3.5 h-3.5 accent-slate-900 rounded border-slate-300 cursor-pointer shrink-0"
                                     />
-                                    <span className={`truncate ${isChecked ? 'font-bold text-[#0f5b99]' : ''}`}>
+                                    <span className={`truncate ${isChecked ? 'font-semibold text-slate-900' : ''}`}>
                                         {range.label}
                                     </span>
                                 </div>
-                                <span className="text-[11px] text-gray-400 font-normal ml-1 flex-shrink-0">
+                                <span className="text-[11px] text-slate-400 font-normal ml-1 shrink-0 tabular-nums">
                                     ({count})
                                 </span>
                             </label>
@@ -189,34 +188,33 @@ const GroupFilter: React.FC<GroupFilterProps> = ({
                 </div>
             </div>
 
-            {/* Slot-specific Spec Filters */}
             {/* Slot 1 (CPU) or Slot 2 (Mainboard): Socket */}
             {(activeSlotIndex === 1 || activeSlotIndex === 2) && (
-                <div className="gr-filter bg-white border border-[#b7b7b7] rounded p-3">
-                    <h5 className="title-filter text-[#333] font-bold text-xs uppercase mb-2">
+                <div className="bg-white border border-slate-200 rounded-md p-3">
+                    <h5 className="text-slate-900 font-semibold text-xs mb-2">
                         Socket CPU
                     </h5>
                     <div className="space-y-1.5">
-                        {['LGA 1700', 'AM4', 'AM5'].map((socket) => {
+                        {['LGA 1851', 'LGA 1700', 'LGA 1200', 'AM5', 'AM4'].map((socket) => {
                             const isChecked = (selectedSpecs['socket'] || []).includes(socket);
                             const count = getSpecCount('socket', socket);
                             return (
                                 <label
                                     key={socket}
-                                    className="flex items-center justify-between cursor-pointer text-xs text-[#333] hover:text-[#0f5b99] transition-colors"
+                                    className="flex items-center justify-between cursor-pointer text-xs text-slate-700 hover:text-slate-900 transition-colors"
                                 >
                                     <div className="flex items-center gap-2 min-w-0">
                                         <input
                                             type="checkbox"
                                             checked={isChecked}
                                             onChange={() => onToggleSpec('socket', socket)}
-                                            className="cb-filter w-3.5 h-3.5 accent-[#0f5b99] rounded border-gray-300 cursor-pointer flex-shrink-0"
+                                            className="w-3.5 h-3.5 accent-slate-900 rounded border-slate-300 cursor-pointer shrink-0"
                                         />
-                                        <span className={`truncate ${isChecked ? 'font-bold text-[#0f5b99]' : ''}`}>
+                                        <span className={`truncate ${isChecked ? 'font-semibold text-slate-900' : ''}`}>
                                             {socket}
                                         </span>
                                     </div>
-                                    <span className="text-[11px] text-gray-400 font-normal ml-1 flex-shrink-0">
+                                    <span className="text-[11px] text-slate-400 font-normal ml-1 shrink-0 tabular-nums">
                                         ({count})
                                     </span>
                                 </label>
@@ -228,8 +226,8 @@ const GroupFilter: React.FC<GroupFilterProps> = ({
 
             {/* Slot 2 (Mainboard) or Slot 3 (RAM): RAM Type */}
             {(activeSlotIndex === 2 || activeSlotIndex === 3) && (
-                <div className="gr-filter bg-white border border-[#b7b7b7] rounded p-3">
-                    <h5 className="title-filter text-[#333] font-bold text-xs uppercase mb-2">
+                <div className="bg-white border border-slate-200 rounded-md p-3">
+                    <h5 className="text-slate-900 font-semibold text-xs mb-2">
                         Chuẩn RAM
                     </h5>
                     <div className="space-y-1.5">
@@ -239,20 +237,20 @@ const GroupFilter: React.FC<GroupFilterProps> = ({
                             return (
                                 <label
                                     key={ram}
-                                    className="flex items-center justify-between cursor-pointer text-xs text-[#333] hover:text-[#0f5b99] transition-colors"
+                                    className="flex items-center justify-between cursor-pointer text-xs text-slate-700 hover:text-slate-900 transition-colors"
                                 >
                                     <div className="flex items-center gap-2 min-w-0">
                                         <input
                                             type="checkbox"
                                             checked={isChecked}
                                             onChange={() => onToggleSpec('ramType', ram)}
-                                            className="cb-filter w-3.5 h-3.5 accent-[#0f5b99] rounded border-gray-300 cursor-pointer flex-shrink-0"
+                                            className="w-3.5 h-3.5 accent-slate-900 rounded border-slate-300 cursor-pointer shrink-0"
                                         />
-                                        <span className={`truncate ${isChecked ? 'font-bold text-[#0f5b99]' : ''}`}>
+                                        <span className={`truncate ${isChecked ? 'font-semibold text-slate-900' : ''}`}>
                                             {ram}
                                         </span>
                                     </div>
-                                    <span className="text-[11px] text-gray-400 font-normal ml-1 flex-shrink-0">
+                                    <span className="text-[11px] text-slate-400 font-normal ml-1 shrink-0 tabular-nums">
                                         ({count})
                                     </span>
                                 </label>
@@ -264,31 +262,31 @@ const GroupFilter: React.FC<GroupFilterProps> = ({
 
             {/* Slot 2 (Mainboard) or Slot 9 (Case): Form Factor */}
             {(activeSlotIndex === 2 || activeSlotIndex === 9) && (
-                <div className="gr-filter bg-white border border-[#b7b7b7] rounded p-3">
-                    <h5 className="title-filter text-[#333] font-bold text-xs uppercase mb-2">
-                        Kích thước Bo Mạch
+                <div className="bg-white border border-slate-200 rounded-md p-3">
+                    <h5 className="text-slate-900 font-semibold text-xs mb-2">
+                        Kích thước bo mạch
                     </h5>
                     <div className="space-y-1.5">
-                        {['ATX', 'Micro-ATX', 'Mini-ITX'].map((ff) => {
+                        {['E-ATX', 'ATX', 'Micro-ATX', 'Mini-ITX'].map((ff) => {
                             const isChecked = (selectedSpecs['formFactor'] || []).includes(ff);
                             const count = getSpecCount('formFactor', ff);
                             return (
                                 <label
                                     key={ff}
-                                    className="flex items-center justify-between cursor-pointer text-xs text-[#333] hover:text-[#0f5b99] transition-colors"
+                                    className="flex items-center justify-between cursor-pointer text-xs text-slate-700 hover:text-slate-900 transition-colors"
                                 >
                                     <div className="flex items-center gap-2 min-w-0">
                                         <input
                                             type="checkbox"
                                             checked={isChecked}
                                             onChange={() => onToggleSpec('formFactor', ff)}
-                                            className="cb-filter w-3.5 h-3.5 accent-[#0f5b99] rounded border-gray-300 cursor-pointer flex-shrink-0"
+                                            className="w-3.5 h-3.5 accent-slate-900 rounded border-slate-300 cursor-pointer shrink-0"
                                         />
-                                        <span className={`truncate ${isChecked ? 'font-bold text-[#0f5b99]' : ''}`}>
+                                        <span className={`truncate ${isChecked ? 'font-semibold text-slate-900' : ''}`}>
                                             {ff}
                                         </span>
                                     </div>
-                                    <span className="text-[11px] text-gray-400 font-normal ml-1 flex-shrink-0">
+                                    <span className="text-[11px] text-slate-400 font-normal ml-1 shrink-0 tabular-nums">
                                         ({count})
                                     </span>
                                 </label>
@@ -300,9 +298,9 @@ const GroupFilter: React.FC<GroupFilterProps> = ({
 
             {/* Slot 7 (PSU): Wattage */}
             {activeSlotIndex === 7 && (
-                <div className="gr-filter bg-white border border-[#b7b7b7] rounded p-3">
-                    <h5 className="title-filter text-[#333] font-bold text-xs uppercase mb-2">
-                        Công suất Nguồn
+                <div className="bg-white border border-slate-200 rounded-md p-3">
+                    <h5 className="text-slate-900 font-semibold text-xs mb-2">
+                        Công suất nguồn
                     </h5>
                     <div className="space-y-1.5">
                         {[
@@ -315,20 +313,20 @@ const GroupFilter: React.FC<GroupFilterProps> = ({
                             return (
                                 <label
                                     key={w.key}
-                                    className="flex items-center justify-between cursor-pointer text-xs text-[#333] hover:text-[#0f5b99] transition-colors"
+                                    className="flex items-center justify-between cursor-pointer text-xs text-slate-700 hover:text-slate-900 transition-colors"
                                 >
                                     <div className="flex items-center gap-2 min-w-0">
                                         <input
                                             type="checkbox"
                                             checked={isChecked}
                                             onChange={() => onToggleSpec('wattage', w.key)}
-                                            className="cb-filter w-3.5 h-3.5 accent-[#0f5b99] rounded border-gray-300 cursor-pointer flex-shrink-0"
+                                            className="w-3.5 h-3.5 accent-slate-900 rounded border-slate-300 cursor-pointer shrink-0"
                                         />
-                                        <span className={`truncate ${isChecked ? 'font-bold text-[#0f5b99]' : ''}`}>
+                                        <span className={`truncate ${isChecked ? 'font-semibold text-slate-900' : ''}`}>
                                             {w.label}
                                         </span>
                                     </div>
-                                    <span className="text-[11px] text-gray-400 font-normal ml-1 flex-shrink-0">
+                                    <span className="text-[11px] text-slate-400 font-normal ml-1 shrink-0 tabular-nums">
                                         ({count})
                                     </span>
                                 </label>
@@ -340,34 +338,34 @@ const GroupFilter: React.FC<GroupFilterProps> = ({
 
             {/* Slot 8 (Cooler): Cooler Type */}
             {activeSlotIndex === 8 && (
-                <div className="gr-filter bg-white border border-[#b7b7b7] rounded p-3">
-                    <h5 className="title-filter text-[#333] font-bold text-xs uppercase mb-2">
+                <div className="bg-white border border-slate-200 rounded-md p-3">
+                    <h5 className="text-slate-900 font-semibold text-xs mb-2">
                         Loại tản nhiệt
                     </h5>
                     <div className="space-y-1.5">
                         {[
-                            { key: 'AIR', label: 'Tản nhiệt Khí' },
-                            { key: 'AIO', label: 'Tản nhiệt Nước AIO' },
+                            { key: 'AIR', label: 'Tản nhiệt khí' },
+                            { key: 'AIO', label: 'Tản nhiệt nước AIO' },
                         ].map((c) => {
                             const isChecked = (selectedSpecs['coolerType'] || []).includes(c.key);
                             const count = getSpecCount('coolerType', c.key);
                             return (
                                 <label
                                     key={c.key}
-                                    className="flex items-center justify-between cursor-pointer text-xs text-[#333] hover:text-[#0f5b99] transition-colors"
+                                    className="flex items-center justify-between cursor-pointer text-xs text-slate-700 hover:text-slate-900 transition-colors"
                                 >
                                     <div className="flex items-center gap-2 min-w-0">
                                         <input
                                             type="checkbox"
                                             checked={isChecked}
                                             onChange={() => onToggleSpec('coolerType', c.key)}
-                                            className="cb-filter w-3.5 h-3.5 accent-[#0f5b99] rounded border-gray-300 cursor-pointer flex-shrink-0"
+                                            className="w-3.5 h-3.5 accent-slate-900 rounded border-slate-300 cursor-pointer shrink-0"
                                         />
-                                        <span className={`truncate ${isChecked ? 'font-bold text-[#0f5b99]' : ''}`}>
+                                        <span className={`truncate ${isChecked ? 'font-semibold text-slate-900' : ''}`}>
                                             {c.label}
                                         </span>
                                     </div>
-                                    <span className="text-[11px] text-gray-400 font-normal ml-1 flex-shrink-0">
+                                    <span className="text-[11px] text-slate-400 font-normal ml-1 shrink-0 tabular-nums">
                                         ({count})
                                     </span>
                                 </label>
@@ -381,4 +379,3 @@ const GroupFilter: React.FC<GroupFilterProps> = ({
 };
 
 export default GroupFilter;
-

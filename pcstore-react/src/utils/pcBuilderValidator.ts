@@ -1,4 +1,4 @@
-import type { BuilderProduct, ProductSpecs } from "../data/builderProducts";
+import type { BuilderProduct, ProductSpecs } from "../types/builder";
 
 export interface CompatibilityIssue {
   id: string;
@@ -27,8 +27,16 @@ export function getProductSpecs(product: BuilderProduct): ProductSpecs {
   if (!specs.socket) {
     if (/AM4/i.test(title)) specs.socket = "AM4";
     else if (/AM5/i.test(title)) specs.socket = "AM5";
+    else if (/LGA\s*1851/i.test(title)) specs.socket = "LGA 1851";
     else if (/LGA\s*1700/i.test(title)) specs.socket = "LGA 1700";
     else if (/LGA\s*1200/i.test(title)) specs.socket = "LGA 1200";
+  }
+
+  if (product.slotIndex === 2 && !specs.formFactor) {
+    if (/E-?ATX/i.test(title)) specs.formFactor = "E-ATX";
+    else if (/MICRO-?ATX|M-?ATX/i.test(title)) specs.formFactor = "Micro-ATX";
+    else if (/MINI-?ITX|\bITX\b/i.test(title)) specs.formFactor = "Mini-ITX";
+    else if (/\bATX\b/i.test(title)) specs.formFactor = "ATX";
   }
 
   if (!specs.ramType) {
@@ -63,24 +71,26 @@ export function getProductSpecs(product: BuilderProduct): ProductSpecs {
   }
 
   if (product.slotIndex === 4 && !specs.recommendedPsu) {
-    if (/4090/i.test(title)) specs.recommendedPsu = 850;
-    else if (/4080|7900/i.test(title)) specs.recommendedPsu = 750;
+    if (/5090/i.test(title)) specs.recommendedPsu = 1000;
+    else if (/5080|4090/i.test(title)) specs.recommendedPsu = 850;
+    else if (/5070|4080|7900/i.test(title)) specs.recommendedPsu = 750;
     else if (/4070|7800/i.test(title)) specs.recommendedPsu = 650;
-    else if (/4060|3060|6700|7600/i.test(title)) specs.recommendedPsu = 550;
+    else if (/5060|4060|3060|6700|7600/i.test(title)) specs.recommendedPsu = 550;
     else specs.recommendedPsu = 500;
   }
 
   if (product.slotIndex === 3 && specs.sticksCount === undefined) {
-    if (/2x\d+GB/i.test(title)) specs.sticksCount = 2;
-    else if (/4x\d+GB/i.test(title)) specs.sticksCount = 4;
+    if (/2\s*x\s*\d+\s*GB/i.test(title)) specs.sticksCount = 2;
+    else if (/4\s*x\s*\d+\s*GB/i.test(title)) specs.sticksCount = 4;
     else specs.sticksCount = 1;
   }
 
   if (product.slotIndex === 8 && !specs.coolerType) {
-    if (/AIO|Nước|Aqua|Liquid|360|240/i.test(title)) {
+    if (/AIO|Nước|Aqua|Liquid|420|360|240/i.test(title)) {
       specs.coolerType = "AIO";
       if (!specs.radiatorSize) {
-        if (/360/i.test(title)) specs.radiatorSize = 360;
+        if (/420/i.test(title)) specs.radiatorSize = 420;
+        else if (/360/i.test(title)) specs.radiatorSize = 360;
         else if (/240/i.test(title)) specs.radiatorSize = 240;
         else if (/280/i.test(title)) specs.radiatorSize = 280;
         else if (/120/i.test(title)) specs.radiatorSize = 120;

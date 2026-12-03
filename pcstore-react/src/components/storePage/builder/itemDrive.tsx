@@ -1,6 +1,6 @@
-import { Gift, Plus } from "lucide-react";
+import { AlertTriangle, Plus, Tag } from "lucide-react";
 import SelectedItem from "./selectedItem";
-import type { BuilderProduct } from "../../../data/builderProducts";
+import type { BuilderProduct } from "../../../types/builder";
 
 interface ItemDriveProps {
     index: number;
@@ -24,47 +24,79 @@ function ItemDrive({
     selectedProduct,
     quantity = 1,
     maxQuantity = 99,
+    issues = [],
     onOpenModal,
     onUpdateQuantity,
     onRemoveItem,
 }: ItemDriveProps) {
-    const isEven = index % 2 === 0;
-    const bgColor = isEven ? "bg-white" : "bg-[#f9f9f9]";
+    const hasIssues = issues.length > 0;
+    const slotNumber = String(index).padStart(2, "0");
 
     return (
-        <div className={`item-drive flex border-b border-[#e1e1e1] last:border-b-0 ${bgColor}`}>
-            <div className="name-item-drive w-[240px] p-3 border-r border-[#e1e1e1] shrink-0">
-                <h3 className="text-[14px] uppercase font-bold text-[#333] mb-1">
-                    {index}. {title}
-                </h3>
+        <div
+            className={`builder-print-row flex flex-col md:flex-row border-b border-slate-200 last:border-b-0 transition-colors ${
+                hasIssues
+                    ? "bg-red-50/40"
+                    : index % 2 === 0
+                      ? "bg-white"
+                      : "bg-slate-50/40"
+            }`}
+        >
+            {/* Slot Label Column */}
+            <div className="w-full md:w-[232px] px-4 py-3 md:border-r border-b md:border-b-0 border-slate-200/80 shrink-0 flex flex-row md:flex-col items-center md:items-start justify-between md:justify-center gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-600 tabular-nums shrink-0">
+                        {slotNumber}
+                    </span>
+                    <h3 className="text-[13.5px] font-semibold text-slate-900 leading-snug">
+                        {title}
+                    </h3>
+                </div>
+
                 {specialOffer && (
-                    <div className="item-speacial-offer flex items-center gap-1.5 text-[#d00] text-xs font-medium mt-1">
-                        <Gift size={15} className="shrink-0 text-[#d00]" />
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded-md shrink-0 print:hidden">
+                        <Tag size={11} className="shrink-0 text-amber-600" />
                         <span>{specialOffer}</span>
-                    </div>
+                    </span>
                 )}
             </div>
-            <div className="drive-checked flex-1 p-3 flex items-center">
+
+            {/* Slot Content Column */}
+            <div className="flex-1 px-4 py-3 flex flex-col justify-center gap-2 min-w-0">
                 {selectedProduct ? (
-                    <div className="selected-item w-full">
-                        <SelectedItem
-                            product={selectedProduct}
-                            quantity={quantity}
-                            maxQuantity={maxQuantity}
-                            onQuantityChange={onUpdateQuantity}
-                            onChangeProduct={onOpenModal}
-                            onRemove={onRemoveItem}
-                        />
-                    </div>
+                    <SelectedItem
+                        product={selectedProduct}
+                        quantity={quantity}
+                        maxQuantity={maxQuantity}
+                        onQuantityChange={onUpdateQuantity}
+                        onChangeProduct={onOpenModal}
+                        onRemove={onRemoveItem}
+                    />
                 ) : (
-                    <button
-                        type="button"
-                        onClick={onOpenModal}
-                        className="show-popup-select inline-flex items-center gap-1 bg-[#0f5b99] hover:bg-[#0c4a7d] text-white text-xs font-bold px-3 py-1.5 rounded-[3px] cursor-pointer transition-colors"
-                    >
-                        <Plus size={15} strokeWidth={3} />
-                        <span>{description}</span>
-                    </button>
+                    <div className="flex items-center justify-between gap-3">
+                        <button
+                            type="button"
+                            onClick={onOpenModal}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 active:translate-y-px text-slate-800 text-[13px] font-medium px-3 py-1.5 cursor-pointer transition-all print:hidden"
+                        >
+                            <Plus size={15} className="text-slate-600 shrink-0" />
+                            <span>{description}</span>
+                        </button>
+                        <span className="hidden print:inline text-xs text-slate-400 italic">
+                            Chưa chọn linh kiện
+                        </span>
+                    </div>
+                )}
+
+                {hasIssues && (
+                    <div className="flex items-start gap-1.5 text-xs text-red-700 bg-red-50 border border-red-200/80 rounded-md px-2.5 py-1.5">
+                        <AlertTriangle size={14} className="text-red-600 shrink-0 mt-0.5" />
+                        <div className="space-y-0.5 leading-snug">
+                            {issues.map((msg, idx) => (
+                                <p key={idx}>{msg}</p>
+                            ))}
+                        </div>
+                    </div>
                 )}
             </div>
         </div>
@@ -72,5 +104,3 @@ function ItemDrive({
 }
 
 export default ItemDrive;
-
-

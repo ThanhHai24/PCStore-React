@@ -1,10 +1,25 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Modal from '../../../components/storePage/builder/modal';
 import ItemDrive from '../../../components/storePage/builder/itemDrive';
-import { AlertTriangle, CheckCircle2, Image, Printer, RotateCcw, Sheet, ShoppingCart, Zap, Loader2 } from 'lucide-react';
-import type { BuilderProduct } from '../../../data/builderProducts';
-import { fetchApiBuilderProducts } from '../../../utils/pcBuilderApiAdapter';
+import {
+    AlertTriangle,
+    CheckCircle2,
+    Cpu,
+    Image,
+    Loader2,
+    Printer,
+    RefreshCw,
+    RotateCcw,
+    Sheet,
+    ShoppingCart,
+    Zap,
+} from 'lucide-react';
+import type { BuilderProduct } from '../../../types/builder';
+import {
+    fetchApiBuilderProducts,
+    fetchBuilderProductsBySlot,
+} from '../../../utils/pcBuilderApiAdapter';
 import { useCart } from '../../../context/CartContext';
 import type { Product } from '../../../types/product';
 import {
@@ -14,12 +29,20 @@ import {
     getMaxProductQuantity,
     getMaxRamQuantity,
 } from '../../../utils/pcBuilderValidator';
+import { exportBuildConfigurationPng } from '../../../utils/pcBuilderExportImage';
+import builderBanner1 from '../../../assets/images/builderbanner/1.jpg';
+import builderBanner2 from '../../../assets/images/builderbanner/2.jpg';
 
-const driveItems = [
-    { index: 1, title: 'CPU - Bộ Vi Xử Lý', description: 'Chọn CPU - Bộ Vi Xử Lý', specialOffer: 'Sale CPU sập sàn' },
-    { index: 2, title: 'Main - Bo Mạch Chủ', description: 'Chọn Main- Bo Mạch Chủ' },
+const driveItems: Array<{
+    index: number;
+    title: string;
+    description: string;
+    specialOffer?: string;
+}> = [
+    { index: 1, title: 'CPU - Bộ Vi Xử Lý', description: 'Chọn CPU - Bộ Vi Xử Lý' },
+    { index: 2, title: 'Main - Bo Mạch Chủ', description: 'Chọn Main - Bo Mạch Chủ' },
     { index: 3, title: 'RAM - Bộ Nhớ Trong', description: 'Chọn RAM - Bộ Nhớ Trong' },
-    { index: 4, title: 'VGA - Card Màn Hình', description: 'Chọn VGA - Card Màn Hình', specialOffer: 'Giảm đến 57%' },
+    { index: 4, title: 'VGA - Card Màn Hình', description: 'Chọn VGA - Card Màn Hình' },
     { index: 5, title: 'SSD - Ổ Cứng SSD', description: 'Chọn SSD - Ổ Cứng SSD' },
     { index: 6, title: 'HDD - Ổ Cứng HDD', description: 'Chọn HDD - Ổ Cứng HDD' },
     { index: 7, title: 'PSU - Nguồn Máy Tính', description: 'Chọn PSU - Nguồn Máy Tính' },
@@ -28,49 +51,207 @@ const driveItems = [
     { index: 10, title: 'Fan Tản nhiệt', description: 'Chọn Fan Tản nhiệt' },
 ];
 
+type SelectedSlotMap = Record<number, { product: BuilderProduct; quantity: number }>;
+type ConfigsMap = Record<number, SelectedSlotMap>;
+
+const STORAGE_CONFIGS_KEY = 'pcstore_builder_configs_v1';
+const STORAGE_ACTIVE_CONFIG_KEY = 'pcstore_builder_active_config_v1';
+const CONFIG_IDS = [1, 2, 3, 4, 5] as const;
+
+function createEmptyConfigs(): ConfigsMap {
+    return { 1: {}, 2: {}, 3: {}, 4: {}, 5: {} };
+}
+
+function loadStoredConfigs(): ConfigsMap {
+    const fallback = createEmptyConfigs();
+    try {
+        const raw = localStorage.getItem(STORAGE_CONFIGS_KEY);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw) as unknown;
+        if (!parsed || typeof parsed !== 'object') return fallback;
+
+        const record = parsed as Record<string, unknown>;
+        const hydrated: ConfigsMap = createEmptyConfigs();
+
+        for (const id of CONFIG_IDS) {
+            const slotGroup = record[String(id)];
+            if (slotGroup && typeof slotGroup === 'object') {
+                const validSlots: SelectedSlotMap = {};
+                for (const [slotKey, entry] of Object.entries(slotGroup as Record<string, unknown>)) {
+                    const slotNum = Number(slotKey);
+                    if (
+                        Number.isInteger(slotNum) &&
+                        slotNum >= 1 &&
+                        slotNum <= 10 &&
+                        entry &&
+                        typeof entry === 'object'
+                    ) {
+                        const typedEntry = entry as { product?: BuilderProduct; quantity?: number };
+                        if (
+                            typedEntry.product &&
+                            typeof typedEntry.product.id === 'string' &&
+                            /^\d+$/.test(typedEntry.product.id) &&
+                            typeof typedEntry.product.price === 'number'
+                        ) {
+                            const qty =
+                                typeof typedEntry.quantity === 'number' && typedEntry.quantity >= 1
+                                    ? Math.floor(typedEntry.quantity)
+                                    : 1;
+                            validSlots[slotNum] = {
+                                product: typedEntry.product,
+                                quantity: qty,
+                            };
+                        }
+                    }
+                }
+                hydrated[id] = validSlots;
+            }
+        }
+
+        return hydrated;
+    } catch {
+        return fallback;
+    }
+}
+
+function loadStoredActiveConfigId(): number {
+    try {
+        const raw = localStorage.getItem(STORAGE_ACTIVE_CONFIG_KEY);
+        if (!raw) return 1;
+        const parsed = Number(JSON.parse(raw));
+        if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 5) {
+            return parsed;
+        }
+        return 1;
+    } catch {
+        return 1;
+    }
+}
+
 export const BuildPc: React.FC = () => {
     const navigate = useNavigate();
     const { addToCart } = useCart();
 
     // Toast state
-    const [toast, setToast] = useState<{ show: boolean; message: string; type: 'success' | 'warning' | 'error' }>({
+    const [toast, setToast] = useState<{
+        show: boolean;
+        message: string;
+        type: 'success' | 'warning' | 'error';
+        loading?: boolean;
+    }>({
         show: false,
         message: '',
         type: 'success',
+        loading: false,
     });
+    const toastTimerRef = useRef<number | null>(null);
 
-    const showToast = (message: string, type: 'success' | 'warning' | 'error' = 'success') => {
-        setToast({ show: true, message, type });
-        setTimeout(() => {
-            setToast((prev) => ({ ...prev, show: false }));
-        }, 3000);
-    };
+    const showToast = useCallback(
+        (message: string, type: 'success' | 'warning' | 'error' = 'success', loading = false) => {
+            if (toastTimerRef.current !== null) {
+                window.clearTimeout(toastTimerRef.current);
+            }
+            setToast({ show: true, message, type, loading });
+            toastTimerRef.current = window.setTimeout(() => {
+                setToast((prev) => ({ ...prev, show: false }));
+                toastTimerRef.current = null;
+            }, 3200);
+        },
+        []
+    );
 
-    // Multi-configuration slots (Configs 1 to 5)
-    const [configs, setConfigs] = useState<
-        Record<number, Record<number, { product: BuilderProduct; quantity: number }>>
-    >({
-        1: {},
-        2: {},
-        3: {},
-        4: {},
-        5: {},
-    });
-    const [activeConfigId, setActiveConfigId] = useState<number>(1);
+    useEffect(() => {
+        return () => {
+            if (toastTimerRef.current !== null) {
+                window.clearTimeout(toastTimerRef.current);
+            }
+        };
+    }, []);
+
+    // Multi-configuration slots (Configs 1 to 5) persisted in localStorage
+    const [configs, setConfigs] = useState<ConfigsMap>(() => loadStoredConfigs());
+    const [activeConfigId, setActiveConfigId] = useState<number>(() => loadStoredActiveConfigId());
+
+    useEffect(() => {
+        try {
+            localStorage.setItem(STORAGE_CONFIGS_KEY, JSON.stringify(configs));
+        } catch {
+            // Ignore storage quota / private mode errors
+        }
+    }, [configs]);
+
+    useEffect(() => {
+        try {
+            localStorage.setItem(STORAGE_ACTIVE_CONFIG_KEY, JSON.stringify(activeConfigId));
+        } catch {
+            // Ignore storage quota / private mode errors
+        }
+    }, [activeConfigId]);
 
     const selectedItems = configs[activeConfigId] || {};
+    const selectedCount = Object.keys(selectedItems).length;
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [activeSlotIndex, setActiveSlotIndex] = useState<number | null>(null);
 
     // API builder products state
     const [builderProducts, setBuilderProducts] = useState<BuilderProduct[]>([]);
+    const [isLoading, setIsLoading] = useState<boolean>(true);
+    const [isSlotLoading, setIsSlotLoading] = useState<boolean>(false);
+    const [error, setError] = useState<string | null>(null);
+    const [isExportingImage, setIsExportingImage] = useState<boolean>(false);
 
-    useEffect(() => {
-        fetchApiBuilderProducts().then((products) => {
-            setBuilderProducts(products);
+    const syncConfigsWithFreshProducts = useCallback((freshProducts: BuilderProduct[]) => {
+        if (freshProducts.length === 0) return;
+        const freshMap = new Map(freshProducts.map((p) => [p.id, p]));
+        setConfigs((prev) => {
+            let changed = false;
+            const next: ConfigsMap = { ...prev };
+            for (const configId of CONFIG_IDS) {
+                const slotMap = prev[configId];
+                if (!slotMap) continue;
+                const updatedSlotMap: SelectedSlotMap = { ...slotMap };
+                let slotChanged = false;
+                for (const [slotKey, entry] of Object.entries(slotMap)) {
+                    const fresh = freshMap.get(entry.product.id);
+                    if (fresh) {
+                        updatedSlotMap[Number(slotKey)] = {
+                            ...entry,
+                            product: fresh,
+                        };
+                        slotChanged = true;
+                        changed = true;
+                    }
+                }
+                if (slotChanged) {
+                    next[configId] = updatedSlotMap;
+                }
+            }
+            return changed ? next : prev;
         });
     }, []);
+
+    const loadBuilderProducts = useCallback(async () => {
+        setIsLoading(true);
+        setError(null);
+        try {
+            const products = await fetchApiBuilderProducts();
+            setBuilderProducts(products);
+            syncConfigsWithFreshProducts(products);
+        } catch (err) {
+            const message =
+                err instanceof Error && err.message
+                    ? err.message
+                    : 'Không thể tải danh sách linh kiện từ máy chủ. Vui lòng thử lại.';
+            setError(message);
+        } finally {
+            setIsLoading(false);
+        }
+    }, [syncConfigsWithFreshProducts]);
+
+    useEffect(() => {
+        void loadBuilderProducts();
+    }, [loadBuilderProducts]);
 
     const handleSwitchConfig = (configId: number) => {
         setActiveConfigId(configId);
@@ -79,6 +260,28 @@ export const BuildPc: React.FC = () => {
     const handleOpenModal = (slotIndex: number) => {
         setActiveSlotIndex(slotIndex);
         setIsModalOpen(true);
+
+        const hasCachedSlotProducts = builderProducts.some((p) => p.slotIndex === slotIndex);
+        if (!hasCachedSlotProducts && !isLoading) {
+            setIsSlotLoading(true);
+            fetchBuilderProductsBySlot(slotIndex)
+                .then((slotProducts) => {
+                    if (slotProducts.length > 0) {
+                        setBuilderProducts((prev) => {
+                            const existingIds = new Set(prev.map((p) => p.id));
+                            const additions = slotProducts.filter((p) => !existingIds.has(p.id));
+                            return additions.length > 0 ? [...prev, ...additions] : prev;
+                        });
+                        syncConfigsWithFreshProducts(slotProducts);
+                    }
+                })
+                .catch(() => {
+                    showToast('Không thể tải thêm danh sách linh kiện cho hạng mục này.', 'error');
+                })
+                .finally(() => {
+                    setIsSlotLoading(false);
+                });
+        }
     };
 
     const handleCloseModal = () => {
@@ -120,7 +323,10 @@ export const BuildPc: React.FC = () => {
                             ...ramItem,
                             quantity: newMaxRamQty,
                         };
-                        showToast(`Đã tự động chỉnh số lượng RAM xuống ${newMaxRamQty} bộ cho khớp khe cắm trên Bo mạch chủ!`, 'warning');
+                        showToast(
+                            `Đã tự động chỉnh số lượng RAM xuống ${newMaxRamQty} bộ cho khớp khe cắm trên Bo mạch chủ!`,
+                            'warning'
+                        );
                     }
                 }
 
@@ -144,9 +350,15 @@ export const BuildPc: React.FC = () => {
             if (quantity > maxInfo.maxQty) {
                 validQty = maxInfo.maxQty;
                 if (maxInfo.ramLimit !== undefined && quantity > maxInfo.ramLimit) {
-                    showToast(`Số lượng RAM không được vượt quá số khe cắm trên Bo mạch chủ (Tối đa ${maxInfo.ramLimit} bộ)!`, 'warning');
+                    showToast(
+                        `Số lượng RAM không được vượt quá số khe cắm trên Bo mạch chủ (Tối đa ${maxInfo.ramLimit} bộ)!`,
+                        'warning'
+                    );
                 } else if (quantity > maxInfo.stockLimit) {
-                    showToast(`Số lượng không được vượt quá số lượng tồn kho (Tối đa ${maxInfo.stockLimit} sản phẩm)!`, 'warning');
+                    showToast(
+                        `Số lượng không được vượt quá số lượng tồn kho (Tối đa ${maxInfo.stockLimit} sản phẩm)!`,
+                        'warning'
+                    );
                 }
             }
 
@@ -175,23 +387,39 @@ export const BuildPc: React.FC = () => {
     };
 
     const handleReset = () => {
+        if (selectedCount === 0) return;
         setConfigs((prev) => ({
             ...prev,
             [activeConfigId]: {},
         }));
+        showToast(`Đã làm mới Cấu hình ${activeConfigId}.`, 'success');
     };
+
+    const totalCost = Object.values(selectedItems).reduce(
+        (sum, item) => sum + item.product.price * item.quantity,
+        0
+    );
+
+    // Validate hardware compatibility
+    const compatibilityIssues = validatePcBuild(selectedItems);
+    const totalTdp = calculateTotalTdp(selectedItems);
+    const recommendedPsu = calculateRecommendedPsu(selectedItems);
 
     // Add active configuration items to Cart & redirect
     const handleAddToCart = () => {
         const itemsList = Object.values(selectedItems);
         if (itemsList.length === 0) {
-            showToast(`Vui lòng chọn ít nhất 1 linh kiện trong Cấu hình ${activeConfigId} trước khi thêm vào giỏ hàng!`, 'warning');
+            showToast(
+                `Vui lòng chọn ít nhất 1 linh kiện trong Cấu hình ${activeConfigId} trước khi thêm vào giỏ hàng!`,
+                'warning'
+            );
             return;
         }
 
         itemsList.forEach(({ product, quantity }) => {
             const cartProduct: Product = {
                 id: String(product.id),
+                slug: product.slug,
                 title: product.title,
                 images: product.image ? [product.image] : [],
                 price: `${product.price.toLocaleString('vi-VN')}đ`,
@@ -211,16 +439,19 @@ export const BuildPc: React.FC = () => {
             addToCart(cartProduct, quantity);
         });
 
-        showToast(`Đã thêm ${itemsList.length} linh kiện của Cấu hình ${activeConfigId} vào giỏ hàng! Đang chuyển hướng...`, 'success');
+        showToast(
+            `Đã thêm ${itemsList.length} linh kiện của Cấu hình ${activeConfigId} vào giỏ hàng! Đang chuyển hướng...`,
+            'success',
+            true
+        );
 
-        // Redirect to cart page after short delay
         setTimeout(() => {
             navigate('/cart');
             window.scrollTo({ top: 0, behavior: 'instant' });
         }, 1000);
     };
 
-    // Export Excel CSV
+    // Export Excel CSV with UTF-8 BOM
     const handleExportExcel = () => {
         const itemsList = Object.values(selectedItems);
         if (itemsList.length === 0) {
@@ -242,22 +473,39 @@ export const BuildPc: React.FC = () => {
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        showToast(`Đã tải xuống file Excel Cấu hình ${activeConfigId}.`, 'success');
+    };
+
+    // Export PNG image of active configuration table
+    const handleExportImage = async () => {
+        if (selectedCount === 0) {
+            showToast(`Chưa có linh kiện nào trong Cấu hình ${activeConfigId} để xuất ảnh!`, 'warning');
+            return;
+        }
+
+        setIsExportingImage(true);
+        try {
+            await exportBuildConfigurationPng({
+                configId: activeConfigId,
+                slots: driveItems.map((d) => ({ index: d.index, title: d.title })),
+                selectedItems,
+                totalCost,
+                totalTdp,
+                recommendedPsu,
+                compatibilityIssues,
+            });
+            showToast(`Đã tải ảnh PNG Cấu hình ${activeConfigId} thành công.`, 'success');
+        } catch {
+            showToast('Không thể xuất ảnh cấu hình. Vui lòng thử lại.', 'error');
+        } finally {
+            setIsExportingImage(false);
+        }
     };
 
     // Print view
     const handlePrint = () => {
         window.print();
     };
-
-    const totalCost = Object.values(selectedItems).reduce(
-        (sum, item) => sum + item.product.price * item.quantity,
-        0
-    );
-
-    // Validate hardware compatibility
-    const compatibilityIssues = validatePcBuild(selectedItems);
-    const totalTdp = calculateTotalTdp(selectedItems);
-    const recommendedPsu = calculateRecommendedPsu(selectedItems);
 
     // Group issues by slotIndex for ItemDrive mapping
     const slotIssuesMap: Record<number, string[]> = {};
@@ -276,185 +524,300 @@ export const BuildPc: React.FC = () => {
         : [];
 
     return (
-        <div className="max-w-[1250px] mx-auto px-4 py-6 space-y-6">
-            <div className="build-pc-content text-[#464646]">
-                <div className="banner-swiper">
-                    <div className="swiper-wrapper">
-                        <div className="item">
-                            <a href="">
-                                <img src="src/assets/images/builderbanner/1.jpg" alt="" />
-                            </a>
-                        </div>
-                        <div className="item">
-                            <a href="">
-                                <img src="src/assets/images/builderbanner/2.jpg" alt="" />
-                            </a>
-                        </div>
+        <div className="builder-print-root max-w-[1250px] mx-auto px-4 py-5 space-y-4 font-sans text-slate-900">
+            {/* Compact Banner Strip */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 print:hidden">
+                <div className="rounded-md border border-slate-200 bg-slate-50 overflow-hidden aspect-[4/1] sm:aspect-[4.5/1]">
+                    <img
+                        src={builderBanner1}
+                        alt="Ưu đãi xây dựng cấu hình PC"
+                        className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.02]"
+                    />
+                </div>
+                <div className="rounded-md border border-slate-200 bg-slate-50 overflow-hidden aspect-[4/1] sm:aspect-[4.5/1]">
+                    <img
+                        src={builderBanner2}
+                        alt="Linh kiện máy tính chính hãng"
+                        className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.02]"
+                    />
+                </div>
+            </div>
+
+            {/* Compact Header + Config Selector + Total Cost */}
+            <section className="rounded-md border border-slate-200 bg-white p-4 space-y-3.5">
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+                    <div>
+                        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900">
+                            Xây dựng cấu hình PC
+                        </h1>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                            Chọn linh kiện theo từng hạng mục, tự động kiểm tra tương thích phần cứng và công suất nguồn.
+                        </p>
+                    </div>
+
+                    <div className="flex items-baseline md:flex-col md:items-end justify-between gap-1 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
+                        <span className="text-xs font-medium text-slate-500">
+                            Chi phí dự tính (Cấu hình {activeConfigId})
+                        </span>
+                        <span className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums tracking-tight">
+                            {totalCost.toLocaleString('vi-VN')} đ
+                        </span>
                     </div>
                 </div>
-                <h1 className="text-[30px] mb-[10px] leading-[36px] text-center font-[500]">
-                    Build PC - Xây dựng cấu hình máy tính PC giá rẻ dễ dàng
-                </h1>
-                <h2 className="text-[26px] leading-[30px] mb-[10px] font-[500]">
-                    Chọn linh kiện xây dựng cấu hình - Tự build PC
-                </h2>
-                <ul className="list-btn-action flex flex-wrap gap-[5px] mb-4">
-                    {[1, 2, 3, 4, 5].map((configNum) => {
-                        const count = Object.keys(configs[configNum] || {}).length;
-                        const isActive = activeConfigId === configNum;
-                        return (
-                            <li key={configNum} className="text-[16px] text-white font-bold text-center py-0.5">
-                                <span
+
+                {/* Config Tabs (1–5) & Reset Action */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200 print:hidden">
+                    <div
+                        className="flex flex-wrap items-center gap-1.5"
+                        role="group"
+                        aria-label="Chọn cấu hình PC"
+                    >
+                        {CONFIG_IDS.map((configNum) => {
+                            const count = Object.keys(configs[configNum] || {}).length;
+                            const isActive = activeConfigId === configNum;
+                            return (
+                                <button
+                                    key={configNum}
+                                    type="button"
+                                    aria-pressed={isActive}
                                     onClick={() => handleSwitchConfig(configNum)}
-                                    className={`${isActive
-                                        ? 'bg-[#ff9f00] font-extrabold shadow-md'
-                                        : 'bg-[#0f5b99] hover:bg-[#0c4a7d]'
-                                        } transition-all block uppercase leading-[40px] text-[14px] px-[20px] rounded-sm cursor-pointer`}
+                                    className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-md text-[13px] font-medium border transition-colors cursor-pointer tabular-nums ${
+                                        isActive
+                                            ? 'bg-slate-900 text-white border-slate-900'
+                                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300'
+                                    }`}
                                 >
-                                    Cấu hình {configNum} {count > 0 && `(${count})`}
-                                </span>
-                            </li>
-                        );
-                    })}
-                </ul>
-                <ul className="actions flex gap-[5px] mb-4">
-                    <li className="text-[16px] text-white font-bold text-center py-0.5">
-                        <span
-                            onClick={handleReset}
-                            className="bg-[#0f5b99] hover:bg-[#0c4a7d] transition-colors block uppercase leading-[40px] text-[14px] px-[20px] rounded-sm cursor-pointer flex items-center gap-1"
-                        >
-                            Làm mới <RotateCcw size={19} />
-                        </span>
-                    </li>
-                </ul>
+                                    <span>Cấu hình {configNum}</span>
+                                    {count > 0 && (
+                                        <span
+                                            className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded text-[11px] font-semibold tabular-nums ${
+                                                isActive
+                                                    ? 'bg-white/15 text-white'
+                                                    : 'bg-slate-100 text-slate-700'
+                                            }`}
+                                        >
+                                            {count}
+                                        </span>
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>
 
-                {/* System Power & Compatibility Status Bar */}
-                <div className="mb-4 space-y-2">
-                    {/* Compatibility Alert Banner */}
-                    {compatibilityIssues.length > 0 ? (
-                        <div className="bg-red-50 border-l-4 border-red-600 p-4 rounded shadow-sm">
-                            <div className="flex items-center gap-2 text-red-800 font-bold text-base mb-1">
-                                <AlertTriangle size={20} className="text-red-600 shrink-0" />
-                                <span>Cảnh báo không tương thích ({compatibilityIssues.length} lỗi):</span>
-                            </div>
-                            <ul className="list-disc list-inside space-y-1 pl-1 text-sm text-red-700 font-medium">
-                                {compatibilityIssues.map((issue) => (
-                                    <li key={issue.id}>
-                                        <span className="font-bold text-red-800">[{issue.ruleName}]:</span> {issue.message}
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    ) : Object.keys(selectedItems).length > 0 ? (
-                        <div className="bg-emerald-50 border border-emerald-300 p-3 rounded text-emerald-800 flex items-center gap-2 font-medium text-sm">
-                            <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
-                            <span>Cấu hình hoàn toàn tương thích! Các linh kiện hoạt động tốt cùng nhau.</span>
-                        </div>
-                    ) : null}
-
-                    {/* Stats Bar */}
-                    {Object.keys(selectedItems).length > 0 && (
-                        <div className="bg-gray-100 p-3 rounded border border-gray-300 flex flex-wrap items-center justify-between gap-4 text-xs font-semibold text-gray-700">
-                            <div className="flex items-center gap-4">
-                                <span className="flex items-center gap-1">
-                                    <Zap size={16} className="text-amber-500" />
-                                    Tổng công suất tiêu thụ (TDP): <strong className="text-black text-sm">{totalTdp}W</strong>
-                                </span>
-                                <span className="text-gray-400">|</span>
-                                <span>
-                                    Công suất nguồn đề xuất: <strong className="text-[#0f5b99] text-sm">≥ {recommendedPsu}W</strong>
-                                </span>
-                            </div>
-                            <div className="text-gray-500">
-                                Đã chọn: <span className="font-bold text-black">{Object.keys(selectedItems).length}</span> linh kiện
-                            </div>
-                        </div>
-                    )}
+                    <button
+                        type="button"
+                        onClick={handleReset}
+                        disabled={selectedCount === 0}
+                        className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    >
+                        <RotateCcw size={14} />
+                        <span>Làm mới</span>
+                    </button>
                 </div>
 
-                <div className="flex justify-end mb-4">
-                    <p className="text-[18px] text-[#d00] font-semibold">
-                        Chi phí dự tính: <span>{totalCost.toLocaleString('vi-VN')} đ</span>
-                    </p>
+                {/* Power Metrics & Compatibility Status Strip */}
+                {selectedCount > 0 && (
+                    <div className="space-y-2 pt-1">
+                        <div className="rounded-md bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs text-slate-600">
+                            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+                                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                                    <Cpu size={14} className="text-slate-500 shrink-0" />
+                                    <span>Đã chọn:</span>
+                                    <strong className="font-semibold text-slate-900">
+                                        {selectedCount}/10 linh kiện
+                                    </strong>
+                                </span>
+                                <span className="hidden sm:inline text-slate-300">|</span>
+                                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                                    <Zap size={14} className="text-amber-600 shrink-0" />
+                                    <span>Tổng TDP ước tính:</span>
+                                    <strong className="font-semibold text-slate-900">{totalTdp}W</strong>
+                                </span>
+                                <span className="hidden sm:inline text-slate-300">|</span>
+                                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                                    <span>Nguồn đề xuất:</span>
+                                    <strong className="font-semibold text-slate-900">
+                                        ≥ {recommendedPsu}W
+                                    </strong>
+                                </span>
+                            </div>
+
+                            {compatibilityIssues.length === 0 ? (
+                                <span className="inline-flex items-center gap-1.5 text-emerald-700 font-medium">
+                                    <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+                                    <span>Tương thích hoàn toàn</span>
+                                </span>
+                            ) : (
+                                <span className="inline-flex items-center gap-1.5 text-red-700 font-medium tabular-nums">
+                                    <AlertTriangle size={15} className="text-red-600 shrink-0" />
+                                    <span>{compatibilityIssues.length} lỗi tương thích</span>
+                                </span>
+                            )}
+                        </div>
+
+                        {compatibilityIssues.length > 0 && (
+                            <div className="rounded-md bg-red-50/70 border border-red-200 px-3.5 py-2.5 text-xs text-red-800 space-y-1">
+                                <ul className="space-y-1">
+                                    {compatibilityIssues.map((issue) => (
+                                        <li key={issue.id} className="flex items-start gap-2 leading-relaxed">
+                                            <AlertTriangle
+                                                size={13}
+                                                className="text-red-600 shrink-0 mt-0.5"
+                                            />
+                                            <span>
+                                                <strong className="font-semibold text-red-900">
+                                                    {issue.ruleName}:
+                                                </strong>{' '}
+                                                {issue.message}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                    </div>
+                )}
+            </section>
+
+            {/* API Error State */}
+            {error && (
+                <div
+                    role="alert"
+                    className="rounded-md border border-red-200 bg-red-50/70 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                    <div className="flex items-start gap-2.5 text-sm text-red-800">
+                        <AlertTriangle size={18} className="text-red-600 shrink-0 mt-0.5" />
+                        <div>
+                            <p className="font-semibold text-red-900">Không thể tải dữ liệu linh kiện</p>
+                            <p className="text-xs text-red-700 mt-0.5">{error}</p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => void loadBuilderProducts()}
+                        className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-md border border-red-300 bg-white hover:bg-red-50 text-xs font-semibold text-red-700 transition-colors cursor-pointer shrink-0"
+                    >
+                        <RefreshCw size={14} />
+                        <span>Thử lại</span>
+                    </button>
                 </div>
+            )}
 
-                <div className="list-drive list-none border border-[#e1e1e1] clear-both">
-                    {driveItems.map((item) => {
-                        const selectedProd = selectedItems[item.index]?.product;
-                        const maxQty = selectedProd
-                            ? getMaxProductQuantity(selectedProd, item.index, selectedItems).maxQty
-                            : 99;
-
-                        return (
-                            <ItemDrive
+            {/* 10-Slot Component List or Loading Skeleton */}
+            <section
+                aria-label="Danh sách 10 hạng mục linh kiện"
+                className="rounded-md border border-slate-200 bg-white overflow-hidden"
+            >
+                {isLoading ? (
+                    <div className="divide-y divide-slate-200" aria-busy="true" aria-label="Đang tải danh sách linh kiện">
+                        {driveItems.map((item) => (
+                            <div
                                 key={item.index}
-                                index={item.index}
-                                title={item.title}
-                                description={item.description}
-                                specialOffer={item.specialOffer}
-                                selectedProduct={selectedProd}
-                                quantity={selectedItems[item.index]?.quantity}
-                                maxQuantity={maxQty}
-                                issues={slotIssuesMap[item.index] || []}
-                                onOpenModal={() => handleOpenModal(item.index)}
-                                onUpdateQuantity={(qty) => handleUpdateQuantity(item.index, qty)}
-                                onRemoveItem={() => handleRemoveItem(item.index)}
-                            />
-                        );
-                    })}
+                                className="flex flex-col md:flex-row animate-pulse"
+                            >
+                                <div className="w-full md:w-[232px] px-4 py-3.5 md:border-r border-slate-200/80 flex items-center gap-2.5">
+                                    <div className="w-6 h-6 rounded-md bg-slate-200 shrink-0" />
+                                    <div className="h-4 w-36 rounded bg-slate-200" />
+                                </div>
+                                <div className="flex-1 px-4 py-3.5 flex items-center">
+                                    <div className="h-8 w-44 rounded-md bg-slate-100 border border-slate-200/80" />
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <div>
+                        {driveItems.map((item) => {
+                            const selectedProd = selectedItems[item.index]?.product;
+                            const maxQty = selectedProd
+                                ? getMaxProductQuantity(selectedProd, item.index, selectedItems).maxQty
+                                : 99;
+
+                            return (
+                                <ItemDrive
+                                    key={item.index}
+                                    index={item.index}
+                                    title={item.title}
+                                    description={item.description}
+                                    specialOffer={item.specialOffer}
+                                    selectedProduct={selectedProd}
+                                    quantity={selectedItems[item.index]?.quantity}
+                                    maxQuantity={maxQty}
+                                    issues={slotIssuesMap[item.index] || []}
+                                    onOpenModal={() => handleOpenModal(item.index)}
+                                    onUpdateQuantity={(qty) => handleUpdateQuantity(item.index, qty)}
+                                    onRemoveItem={() => handleRemoveItem(item.index)}
+                                />
+                            );
+                        })}
+                    </div>
+                )}
+            </section>
+
+            {/* Bottom Summary & Action Bar */}
+            <section className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="flex items-baseline justify-between lg:justify-start gap-3">
+                    <span className="text-sm font-medium text-slate-600">
+                        Tổng chi phí dự tính:
+                    </span>
+                    <span className="text-xl font-bold text-slate-900 tabular-nums tracking-tight">
+                        {totalCost.toLocaleString('vi-VN')} đ
+                    </span>
                 </div>
 
-                <div className="flex justify-end my-4">
-                    <p className="text-[18px] text-[#d00] font-semibold">
-                        Chi phí dự tính: <span>{totalCost.toLocaleString('vi-VN')} đ</span>
-                    </p>
-                </div>
+                <div className="flex flex-wrap items-center gap-2 print:hidden">
+                    <button
+                        type="button"
+                        onClick={() => void handleExportImage()}
+                        disabled={isExportingImage || selectedCount === 0}
+                        className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 active:translate-y-px text-slate-800 text-[13px] font-medium transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed flex-1 sm:flex-initial"
+                    >
+                        {isExportingImage ? (
+                            <Loader2 size={15} className="animate-spin text-slate-600" />
+                        ) : (
+                            <Image size={15} className="text-slate-600" />
+                        )}
+                        <span>{isExportingImage ? 'Đang tạo ảnh...' : 'Tải ảnh cấu hình'}</span>
+                    </button>
 
-                <ul className="list-btn-action flex flex-wrap gap-3">
-                    <li>
-                        <span
-                            onClick={handlePrint}
-                            className="flex items-center gap-2 bg-[#0f5b99] hover:bg-[#0c4a7d] text-white py-2 px-4 rounded text-sm font-semibold cursor-pointer transition-colors"
-                        >
-                            Tải ảnh cấu hình
-                            <Image size={18} />
-                        </span>
-                    </li>
-                    <li>
-                        <span
-                            onClick={handleExportExcel}
-                            className="flex items-center gap-2 bg-[#0f5b99] hover:bg-[#0c4a7d] text-white py-2 px-4 rounded text-sm font-semibold cursor-pointer transition-colors"
-                        >
-                            Tải file Excel cấu hình
-                            <Sheet size={18} />
-                        </span>
-                    </li>
-                    <li>
-                        <span
-                            onClick={handlePrint}
-                            className="flex items-center gap-2 bg-[#0f5b99] hover:bg-[#0c4a7d] text-white py-2 px-4 rounded text-sm font-semibold cursor-pointer transition-colors"
-                        >
-                            Xem & In
-                            <Printer size={18} />
-                        </span>
-                    </li>
-                    <li>
-                        <span
-                            onClick={handleAddToCart}
-                            className="flex items-center gap-2 bg-[#d00] hover:bg-[#b00] text-white py-2 px-4 rounded text-sm font-semibold cursor-pointer transition-colors shadow-sm"
-                        >
-                            Thêm vào giỏ hàng
-                            <ShoppingCart size={18} />
-                        </span>
-                    </li>
-                </ul>
-            </div>
+                    <button
+                        type="button"
+                        onClick={handleExportExcel}
+                        disabled={selectedCount === 0}
+                        className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 active:translate-y-px text-slate-800 text-[13px] font-medium transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed flex-1 sm:flex-initial"
+                    >
+                        <Sheet size={15} className="text-slate-600" />
+                        <span>Tải file Excel cấu hình</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handlePrint}
+                        disabled={selectedCount === 0}
+                        className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 active:translate-y-px text-slate-800 text-[13px] font-medium transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed flex-1 sm:flex-initial"
+                    >
+                        <Printer size={15} className="text-slate-600" />
+                        <span>Xem & In</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handleAddToCart}
+                        disabled={selectedCount === 0}
+                        className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-md bg-slate-900 hover:bg-slate-800 active:translate-y-px text-white text-[13px] font-medium transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed w-full sm:w-auto"
+                    >
+                        <ShoppingCart size={15} />
+                        <span>Thêm vào giỏ hàng</span>
+                    </button>
+                </div>
+            </section>
 
             <Modal
                 isOpen={isModalOpen}
                 onClose={handleCloseModal}
                 categoryTitle={activeSlot ? activeSlot.description : 'Chọn linh kiện'}
                 products={filteredProducts}
+                isLoading={isSlotLoading}
                 activeSlotIndex={activeSlotIndex}
                 selectedItems={selectedItems}
                 onSelectProduct={handleSelectProduct}
@@ -464,12 +827,12 @@ export const BuildPc: React.FC = () => {
             {toast.show && (
                 <div
                     role={toast.type === 'error' ? 'alert' : 'status'}
-                    className={`fixed top-4 right-4 z-[9999] w-[calc(100vw-2rem)] max-w-sm rounded-md bg-white border border-slate-200 border-l-[3px] shadow-md px-3.5 py-3 flex items-start gap-2.5 font-sans animate-in fade-in slide-in-from-right-3 duration-200 ${
+                    className={`fixed top-4 right-4 z-[9999] w-[calc(100vw-2rem)] max-w-sm rounded-md bg-white border border-slate-200 border-l-[3px] shadow-md px-3.5 py-3 flex items-start gap-2.5 font-sans print:hidden ${
                         toast.type === 'success'
                             ? 'border-l-emerald-600'
                             : toast.type === 'warning'
-                                ? 'border-l-amber-600'
-                                : 'border-l-red-600'
+                              ? 'border-l-amber-600'
+                              : 'border-l-red-600'
                     }`}
                 >
                     {toast.type === 'success' && (
@@ -484,8 +847,8 @@ export const BuildPc: React.FC = () => {
                     <div className="flex-1 min-w-0 text-sm font-medium text-slate-900 leading-snug line-clamp-3">
                         {toast.message}
                     </div>
-                    {toast.type === 'success' && (
-                        <Loader2 className="w-4 h-4 text-blue-600 animate-spin shrink-0 mt-0.5" />
+                    {toast.loading && (
+                        <Loader2 className="w-4 h-4 text-slate-600 animate-spin shrink-0 mt-0.5" />
                     )}
                 </div>
             )}
@@ -494,5 +857,3 @@ export const BuildPc: React.FC = () => {
 };
 
 export default BuildPc;
-
-

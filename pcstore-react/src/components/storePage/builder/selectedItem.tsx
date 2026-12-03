@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import { SquarePen, Trash2 } from "lucide-react";
-import type { BuilderProduct } from "../../../data/builderProducts";
+import pcImg from "../../../assets/images/products/pc.jpg";
+import { getProductPath } from "../../../services/productService";
+import type { BuilderProduct } from "../../../types/builder";
 
 interface SelectedItemProps {
     product?: BuilderProduct;
@@ -19,105 +21,134 @@ function SelectedItem({
     onChangeProduct,
     onRemove,
 }: SelectedItemProps) {
-    const unitPrice = product?.price || 1690000;
-    const title = product?.title || "CPU AMD Ryzen 5 3400G 3.7 GHz (4.2 GHz with boost) / 6MB / 4 cores 8 threads / Radeon Vega 11 / 65W)";
+    const unitPrice = product?.price ?? 0;
+    const title = product?.title || "Sản phẩm chưa cập nhật tên";
     const warranty = product?.warranty || "36 tháng";
     const stockStatus = product?.stockStatus || "Còn hàng";
     const stockQuantity = product?.stockQuantity;
-    const productCode = product?.productCode || "CPU000109H";
-    const image = product?.image || "src/assets/images/products/pc.jpg";
+    const productCode = product?.productCode || "—";
+    const image = product?.image || pcImg;
     const saleFrame = product?.saleFrame;
-    const productId = product?.id;
-    const productDetailUrl = productId ? `/product/${productId}` : "#";
+    const productDetailUrl = product ? getProductPath({ id: product.id, slug: product.slug }) : "#";
+    const isOutOfStock = stockQuantity === 0 || stockStatus === "Hết hàng";
 
     return (
-        <div className="contain-item-drive flex items-center justify-between gap-3 w-full py-1">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 w-full">
             {/* Left: Product Thumbnail & Details */}
             <div className="flex items-start gap-3 flex-1 min-w-0">
                 <Link
                     to={productDetailUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="relative h-[80px] w-[80px] shrink-0 border border-[#e1e1e1] flex items-center justify-center p-1 bg-white rounded-sm overflow-hidden block"
+                    className="relative h-16 w-16 shrink-0 border border-slate-200 flex items-center justify-center p-1 bg-white rounded-md overflow-hidden group"
                 >
-                    <img src={image} alt={title} className="w-full h-full object-contain" />
+                    <img
+                        src={image}
+                        alt={title}
+                        onError={(e) => {
+                            const target = e.currentTarget;
+                            if (target.src !== pcImg) target.src = pcImg;
+                        }}
+                        className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.03]"
+                    />
                     {saleFrame && (
-                        <span className="p-icon-holder absolute inset-0 w-full h-full leading-none">
+                        <span className="absolute inset-0 w-full h-full leading-none pointer-events-none">
                             <img
                                 src={saleFrame}
-                                alt="Sale Frame"
-                                className="w-full h-full object-contain pointer-events-none"
+                                alt=""
+                                className="w-full h-full object-contain"
                             />
                         </span>
                     )}
                 </Link>
 
-                <div className="name text-[14px] text-[#000] leading-snug">
+                <div className="min-w-0 flex-1 space-y-1">
                     <Link
                         to={productDetailUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-bold text-black hover:text-[#0f5b99] transition-colors block mb-1"
+                        className="text-[13.5px] font-semibold text-slate-900 hover:text-blue-700 transition-colors leading-snug line-clamp-2 block"
                     >
                         {title}
                     </Link>
-                    <div className="text-[13px] text-[#464646]">
-                        Bảo hành: <span className="font-normal">{warranty}</span>
-                    </div>
-                    <div className="text-[13px] text-[#464646] mt-0.5">
-                        Kho hàng: <span className="text-[#d00] font-medium">{stockStatus}{stockQuantity !== undefined ? ` (tồn: ${stockQuantity})` : ''}</span> | Mã SP: <span className="text-[#d00] font-medium">{productCode}</span>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                        <span>
+                            Mã SP:{" "}
+                            <span className="font-medium text-slate-700 tabular-nums">
+                                {productCode}
+                            </span>
+                        </span>
+                        <span className="text-slate-300">•</span>
+                        <span>
+                            Bảo hành: <span className="text-slate-700">{warranty}</span>
+                        </span>
+                        <span className="text-slate-300">•</span>
+                        <span
+                            className={`font-medium tabular-nums ${
+                                isOutOfStock ? "text-red-600" : "text-emerald-700"
+                            }`}
+                        >
+                            {stockStatus}
+                            {stockQuantity !== undefined ? ` (${stockQuantity})` : ""}
+                        </span>
                     </div>
                 </div>
             </div>
 
             {/* Right: Price, Quantity & Actions */}
-            <div className="flex items-center gap-2 shrink-0 ml-4">
-                <span className="price text-[14px] font-bold text-[#333]">
-                    {unitPrice.toLocaleString('vi-VN')}
-                </span>
-                <span className="text-gray-500 text-[14px] px-0.5">x</span>
-                <div className="flex flex-col items-center">
-                    <input
-                        type="number"
-                        min={1}
-                        max={maxQuantity}
-                        value={quantity}
-                        onChange={(e) => {
-                            const val = parseInt(e.target.value, 10) || 1;
-                            const clamped = Math.max(1, Math.min(maxQuantity, val));
-                            if (onQuantityChange) onQuantityChange(clamped);
-                        }}
-                        name="quantity"
-                        id="quantity"
-                        className="w-[48px] h-[28px] border border-gray-400 text-center text-sm font-semibold rounded-[2px] focus:outline-none focus:border-[#0f5b99]"
-                    />
-                    {maxQuantity < 99 && (
-                        <span className="text-[10px] text-gray-500 font-medium leading-tight mt-0.5" title={`Tối đa cho phép: ${maxQuantity}`}>
-                            (Tối đa: {maxQuantity})
-                        </span>
-                    )}
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between lg:justify-end gap-3 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
+                <div className="flex items-center gap-2 tabular-nums">
+                    <span className="text-[13px] font-medium text-slate-600 whitespace-nowrap">
+                        {unitPrice.toLocaleString("vi-VN")} đ
+                    </span>
+                    <span className="text-slate-400 text-xs">×</span>
+                    <div className="flex flex-col items-center">
+                        <input
+                            type="number"
+                            min={1}
+                            max={maxQuantity}
+                            value={quantity}
+                            aria-label={`Số lượng ${title}`}
+                            onChange={(e) => {
+                                const val = parseInt(e.target.value, 10) || 1;
+                                const clamped = Math.max(1, Math.min(maxQuantity, val));
+                                if (onQuantityChange) onQuantityChange(clamped);
+                            }}
+                            className="w-14 h-8 border border-slate-300 bg-white text-center text-[13px] font-semibold text-slate-900 rounded-md tabular-nums focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900/15"
+                        />
+                        {maxQuantity < 99 && (
+                            <span
+                                className="text-[10px] text-slate-500 font-medium leading-tight mt-0.5 tabular-nums print:hidden"
+                                title={`Tối đa cho phép: ${maxQuantity}`}
+                            >
+                                Tối đa {maxQuantity}
+                            </span>
+                        )}
+                    </div>
+                    <span className="text-slate-400 text-xs">=</span>
+                    <span className="text-[14px] font-semibold text-slate-900 whitespace-nowrap min-w-[96px] text-right">
+                        {(unitPrice * quantity).toLocaleString("vi-VN")} đ
+                    </span>
                 </div>
-                <span className="text-gray-500 text-xs px-0.5">=</span>
-                <span className="sum-price text-[14px] font-bold text-[#d00]">
-                    {(unitPrice * quantity).toLocaleString('vi-VN')}
-                </span>
 
-                <div className="flex items-center gap-2.5 ml-3">
+                <div className="flex items-center gap-1.5 print:hidden">
                     <button
                         type="button"
-                        title="Sửa"
+                        title="Đổi linh kiện"
+                        aria-label={`Đổi ${title}`}
                         onClick={onChangeProduct}
-                        className="btn-action text-[#0f5b99] hover:opacity-80 transition-opacity cursor-pointer p-0.5"
+                        className="inline-flex items-center justify-center w-8 h-8 rounded-md border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 hover:border-slate-300 transition-colors cursor-pointer"
                     >
-                        <SquarePen size={19} />
+                        <SquarePen size={15} />
                     </button>
                     <button
                         type="button"
-                        title="Xóa"
+                        title="Xóa linh kiện"
+                        aria-label={`Xóa ${title}`}
                         onClick={onRemove}
-                        className="btn-action text-[#d00] hover:opacity-80 transition-opacity cursor-pointer p-0.5"
+                        className="inline-flex items-center justify-center w-8 h-8 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors cursor-pointer"
                     >
-                        <Trash2 size={19} />
+                        <Trash2 size={15} />
                     </button>
                 </div>
             </div>
@@ -126,4 +157,3 @@ function SelectedItem({
 }
 
 export default SelectedItem;
-

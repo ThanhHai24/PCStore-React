@@ -39,6 +39,7 @@ import {
   normalizeText,
   collectDescendantCategoryIds,
 } from '../../../utils/productFilterHelper';
+import { useDocumentTitle } from '../../../hooks/useDocumentTitle';
 
 const PAGE_SIZE = 16;
 
@@ -365,17 +366,24 @@ export const StoreProductList: React.FC = () => {
   };
 
   // Dynamic document title
-  useEffect(() => {
-    if (searchQuery && activeDbCategory) {
-      document.title = `Tìm "${searchQuery}" trong ${activeDbCategory.category.name} | PC Store`;
-    } else if (searchQuery) {
-      document.title = `Tìm kiếm: ${searchQuery} | PC Store`;
-    } else if (activeDbCategory) {
-      document.title = `${activeDbCategory.category.name} | PC Store`;
-    } else {
-      document.title = 'Tất cả sản phẩm | PC Store';
+  const pageTitle = useMemo(() => {
+    const trimmedSearch = searchQuery.trim();
+    if (trimmedSearch && activeDbCategory) {
+      return `Tìm kiếm "${trimmedSearch}" trong ${activeDbCategory.category.name}`;
     }
-  }, [searchQuery, activeDbCategory]);
+    if (trimmedSearch) {
+      return `Tìm kiếm "${trimmedSearch}"`;
+    }
+    if (activeDbCategory) {
+      return activeDbCategory.category.name;
+    }
+    if (activeCategorySlugOrId && !metaLoaded) {
+      return 'Danh mục sản phẩm';
+    }
+    return 'Tất cả sản phẩm';
+  }, [searchQuery, activeDbCategory, activeCategorySlugOrId, metaLoaded]);
+
+  useDocumentTitle(pageTitle);
 
   // Helper to update URL search params
   const updateParams = useCallback(

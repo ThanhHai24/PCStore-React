@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { FormField, getFieldBorderClass } from '../../components/common/FormField';
 import { useFormValidation, isBlank } from '../../hooks/useFormValidation';
+import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import {
     User as UserIcon,
     Lock,
@@ -58,6 +59,15 @@ export const Account: React.FC = () => {
 
     // Profile View tabs: 'info' | 'orders' | 'wishlist' | 'edit' | 'password'
     const [activeTab, setActiveTab] = useState<'info' | 'orders' | 'wishlist' | 'edit' | 'password'>('info');
+
+    const accountTabTitleMap: Record<typeof activeTab, string> = {
+        info: 'Tài khoản',
+        orders: 'Đơn hàng của tôi',
+        wishlist: 'Sản phẩm yêu thích',
+        edit: 'Cập nhật tài khoản',
+        password: 'Đổi mật khẩu',
+    };
+    useDocumentTitle(accountTabTitleMap[activeTab]);
 
     // Auto-switch tab based on query param (?tab=orders | ?tab=wishlist)
     useEffect(() => {

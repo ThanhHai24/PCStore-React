@@ -4,6 +4,7 @@ import { CheckCircle2, XCircle, ShoppingBag, ArrowRight, RefreshCw } from 'lucid
 import { useCart } from '../../../context/CartContext';
 import { orderService } from '../../../services/orderService';
 import { paymentService } from '../../../services/paymentService';
+import { useDocumentTitle } from '../../../hooks/useDocumentTitle';
 
 export const PaymentResult: React.FC = () => {
     const [searchParams] = useSearchParams();
@@ -16,6 +17,14 @@ export const PaymentResult: React.FC = () => {
     const [displayTxnRef, setDisplayTxnRef] = useState('---');
     const [displayOrderCode, setDisplayOrderCode] = useState<string | null>(null);
     const [displayAmount, setDisplayAmount] = useState<number>(0);
+
+    useDocumentTitle(
+        loading
+            ? 'Đang xác thực thanh toán'
+            : success
+              ? 'Thanh toán thành công'
+              : 'Kết quả thanh toán'
+    );
 
     const vnpResponseCode = searchParams.get('vnp_ResponseCode');
     const vnpTxnRef = searchParams.get('vnp_TxnRef');

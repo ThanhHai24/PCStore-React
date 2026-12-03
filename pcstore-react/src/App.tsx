@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { resolveRouteTitle } from './config/routeTitles';
 import MainLayout from './layouts/mainLayout';
 import Home from './pages/storePage/home/home';
 import StoreProductList from './pages/storePage/products/productList';
@@ -69,6 +70,16 @@ function ScrollToTop() {
   return null;
 }
 
+function RouteTitleManager() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    document.title = resolveRouteTitle(pathname);
+  }, [pathname]);
+
+  return null;
+}
+
 function App() {
   return (
     <BrowserRouter>
@@ -76,6 +87,7 @@ function App() {
         <WishlistProvider>
           <CartProvider>
             <ScrollToTop />
+            <RouteTitleManager />
           <Routes>
             {/* User Storefront Routes */}
             <Route path="/" element={<MainLayout />}>

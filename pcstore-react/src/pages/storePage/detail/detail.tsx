@@ -22,6 +22,7 @@ import ProductTabs from '../../../components/storePage/detail/productTabs';
 import ProductReviews from '../../../components/storePage/detail/productReviews';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { getRecentlyViewedProducts, addRecentlyViewedProduct } from '../../../utils/recentlyViewed';
+import { useDocumentTitle } from '../../../hooks/useDocumentTitle';
 
 export const ProductDetail: React.FC = () => {
     const { id } = useParams<{ id: string }>();
@@ -32,11 +33,9 @@ export const ProductDetail: React.FC = () => {
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
-    useEffect(() => {
-        if (product?.title) {
-            document.title = `${product.title} | PC Store`;
-        }
-    }, [product?.title]);
+    useDocumentTitle(
+        loading || error ? 'Chi tiết sản phẩm' : product?.title || 'Chi tiết sản phẩm'
+    );
 
     useEffect(() => {
         let isMounted = true;

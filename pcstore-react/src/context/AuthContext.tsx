@@ -117,7 +117,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setRefreshToken(data.refreshToken);
         }
         const updatedUser = mapAuthResponseToUser(data);
-        setUser(updatedUser);
+        setUser((prev) => ({
+          ...updatedUser,
+          email: updatedUser.email || prev?.email,
+          phone: updatedUser.phone || prev?.phone,
+          avatar: updatedUser.avatar || prev?.avatar,
+        }));
       }
     };
 
@@ -234,7 +239,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const response = await authService.register(payload);
       if (response.accessToken) {
-        const loggedUser = mapAuthResponseToUser(response);
+        const mappedUser = mapAuthResponseToUser(response);
+        const loggedUser: User = {
+          ...mappedUser,
+          email: mappedUser.email || payload.email?.trim() || undefined,
+          phone: mappedUser.phone || payload.phone?.trim() || undefined,
+        };
         try {
           localStorage.setItem(STORAGE_TOKEN_KEY, response.accessToken);
           if (response.refreshToken) {

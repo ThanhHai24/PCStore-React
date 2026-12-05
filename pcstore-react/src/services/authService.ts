@@ -28,14 +28,21 @@ export function parseJwt(token: string): Record<string, any> | null {
 export function mapAuthResponseToUser(data: AuthResponse): User {
   const jwtPayload = parseJwt(data.accessToken);
   const uid = jwtPayload?.uid ? String(jwtPayload.uid) : '1';
+  const resolvedEmail =
+    data.user?.email ||
+    (typeof jwtPayload?.sub === 'string' && jwtPayload.sub.includes('@')
+      ? jwtPayload.sub
+      : undefined);
 
   return {
     id: uid,
     username: data.username,
     fullName: data.fullName,
     role: data.role || jwtPayload?.role || 'CUSTOMER',
-    status: 'ACTIVE',
-    email: jwtPayload?.sub?.includes('@') ? jwtPayload.sub : `${data.username}@pcstore.vn`,
+    status: data.user?.status || 'ACTIVE',
+    email: resolvedEmail,
+    phone: data.user?.phone ?? undefined,
+    avatar: data.user?.avatar ?? undefined,
   };
 }
 
@@ -144,15 +151,24 @@ export const authService = {
   },
 
   /**
-   * Fetch current authenticated user info
+   * Fetch current authenticated user info (GET /api/auth/me)
    */
-  async getMe(accessToken: string): Promise<any> {
-    const response = await fetch(API_ENDPOINTS.AUTH.ME, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    });
+  async getMe(accessToken?: string): Promise<{
+    id: number;
+    username: string;
+    authorities: string[];
+    emailVerified: boolean;
+  }> {
+    const response = accessToken
+      ? await fetch(API_ENDPOINTS.AUTH.ME, {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+        })
+      : await fetchWithAuth(API_ENDPOINTS.AUTH.ME, {
+          method: 'GET',
+        });
 
     if (!response.ok) {
       throw new Error('Phiên đăng nhập đã hết hạn');

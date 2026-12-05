@@ -20,29 +20,44 @@ async function handleResponse<T>(res: Response): Promise<T> {
   }
 
   const contentType = res.headers.get('content-type');
-  const isJson = contentType && contentType.includes('application/json');
+  const isJson = Boolean(
+    contentType && (contentType.includes('application/json') || contentType.includes('+json'))
+  );
   const data = isJson ? await res.json().catch(() => null) : await res.text().catch(() => null);
 
   if (!res.ok) {
-    const errorMsg =
-      (typeof data === 'object' && data !== null
-        ? data.detail || data.message || data.error
-        : typeof data === 'string' && data
-        ? data
-        : null) ||
+    let errorMsg: string | null = null;
+
+    if (typeof data === 'object' && data !== null) {
+      if (data.errors && typeof data.errors === 'object') {
+        const fieldMessages = Object.values(data.errors)
+          .filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+        if (fieldMessages.length > 0) {
+          errorMsg = fieldMessages.join('; ');
+        }
+      }
+      if (!errorMsg) {
+        errorMsg = data.detail || data.message || data.error || null;
+      }
+    } else if (typeof data === 'string' && data.trim()) {
+      errorMsg = data.trim();
+    }
+
+    const finalMsg =
+      errorMsg ||
       (res.status === 400
         ? 'Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại thông tin đơn nhập và danh sách mặt hàng.'
         : res.status === 401
-        ? 'Phiên làm việc hết hạn hoặc chưa đăng nhập quản trị viên. Vui lòng đăng nhập lại.'
+        ? 'Phiên làm việc hết hạn hoặc chưa đăng nhập. Vui lòng đăng nhập lại.'
         : res.status === 403
-        ? 'Bạn không có quyền quản trị viên (yêu cầu ADMIN).'
+        ? 'Bạn không có quyền thực hiện thao tác này với đơn nhập hàng.'
         : res.status === 404
         ? 'Không tìm thấy đơn nhập hàng trong hệ thống.'
         : res.status === 409
         ? 'Mã đơn nhập đã tồn tại hoặc trạng thái hiện tại của đơn không cho phép thực hiện thao tác này.'
         : `Lỗi kết nối máy chủ (${res.status})`);
 
-    throw new Error(errorMsg);
+    throw new Error(finalMsg);
   }
 
   return data as T;
@@ -154,7 +169,7 @@ export const adminPurchaseOrderService = {
   },
 
   /**
-   * Cập nhật trạng thái đơn nhập (DRAFT -> PENDING -> APPROVED -> RECEIVED hoặc CANCELLED)
+   * Cập nhật trạng thái đơn nhập (DRAFT -> APPROVED -> RECEIVED hoặc APPROVED -> CANCELLED)
    */
   async updateOrderStatus(id: string | number, status: PurchaseOrderStatus): Promise<PurchaseOrderResponse> {
     const body: PurchaseOrderStatusUpdateRequest = { status };

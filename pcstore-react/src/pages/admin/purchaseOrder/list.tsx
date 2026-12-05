@@ -7,33 +7,20 @@ import {
     Ticket,
     Edit,
     Trash2,
-    Eye,
     CheckCircle2,
     Clock,
     XCircle,
     Download,
     Calendar,
-    DollarSign,
     Building2,
     RefreshCw,
     AlertCircle,
-    User,
-    Phone,
-    Mail,
-    Send,
     Check,
     Ban,
     Printer,
     Search,
-    ChevronRight,
-    ArrowUpDown,
     Copy,
-    Tag,
     Boxes,
-    FileSpreadsheet,
-    FileText,
-    Percent,
-    X,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import {
@@ -49,7 +36,6 @@ import {
     AdminLabel,
     AdminTextarea,
     AdminModalFooter,
-    type ModalTab,
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
@@ -60,12 +46,12 @@ import { PERMISSIONS } from '../../../config/rbac';
 import { adminPurchaseOrderService } from '../../../services/adminPurchaseOrderService';
 import { adminSupplierService } from '../../../services/adminSupplierService';
 import { adminProductService } from '../../../services/adminProductService';
+import { productService } from '../../../services/productService';
 import type {
     PurchaseOrderResponse,
     PurchaseOrderStatus,
     PurchaseOrderCreateRequest,
     PurchaseOrderUpdateRequest,
-    PurchaseOrderItemRequest,
 } from '../../../types/adminPurchaseOrder';
 import type { SupplierResponse } from '../../../types/adminSupplier';
 import type { ProductResponse } from '../../../types/adminProduct';
@@ -152,13 +138,29 @@ function toInputDate(isoString?: string | null): string {
     try {
         const d = new Date(isoString);
         if (isNaN(d.getTime())) return '';
-        return d.toISOString().split('T')[0];
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
     } catch {
         return '';
     }
 }
 
-// Status styling & config
+function getTodayLocalDate(): string {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+function escapeCsvCell(value: string | number | null | undefined): string {
+    const str = value === null || value === undefined ? '' : String(value);
+    return `"${str.replace(/"/g, '""')}"`;
+}
+
+// Status styling & config (khớp với PurchaseOrderStatus của BE: DRAFT, APPROVED, RECEIVED, CANCELLED)
 export const STATUS_CONFIG: Record<
     PurchaseOrderStatus,
     {
@@ -178,16 +180,7 @@ export const STATUS_CONFIG: Record<
         borderColor: 'border-slate-300',
         dotColor: 'bg-slate-400',
         icon: Clock,
-        description: 'Đơn đang soạn thảo, có thể chỉnh sửa các mặt hàng hoặc xóa bỏ',
-    },
-    PENDING: {
-        label: 'Chờ duyệt',
-        color: 'text-amber-800',
-        bgColor: 'bg-amber-100',
-        borderColor: 'border-amber-300',
-        dotColor: 'bg-amber-500',
-        icon: Clock,
-        description: 'Đã gửi yêu cầu phê duyệt, đang chờ người có thẩm quyền ký duyệt',
+        description: 'Đơn đang soạn thảo, có thể chỉnh sửa các mặt hàng, xác nhận duyệt hoặc xóa mềm',
     },
     APPROVED: {
         label: 'Đã duyệt',
@@ -196,7 +189,7 @@ export const STATUS_CONFIG: Record<
         borderColor: 'border-blue-300',
         dotColor: 'bg-blue-500',
         icon: CheckCircle2,
-        description: 'Đơn đã duyệt thành công, sẵn sàng cho việc nhận hàng & lập phiếu nhập kho',
+        description: 'Đơn đã xác nhận thành công, sẵn sàng cho việc nhận hàng & lập phiếu nhập kho',
     },
     RECEIVED: {
         label: 'Đã nhận đủ',
@@ -238,11 +231,11 @@ export default function PurchaseOrderList() {
     // Metadata dictionaries for mapping
     const [suppliers, setSuppliers] = useState<SupplierResponse[]>([]);
     const [products, setProducts] = useState<ProductResponse[]>([]);
-    const [isLoadingSuppliers, setIsLoadingSuppliers] = useState<boolean>(false);
-    const [isLoadingProducts, setIsLoadingProducts] = useState<boolean>(false);
+    const [supplierLoadError, setSupplierLoadError] = useState<string | null>(null);
 
     // Search, Filters & Pagination
     const [searchQuery, setSearchQuery] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState<string>('ALL');
     const [supplierFilter, setSupplierFilter] = useState<string>('ALL');
     const [fromDate, setFromDate] = useState<string>('');
@@ -262,7 +255,8 @@ export default function PurchaseOrderList() {
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [activeFormTab, setActiveFormTab] = useState<'general' | 'items'>('general');
-    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [submittingAction, setSubmittingAction] = useState<'draft' | 'approve' | 'edit' | null>(null);
+    const isSubmitting = submittingAction !== null;
 
     // Product Picker in Add / Edit Modal
     const [isProductPickerOpen, setIsProductPickerOpen] = useState(false);
@@ -273,7 +267,7 @@ export default function PurchaseOrderList() {
         code: '',
         name: '',
         supplierId: 0,
-        orderDate: new Date().toISOString().split('T')[0],
+        orderDate: getTodayLocalDate(),
         expectedDate: '',
         description: '',
         items: [] as FormOrderItemRow[],
@@ -309,20 +303,49 @@ export default function PurchaseOrderList() {
     const poFormRef = useRef<HTMLFormElement>(null);
     const poValidation = useFormValidation<{
         code: string;
+        name: string;
         supplierId: number;
+        orderDate: string;
+        expectedDate: string;
+        description: string;
         items: FormOrderItemRow[];
     }>({
         containerRef: poFormRef,
         fieldTabMap: {
             code: 'general',
+            name: 'general',
             supplierId: 'general',
+            orderDate: 'general',
+            expectedDate: 'general',
+            description: 'general',
             items: 'items',
         },
         onSwitchTab: (tab) => setActiveFormTab(tab as any),
         rules: {
-            code: (val) => (isBlank(val) ? 'Vui lòng nhập mã đơn nhập hàng' : undefined),
+            code: (val) => {
+                if (isBlank(val)) return 'Vui lòng nhập mã đơn nhập hàng';
+                if (String(val).trim().length > 50) return 'Mã đơn nhập tối đa 50 ký tự';
+                return undefined;
+            },
+            name: (val) =>
+                val && String(val).trim().length > 100
+                    ? 'Tên đơn nhập tối đa 100 ký tự'
+                    : undefined,
             supplierId: (val) => (!val || Number(val) <= 0 ? 'Vui lòng chọn nhà cung cấp' : undefined),
+            expectedDate: (val, data) => {
+                if (val && data?.orderDate && val < data.orderDate) {
+                    return 'Ngày dự kiến nhận không được trước ngày đặt hàng';
+                }
+                return undefined;
+            },
+            description: (val) =>
+                val && String(val).length > 16000
+                    ? 'Ghi chú tối đa 16000 ký tự'
+                    : undefined,
             items: (items) => {
+                if ((items || []).length > 500) {
+                    return 'Một đơn nhập tối đa 500 mặt hàng';
+                }
                 for (const it of items || []) {
                     if (it.quantityOrder <= 0) {
                         return `Số lượng đặt của "${it.productName}" phải lớn hơn 0`;
@@ -336,6 +359,14 @@ export default function PurchaseOrderList() {
         },
     });
 
+    // Debounce search input to avoid API spam & race conditions
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedSearch(searchQuery.trim());
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
+
     // Map dictionaries
     const supplierMap = useMemo(() => {
         const map = new Map<number, SupplierResponse>();
@@ -343,41 +374,51 @@ export default function PurchaseOrderList() {
         return map;
     }, [suppliers]);
 
+    // Active suppliers for creating/editing PO (BE requires supplier ACTIVE)
+    const selectableSuppliers = useMemo(() => {
+        const editingSupplierId = isEditModalOpen && editForm ? editForm.supplierId : 0;
+        return suppliers.filter(
+            (s) => s.status === 'ACTIVE' || (editingSupplierId > 0 && s.id === editingSupplierId)
+        );
+    }, [suppliers, isEditModalOpen, editForm]);
+
     const productMap = useMemo(() => {
         const map = new Map<number, ProductResponse>();
         products.forEach((p) => map.set(p.id, p));
         return map;
     }, [products]);
 
-    // Load Suppliers for dropdown & mapping
+    // Load Suppliers for dropdown & mapping (load all statuses so historical POs still resolve supplier info)
     const loadSuppliers = useCallback(async () => {
-        setIsLoadingSuppliers(true);
+        setSupplierLoadError(null);
         try {
             const res = await adminSupplierService.getAllSuppliers({
-                size: 100,
-                status: 'ACTIVE',
+                size: 200,
             });
             setSuppliers(res.content || []);
-        } catch {
-            // Non-blocking
-        } finally {
-            setIsLoadingSuppliers(false);
+        } catch (err: any) {
+            setSupplierLoadError(err?.message || 'Không thể tải danh sách nhà cung cấp.');
         }
     }, []);
 
-    // Load Products for product selector
+    // Load Products for mapping & selector:
+    // Try admin endpoint first (includes INACTIVE for historical PO name mapping),
+    // fallback to public /api/products (returns ACTIVE + OUT_OF_STOCK for all roles including MANAGER & STAFF_WAREHOUSE).
     const loadProducts = useCallback(async () => {
-        setIsLoadingProducts(true);
         try {
             const res = await adminProductService.getAllProducts({
-                size: 150,
-                status: 'ACTIVE',
+                size: 500,
             });
             setProducts(res.content || []);
         } catch {
-            // Non-blocking
-        } finally {
-            setIsLoadingProducts(false);
+            try {
+                const publicRes = await productService.getProducts({
+                    size: 500,
+                });
+                setProducts(publicRes.content || []);
+            } catch {
+                // Non-blocking
+            }
         }
     }, []);
 
@@ -436,6 +477,13 @@ export default function PurchaseOrderList() {
      */
     const loadOrders = useCallback(
         async (isRefresh = false) => {
+            if (fromDate && toDate && fromDate > toDate) {
+                setError('Ngày bắt đầu lọc không được lớn hơn ngày kết thúc.');
+                setIsLoading(false);
+                setIsRefreshing(false);
+                return;
+            }
+
             if (isRefresh) {
                 setIsRefreshing(true);
             } else {
@@ -450,8 +498,8 @@ export default function PurchaseOrderList() {
                     sort: ['createdDate,DESC'],
                 };
 
-                if (searchQuery.trim()) {
-                    params.keyword = searchQuery.trim();
+                if (debouncedSearch) {
+                    params.keyword = debouncedSearch;
                 }
                 if (statusFilter && statusFilter !== 'ALL') {
                     params.status = statusFilter;
@@ -481,7 +529,7 @@ export default function PurchaseOrderList() {
                 setIsRefreshing(false);
             }
         },
-        [currentPage, pageSize, searchQuery, statusFilter, supplierFilter, fromDate, toDate]
+        [currentPage, pageSize, debouncedSearch, statusFilter, supplierFilter, fromDate, toDate]
     );
 
     // Trigger load on state changes
@@ -489,10 +537,9 @@ export default function PurchaseOrderList() {
         loadOrders();
     }, [loadOrders]);
 
-    // Metric Calculations
+    // Metric Calculations (counts reflect current page; total reflects server totalElements)
     const metrics = useMemo(() => {
         let draftCount = 0;
-        let pendingCount = 0;
         let approvedCount = 0;
         let receivedCount = 0;
         let cancelledCount = 0;
@@ -500,7 +547,6 @@ export default function PurchaseOrderList() {
 
         orders.forEach((o) => {
             if (o.status === 'DRAFT') draftCount++;
-            else if (o.status === 'PENDING') pendingCount++;
             else if (o.status === 'APPROVED') approvedCount++;
             else if (o.status === 'RECEIVED') receivedCount++;
             else if (o.status === 'CANCELLED') cancelledCount++;
@@ -513,7 +559,6 @@ export default function PurchaseOrderList() {
         return {
             total: totalElements,
             draft: draftCount,
-            pending: pendingCount,
             approved: approvedCount,
             received: receivedCount,
             cancelled: cancelledCount,
@@ -590,11 +635,11 @@ export default function PurchaseOrderList() {
         setEditForm({
             id: order.numericId,
             code: order.code,
-            name: order.name,
+            name: order.rawResponse.name || '',
             supplierId: order.supplierId,
-            orderDate: toInputDate(order.rawOrderDate) || new Date().toISOString().split('T')[0],
+            orderDate: toInputDate(order.rawOrderDate) || getTodayLocalDate(),
             expectedDate: toInputDate(order.rawExpectedDate),
-            description: order.description === 'Không có ghi chú' ? '' : order.description,
+            description: order.rawResponse.description || '',
             items: rows,
         });
         setActiveFormTab('general');
@@ -680,15 +725,37 @@ export default function PurchaseOrderList() {
     };
 
     /**
-     * Lưu thêm mới đơn nhập
+     * Lưu thêm mới đơn nhập (lưu nháp hoặc tạo & xác nhận duyệt ngay theo luồng BE: DRAFT -> APPROVED)
      */
-    const handleSaveAdd = async (sendForApproval = false) => {
+    const handleSaveAdd = async (approveImmediately = false) => {
+        const shouldApprove = approveImmediately && canChangePOStatus;
         const isValid = poValidation.validateAll(addForm, {
-            code: (val) => (isBlank(val) ? 'Vui lòng nhập mã đơn nhập hàng' : undefined),
+            code: (val) => {
+                if (isBlank(val)) return 'Vui lòng nhập mã đơn nhập hàng';
+                if (String(val).trim().length > 50) return 'Mã đơn nhập tối đa 50 ký tự';
+                return undefined;
+            },
+            name: (val) =>
+                val && String(val).trim().length > 100
+                    ? 'Tên đơn nhập tối đa 100 ký tự'
+                    : undefined,
             supplierId: (val) => (!val || Number(val) <= 0 ? 'Vui lòng chọn nhà cung cấp' : undefined),
+            expectedDate: (val, data) => {
+                if (val && data?.orderDate && val < data.orderDate) {
+                    return 'Ngày dự kiến nhận không được trước ngày đặt hàng';
+                }
+                return undefined;
+            },
+            description: (val) =>
+                val && String(val).length > 16000
+                    ? 'Ghi chú tối đa 16000 ký tự'
+                    : undefined,
             items: (items) => {
-                if (sendForApproval && (!items || items.length === 0)) {
-                    return 'Đơn cần có ít nhất 1 mặt hàng để gửi duyệt';
+                if (shouldApprove && (!items || items.length === 0)) {
+                    return 'Đơn cần có ít nhất 1 mặt hàng để xác nhận duyệt';
+                }
+                if ((items || []).length > 500) {
+                    return 'Một đơn nhập tối đa 500 mặt hàng';
                 }
                 for (const it of items || []) {
                     if (it.quantityOrder <= 0) {
@@ -705,7 +772,7 @@ export default function PurchaseOrderList() {
 
         const trimmedCode = addForm.code.trim().toUpperCase();
 
-        setIsSubmitting(true);
+        setSubmittingAction(shouldApprove ? 'approve' : 'draft');
         try {
             const payload: PurchaseOrderCreateRequest = {
                 code: trimmedCode,
@@ -723,10 +790,20 @@ export default function PurchaseOrderList() {
 
             const created = await adminPurchaseOrderService.createOrder(payload);
 
-            // If user opted to send for approval right away
-            if (sendForApproval && created?.id) {
-                await adminPurchaseOrderService.updateOrderStatus(created.id, 'PENDING');
-                toast.success(`Đã tạo và gửi duyệt đơn nhập "${trimmedCode}" thành công!`, 'Thành công');
+            // Nếu chọn tạo & duyệt ngay: gọi PATCH /status sang APPROVED (BE không có PENDING)
+            if (shouldApprove && created?.id) {
+                try {
+                    await adminPurchaseOrderService.updateOrderStatus(created.id, 'APPROVED');
+                    toast.success(`Đã tạo và phê duyệt đơn nhập "${trimmedCode}" thành công!`, 'Thành công');
+                } catch (approveErr: any) {
+                    console.error('Approve newly created PO error:', approveErr);
+                    toast.warning(
+                        `Đã tạo đơn nháp "${trimmedCode}", nhưng chưa thể duyệt ngay: ${
+                            approveErr?.message || 'Vui lòng kiểm tra và duyệt lại trong danh sách.'
+                        }`,
+                        'Đã lưu dưới dạng nháp'
+                    );
+                }
             } else {
                 toast.success(`Đã tạo đơn nhập nháp "${trimmedCode}" thành công!`, 'Thành công');
             }
@@ -738,7 +815,7 @@ export default function PurchaseOrderList() {
             console.error('Save Add PO Error:', err);
             toast.error(err?.message || 'Không thể tạo đơn nhập hàng. Vui lòng kiểm tra lại.', 'Lỗi tạo đơn');
         } finally {
-            setIsSubmitting(false);
+            setSubmittingAction(null);
         }
     };
 
@@ -751,7 +828,7 @@ export default function PurchaseOrderList() {
 
         const trimmedCode = editForm.code.trim().toUpperCase();
 
-        setIsSubmitting(true);
+        setSubmittingAction('edit');
         try {
             const payload: PurchaseOrderUpdateRequest = {
                 code: trimmedCode,
@@ -776,12 +853,12 @@ export default function PurchaseOrderList() {
             console.error('Save Edit PO Error:', err);
             toast.error(err?.message || 'Không thể cập nhật đơn nhập. Vui lòng kiểm tra lại.', 'Lỗi cập nhật');
         } finally {
-            setIsSubmitting(false);
+            setSubmittingAction(null);
         }
     };
 
     /**
-     * Mở modal xác nhận đổi trạng thái
+     * Mở modal xác nhận đổi trạng thái (theo luồng BE: DRAFT -> APPROVED -> RECEIVED hoặc APPROVED -> CANCELLED)
      */
     const handlePromptStatusChange = (
         order: PurchaseOrderItemUI,
@@ -790,34 +867,38 @@ export default function PurchaseOrderList() {
     ) => {
         e?.stopPropagation();
 
-        if (targetStatus === 'PENDING') {
+        if (targetStatus === 'APPROVED') {
             if (order.items.length === 0) {
-                toast.error('Đơn hàng cần có ít nhất 1 mặt hàng để gửi duyệt.', 'Không thể gửi');
+                toast.error('Đơn nhập phải có ít nhất 1 mặt hàng trước khi xác nhận duyệt.', 'Không thể duyệt');
                 return;
             }
-            setStatusActionTarget({
-                order,
-                targetStatus: 'PENDING',
-                title: 'Gửi duyệt đơn nhập hàng',
-                message: `Bạn có chắc chắn muốn gửi duyệt đơn "${order.code}"? Sau khi gửi, đơn sẽ chuyển sang trạng thái CHỜ DUYỆT và ban quản trị sẽ xem xét phê duyệt.`,
-                variant: 'info',
-            });
-        } else if (targetStatus === 'APPROVED') {
             setStatusActionTarget({
                 order,
                 targetStatus: 'APPROVED',
                 title: 'Phê duyệt đơn nhập hàng',
                 message: `Xác nhận phê duyệt đơn nhập "${order.code}" với tổng giá trị ${formatVND(
                     order.totalAmount
-                )}? Sau khi duyệt, bộ phận kho có thể tạo phiếu nhập kho tương ứng.`,
+                )}? Sau khi duyệt, bộ phận kho có thể tạo phiếu nhập kho tương ứng và đơn sẽ không thể chỉnh sửa nữa.`,
+                variant: 'success',
+            });
+        } else if (targetStatus === 'RECEIVED') {
+            setStatusActionTarget({
+                order,
+                targetStatus: 'RECEIVED',
+                title: 'Xác nhận hoàn tất đơn nhập hàng',
+                message: `Đánh dấu đơn nhập "${order.code}" đã nhận đủ toàn bộ mặt hàng (${order.totalQuantityReceived}/${order.totalQuantityOrder} SP)? Yêu cầu các phiếu nhập liên quan đều đã được xác nhận và không còn phiếu chờ xử lý.`,
                 variant: 'success',
             });
         } else if (targetStatus === 'CANCELLED') {
+            if (order.status !== 'APPROVED') {
+                toast.warning('Chỉ đơn ở trạng thái Đã duyệt (APPROVED) mới có thể hủy. Với đơn nháp, vui lòng dùng thao tác Xóa đơn nháp.', 'Không thể hủy');
+                return;
+            }
             setStatusActionTarget({
                 order,
                 targetStatus: 'CANCELLED',
                 title: 'Hủy đơn nhập hàng',
-                message: `Bạn có chắc chắn muốn hủy đơn nhập "${order.code}"? Hành động này sẽ đánh dấu đơn bị hủy và không thể khôi phục lại trạng thái cũ.`,
+                message: `Bạn có chắc chắn muốn hủy đơn nhập "${order.code}"? Chỉ hủy được khi đơn chưa nhận hàng và chưa phát sinh phiếu nhập kho nào. Hành động này không thể hoàn tác.`,
                 variant: 'danger',
             });
         }
@@ -831,7 +912,7 @@ export default function PurchaseOrderList() {
 
         setIsUpdatingStatus(true);
         try {
-            await adminPurchaseOrderService.updateOrderStatus(
+            const updated = await adminPurchaseOrderService.updateOrderStatus(
                 statusActionTarget.order.numericId,
                 statusActionTarget.targetStatus
             );
@@ -842,11 +923,9 @@ export default function PurchaseOrderList() {
                 'Thao tác thành công'
             );
 
-            // Update modal selectedOrder if open
+            // Update modal selectedOrder with fresh server response if open
             if (selectedOrder && selectedOrder.numericId === statusActionTarget.order.numericId) {
-                setSelectedOrder((prev) =>
-                    prev ? { ...prev, status: statusActionTarget.targetStatus } : null
-                );
+                setSelectedOrder(mapBackendToUI(updated));
             }
 
             setStatusActionTarget(null);
@@ -922,18 +1001,18 @@ export default function PurchaseOrderList() {
 
         const rows = orders.map((o) => [
             o.numericId,
-            `"${o.code}"`,
-            `"${o.name}"`,
-            `"${o.supplierName}"`,
-            `"${o.supplierPhone}"`,
-            `"${o.orderDate}"`,
-            `"${o.expectedDate}"`,
-            `"${STATUS_CONFIG[o.status]?.label || o.status}"`,
+            escapeCsvCell(o.code),
+            escapeCsvCell(o.name),
+            escapeCsvCell(o.supplierName),
+            escapeCsvCell(o.supplierPhone),
+            escapeCsvCell(o.orderDate),
+            escapeCsvCell(o.expectedDate),
+            escapeCsvCell(STATUS_CONFIG[o.status]?.label || o.status),
             o.totalItems,
             o.totalQuantityOrder,
             o.totalQuantityReceived,
             o.totalAmount,
-            `"${o.description.replace(/"/g, '""')}"`,
+            escapeCsvCell(o.description),
         ]);
 
         const csvContent =
@@ -943,10 +1022,11 @@ export default function PurchaseOrderList() {
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.setAttribute('href', url);
-        link.setAttribute('download', `Don_Nhap_Hang_${new Date().toISOString().split('T')[0]}.csv`);
+        link.setAttribute('download', `Don_Nhap_Hang_${getTodayLocalDate()}.csv`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        URL.revokeObjectURL(url);
 
         toast.success(`Đã xuất ${orders.length} đơn nhập ra file CSV thành công.`, 'Xuất file thành công');
     };
@@ -1224,8 +1304,13 @@ export default function PurchaseOrderList() {
             align: 'right',
             render: (order) => {
                 const isDraft = order.status === 'DRAFT';
-                const isPending = order.status === 'PENDING';
                 const isApproved = order.status === 'APPROVED';
+                const canMarkReceived =
+                    isApproved &&
+                    order.totalItems > 0 &&
+                    order.totalQuantityOrder > 0 &&
+                    order.totalQuantityReceived >= order.totalQuantityOrder;
+                const canCancelApproved = isApproved && order.totalQuantityReceived === 0;
 
                 return (
                     <AdminActionDropdown
@@ -1245,6 +1330,15 @@ export default function PurchaseOrderList() {
                         ]}
                         moreActions={[
                             {
+                                key: 'approve-po',
+                                label: 'Phê duyệt đơn nhập',
+                                description: 'Xác nhận đơn nháp sang Đã duyệt',
+                                icon: Check,
+                                variant: 'success',
+                                hidden: !canChangePOStatus || !isDraft,
+                                onClick: (e) => handlePromptStatusChange(order, 'APPROVED', e),
+                            },
+                            {
                                 key: 'create-gr',
                                 label: 'Lập phiếu nhập kho (GR)',
                                 description: 'Tạo phiếu nhập kho từ đơn PO này',
@@ -1257,19 +1351,28 @@ export default function PurchaseOrderList() {
                                     ),
                             },
                             {
+                                key: 'mark-received',
+                                label: 'Hoàn tất (Đã nhận đủ)',
+                                description: 'Đánh dấu đơn đã nhận đủ hàng',
+                                icon: CheckCircle2,
+                                variant: 'success',
+                                hidden: !canChangePOStatus || !canMarkReceived,
+                                onClick: (e) => handlePromptStatusChange(order, 'RECEIVED', e),
+                            },
+                            {
                                 key: 'cancel-po',
                                 label: 'Hủy đơn đặt hàng',
-                                description: 'Hủy bỏ đơn đặt hàng này',
+                                description: 'Chỉ hủy đơn đã duyệt khi chưa phát sinh phiếu nhập',
                                 icon: Ban,
                                 variant: 'danger',
-                                hidden: !canChangePOStatus || !(isDraft || isPending || isApproved),
+                                hidden: !canChangePOStatus || !canCancelApproved,
                                 dividerBefore: true,
                                 onClick: (e) => handlePromptStatusChange(order, 'CANCELLED', e),
                             },
                         ]}
                         onDelete={canDeletePO && isDraft ? (e) => handleOpenDelete(order, e) : undefined}
                         deleteLabel="Xóa đơn nháp"
-                        deleteDescription="Xóa vĩnh viễn đơn nháp này"
+                        deleteDescription="Xóa mềm đơn nháp này (mã đơn vẫn được lưu lịch sử)"
                     />
                 );
             },
@@ -1287,7 +1390,6 @@ export default function PurchaseOrderList() {
                 icon: Clock,
                 options: [
                     { label: 'Đơn nháp (DRAFT)', value: 'DRAFT' },
-                    { label: 'Chờ duyệt (PENDING)', value: 'PENDING' },
                     { label: 'Đã duyệt (APPROVED)', value: 'APPROVED' },
                     { label: 'Đã nhận đủ (RECEIVED)', value: 'RECEIVED' },
                     { label: 'Đã hủy (CANCELLED)', value: 'CANCELLED' },
@@ -1369,11 +1471,12 @@ export default function PurchaseOrderList() {
         return { totalItemsCount, totalQty, totalCost };
     }, [isEditModalOpen, editForm, addForm]);
 
-    // Filtered products in product picker
+    // Filtered products in product picker (allow ACTIVE & OUT_OF_STOCK, exclude INACTIVE per BE rule)
     const filteredPickerProducts = useMemo(() => {
-        if (!productSearchTerm.trim()) return products.slice(0, 30);
+        const eligible = products.filter((p) => p.status !== 'INACTIVE');
+        if (!productSearchTerm.trim()) return eligible.slice(0, 30);
         const term = productSearchTerm.toLowerCase();
-        return products
+        return eligible
             .filter(
                 (p) =>
                     p.name.toLowerCase().includes(term) ||
@@ -1392,7 +1495,7 @@ export default function PurchaseOrderList() {
                         Quản lý đơn nhập hàng
                     </h1>
                     <p className="text-sm text-slate-500 mt-0.5 tabular-nums">
-                        {metrics.total.toLocaleString('vi-VN')} đơn nhập · {metrics.pending} chờ duyệt · {metrics.approved} đã duyệt · {metrics.received} đã nhận đủ
+                        {metrics.total.toLocaleString('vi-VN')} đơn nhập · Trang này: {metrics.draft} nháp · {metrics.approved} đã duyệt · {metrics.received} đã nhận đủ
                     </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -1445,7 +1548,7 @@ export default function PurchaseOrderList() {
                     setSearchQuery(q);
                     setCurrentPage(1);
                 }}
-                searchPlaceholder="Tìm theo mã đơn nhập (PO-...), tên nhà cung cấp..."
+                searchPlaceholder="Tìm theo mã đơn nhập (PO-...) hoặc tên đơn nhập..."
                 fields={filterFields}
                 values={filterValues}
                 onFilterChange={handleFilterChange}
@@ -1566,55 +1669,70 @@ export default function PurchaseOrderList() {
                                                 variant="primary"
                                                 size="sm"
                                                 onClick={() =>
-                                                    handlePromptStatusChange(selectedOrder, 'PENDING')
+                                                    handlePromptStatusChange(selectedOrder, 'APPROVED')
                                                 }
-                                                icon={Send}
+                                                icon={Check}
                                             >
-                                                Gửi duyệt
+                                                Phê duyệt đơn
                                             </AdminButton>
                                         </Can>
                                     </>
                                 )}
 
-                                {selectedOrder.status === 'PENDING' && (
-                                    <Can perform={PERMISSIONS.PURCHASE_ORDERS_STATUS}>
-                                        <AdminButton
-                                            type="button"
-                                            variant="danger"
-                                            size="sm"
-                                            onClick={() =>
-                                                handlePromptStatusChange(selectedOrder, 'CANCELLED')
-                                            }
-                                        >
-                                            Hủy đơn
-                                        </AdminButton>
-                                        <AdminButton
-                                            type="button"
-                                            variant="primary"
-                                            size="sm"
-                                            onClick={() =>
-                                                handlePromptStatusChange(selectedOrder, 'APPROVED')
-                                            }
-                                            icon={Check}
-                                        >
-                                            Phê duyệt đơn
-                                        </AdminButton>
-                                    </Can>
-                                )}
-
                                 {selectedOrder.status === 'APPROVED' && (
-                                    <Can perform={PERMISSIONS.PURCHASE_ORDERS_STATUS}>
-                                        <AdminButton
-                                            type="button"
-                                            variant="danger"
-                                            size="sm"
-                                            onClick={() =>
-                                                handlePromptStatusChange(selectedOrder, 'CANCELLED')
-                                            }
-                                        >
-                                            Hủy đơn
-                                        </AdminButton>
-                                    </Can>
+                                    <>
+                                        {selectedOrder.totalQuantityReceived === 0 && (
+                                            <Can perform={PERMISSIONS.PURCHASE_ORDERS_STATUS}>
+                                                <AdminButton
+                                                    type="button"
+                                                    variant="danger"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        handlePromptStatusChange(selectedOrder, 'CANCELLED')
+                                                    }
+                                                >
+                                                    Hủy đơn
+                                                </AdminButton>
+                                            </Can>
+                                        )}
+                                        <Can perform={PERMISSIONS.RECEIPTS_CREATE}>
+                                            <AdminButton
+                                                type="button"
+                                                variant="secondary"
+                                                size="sm"
+                                                onClick={() => {
+                                                    setIsDetailModalOpen(false);
+                                                    navigate(
+                                                        `/admin/import-ticket?purchaseOrderId=${selectedOrder.numericId}`
+                                                    );
+                                                }}
+                                                icon={Ticket}
+                                            >
+                                                Lập phiếu nhập
+                                            </AdminButton>
+                                        </Can>
+                                        {selectedOrder.totalItems > 0 &&
+                                            selectedOrder.totalQuantityOrder > 0 &&
+                                            selectedOrder.totalQuantityReceived >=
+                                                selectedOrder.totalQuantityOrder && (
+                                                <Can perform={PERMISSIONS.PURCHASE_ORDERS_STATUS}>
+                                                    <AdminButton
+                                                        type="button"
+                                                        variant="primary"
+                                                        size="sm"
+                                                        onClick={() =>
+                                                            handlePromptStatusChange(
+                                                                selectedOrder,
+                                                                'RECEIVED'
+                                                            )
+                                                        }
+                                                        icon={CheckCircle2}
+                                                    >
+                                                        Hoàn tất (Đã nhận đủ)
+                                                    </AdminButton>
+                                                </Can>
+                                            )}
+                                    </>
                                 )}
 
                                 <AdminButton
@@ -1896,29 +2014,45 @@ export default function PurchaseOrderList() {
                                 >
                                     Hủy
                                 </AdminButton>
-                                {isAddModalOpen && (
+                                {isAddModalOpen && canChangePOStatus ? (
+                                    <>
+                                        <AdminButton
+                                            type="button"
+                                            variant="secondary"
+                                            onClick={() => handleSaveAdd(false)}
+                                            disabled={isSubmitting}
+                                            isLoading={submittingAction === 'draft'}
+                                        >
+                                            Lưu nháp
+                                        </AdminButton>
+                                        <AdminButton
+                                            type="button"
+                                            variant="primary"
+                                            onClick={() => handleSaveAdd(true)}
+                                            disabled={isSubmitting}
+                                            isLoading={submittingAction === 'approve'}
+                                            icon={Check}
+                                        >
+                                            Tạo & Duyệt
+                                        </AdminButton>
+                                    </>
+                                ) : (
                                     <AdminButton
                                         type="button"
-                                        variant="secondary"
-                                        onClick={() => handleSaveAdd(false)}
+                                        variant="primary"
+                                        onClick={() =>
+                                            isEditModalOpen ? handleSaveEdit() : handleSaveAdd(false)
+                                        }
                                         disabled={isSubmitting}
-                                        isLoading={isSubmitting}
+                                        isLoading={
+                                            isEditModalOpen
+                                                ? submittingAction === 'edit'
+                                                : submittingAction === 'draft'
+                                        }
                                     >
-                                        Lưu nháp
+                                        {isEditModalOpen ? 'Lưu' : 'Lưu nháp'}
                                     </AdminButton>
                                 )}
-                                <AdminButton
-                                    type="button"
-                                    variant="primary"
-                                    onClick={() =>
-                                        isEditModalOpen ? handleSaveEdit() : handleSaveAdd(true)
-                                    }
-                                    disabled={isSubmitting}
-                                    isLoading={isSubmitting}
-                                    icon={isEditModalOpen ? undefined : Send}
-                                >
-                                    {isEditModalOpen ? 'Lưu' : 'Thêm'}
-                                </AdminButton>
                             </div>
                         </AdminModalFooter>
                     }
@@ -1930,16 +2064,25 @@ export default function PurchaseOrderList() {
                                 <AdminLabel>Tên đơn nhập hàng</AdminLabel>
                                 <AdminInput
                                     type="text"
+                                    maxLength={100}
                                     value={isEditModalOpen && editForm ? editForm.name : addForm.name}
+                                    error={poValidation.errors.name}
+                                    onBlur={() =>
+                                        poValidation.handleBlur(
+                                            'name',
+                                            isEditModalOpen && editForm ? editForm : addForm
+                                        )
+                                    }
                                     onChange={(e) => {
                                         const val = e.target.value;
+                                        poValidation.clearFieldError('name');
                                         if (isEditModalOpen && editForm) {
                                             setEditForm({ ...editForm, name: val });
                                         } else {
                                             setAddForm({ ...addForm, name: val });
                                         }
                                     }}
-                                    placeholder=""
+                                    placeholder="VD: Nhập linh kiện tháng 12"
                                 />
                             </div>
 
@@ -1950,6 +2093,7 @@ export default function PurchaseOrderList() {
                                     <div className="flex-1 min-w-0">
                                         <AdminInput
                                             type="text"
+                                            maxLength={50}
                                             value={isEditModalOpen && editForm ? editForm.code : addForm.code}
                                             error={poValidation.errors.code}
                                             onBlur={() =>
@@ -1997,7 +2141,11 @@ export default function PurchaseOrderList() {
                             <div className="md:col-span-12">
                                 <AdminSelect
                                     label="Nhà cung cấp"
-                                    placeholder="Chọn nhà cung cấp..."
+                                    placeholder={
+                                        supplierLoadError
+                                            ? 'Không tải được danh sách nhà cung cấp'
+                                            : 'Chọn nhà cung cấp...'
+                                    }
                                     value={
                                         (isEditModalOpen && editForm
                                             ? editForm.supplierId
@@ -2021,12 +2169,18 @@ export default function PurchaseOrderList() {
                                     }}
                                     required
                                 >
-                                    {suppliers.map((s) => (
+                                    {selectableSuppliers.map((s) => (
                                         <option key={s.id} value={s.id}>
                                             {s.name} ({s.code})
+                                            {s.status !== 'ACTIVE' ? ' [Ngừng hoạt động]' : ''}
                                         </option>
                                     ))}
                                 </AdminSelect>
+                                {supplierLoadError && (
+                                    <p className="text-xs text-amber-700 mt-1">
+                                        {supplierLoadError}
+                                    </p>
+                                )}
                             </div>
 
                             {/* Order Date */}
@@ -2041,6 +2195,7 @@ export default function PurchaseOrderList() {
                                     }
                                     onChange={(e) => {
                                         const d = e.target.value;
+                                        poValidation.clearFieldError('expectedDate');
                                         if (isEditModalOpen && editForm) {
                                             setEditForm({ ...editForm, orderDate: d });
                                         } else {
@@ -2056,13 +2211,26 @@ export default function PurchaseOrderList() {
                                 <AdminLabel>Ngày dự kiến nhận</AdminLabel>
                                 <AdminInput
                                     type="date"
+                                    min={
+                                        (isEditModalOpen && editForm
+                                            ? editForm.orderDate
+                                            : addForm.orderDate) || undefined
+                                    }
                                     value={
                                         isEditModalOpen && editForm
                                             ? editForm.expectedDate
                                             : addForm.expectedDate
                                     }
+                                    error={poValidation.errors.expectedDate}
+                                    onBlur={() =>
+                                        poValidation.handleBlur(
+                                            'expectedDate',
+                                            isEditModalOpen && editForm ? editForm : addForm
+                                        )
+                                    }
                                     onChange={(e) => {
                                         const d = e.target.value;
+                                        poValidation.clearFieldError('expectedDate');
                                         if (isEditModalOpen && editForm) {
                                             setEditForm({ ...editForm, expectedDate: d });
                                         } else {
@@ -2078,20 +2246,23 @@ export default function PurchaseOrderList() {
                                 <AdminLabel>Ghi chú</AdminLabel>
                                 <AdminTextarea
                                     rows={3}
+                                    maxLength={16000}
                                     value={
                                         isEditModalOpen && editForm
                                             ? editForm.description
                                             : addForm.description
                                     }
+                                    error={poValidation.errors.description}
                                     onChange={(e) => {
                                         const d = e.target.value;
+                                        poValidation.clearFieldError('description');
                                         if (isEditModalOpen && editForm) {
                                             setEditForm({ ...editForm, description: d });
                                         } else {
                                             setAddForm({ ...addForm, description: d });
                                         }
                                     }}
-                                    placeholder=""
+                                    placeholder="Thỏa thuận giao hàng, điều kiện thanh toán..."
                                 />
                             </div>
                         </div>
@@ -2211,13 +2382,14 @@ export default function PurchaseOrderList() {
                                                                 min={0}
                                                                 step={10000}
                                                                 value={item.unitCost}
-                                                                onChange={(e) =>
+                                                                onChange={(e) => {
+                                                                    poValidation.clearFieldError('items');
                                                                     handleUpdateFormItem(
                                                                         item.productId,
                                                                         'unitCost',
                                                                         parseInt(e.target.value) || 0
-                                                                    )
-                                                                }
+                                                                    );
+                                                                }}
                                                                 className="w-32 px-2 py-1 text-right font-mono tabular-nums font-medium rounded-md border border-slate-300 text-xs focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
                                                             />
                                                         </td>
@@ -2318,8 +2490,13 @@ export default function PurchaseOrderList() {
                                                 <div className="text-xs font-medium text-slate-900 truncate">
                                                     {p.name}
                                                 </div>
-                                                <div className="text-[11px] text-slate-500 font-mono tabular-nums flex items-center gap-2 mt-0.5">
+                                                <div className="text-[11px] text-slate-500 font-mono tabular-nums flex items-center gap-2 mt-0.5 flex-wrap">
                                                     <span>{p.code}</span>
+                                                    {p.status === 'OUT_OF_STOCK' && (
+                                                        <span className="font-sans px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-medium">
+                                                            Hết hàng
+                                                        </span>
+                                                    )}
                                                     {p.price && (
                                                         <>
                                                             <span className="text-slate-300">·</span>

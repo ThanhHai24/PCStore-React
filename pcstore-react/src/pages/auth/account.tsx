@@ -28,10 +28,17 @@ import {
     Heart,
     Trash2,
     ShoppingCart,
+    Mail,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
+import {
+    ROLE_LABELS,
+    normalizeRole,
+    isAdminPortalRole,
+    getDefaultRouteForRole,
+} from '../../config/rbac';
 import { uploadImage, validateImageFile } from '../../services/imgbbService';
 import { DragAndDropUpload } from '../../components/admin/common/dragAndDropUpload';
 import { ConfirmModal, useConfirmModal } from '../../components/admin/common/confirmModal';
@@ -41,6 +48,90 @@ import { reviewCommentService } from '../../services/reviewCommentService';
 import { getProductPath } from '../../services/productService';
 import type { OrderResponse, OrderStatus } from '../../types/order';
 import type { ReviewItem } from '../../types/review';
+
+interface UserStatusMeta {
+    label: string;
+    dotClass: string;
+    badgeClass: string;
+    textClass: string;
+}
+
+const USER_STATUS_CONFIG: Record<string, UserStatusMeta> = {
+    ACTIVE: {
+        label: 'Đang hoạt động',
+        dotClass: 'bg-emerald-500',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        textClass: 'text-emerald-700',
+    },
+    INACTIVE: {
+        label: 'Ngưng hoạt động',
+        dotClass: 'bg-amber-500',
+        badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+        textClass: 'text-amber-700',
+    },
+    BANNED: {
+        label: 'Đã bị khóa',
+        dotClass: 'bg-red-500',
+        badgeClass: 'bg-red-50 text-red-700 border-red-200',
+        textClass: 'text-red-700',
+    },
+};
+
+const getUserStatusMeta = (rawStatus?: string | null): UserStatusMeta => {
+    const key = String(rawStatus || 'ACTIVE').trim().toUpperCase();
+    return (
+        USER_STATUS_CONFIG[key] || {
+            label: 'Đang hoạt động',
+            dotClass: 'bg-slate-400',
+            badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+            textClass: 'text-slate-700',
+        }
+    );
+};
+
+const getRoleLabel = (rawRole?: string | null): string => {
+    const normalized = normalizeRole(rawRole);
+    if (normalized) return ROLE_LABELS[normalized];
+    return 'Khách hàng';
+};
+
+const getPaymentStatusMeta = (
+    status?: string | null
+): { label: string; badgeClass: string } | null => {
+    const key = String(status || '').trim().toUpperCase();
+    switch (key) {
+        case 'SUCCESS':
+        case 'PAID':
+            return {
+                label: 'Đã thanh toán',
+                badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+            };
+        case 'PENDING':
+            return {
+                label: 'Chờ thanh toán',
+                badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+            };
+        case 'FAILED':
+            return {
+                label: 'Thanh toán thất bại',
+                badgeClass: 'bg-red-50 text-red-700 border-red-200',
+            };
+        case 'REFUNDED':
+            return {
+                label: 'Đã hoàn tiền',
+                badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+            };
+        default:
+            return null;
+    }
+};
+
+const getOrderTypeLabel = (type?: string | null): string => {
+    const key = String(type || '').trim().toUpperCase();
+    if (key === 'IN_STORE') return 'Mua tại cửa hàng';
+    if (key === 'ONLINE') return 'Mua trực tuyến';
+    return 'Chưa xác định';
+};
 
 export const Account: React.FC = () => {
     const { user, logout, updateProfile, changePassword, loading } = useAuth();
@@ -90,8 +181,84 @@ export const Account: React.FC = () => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [selectedAvatarFile, setSelectedAvatarFile] = useState<File | null>(null);
     const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-    const [, setUploadError] = useState<string | null>(null);
+    const [uploadError, setUploadError] = useState<string | null>(null);
     const [, setUploadSuccessMsg] = useState<string | null>(null);
+
+    // Real account verification status from GET /api/auth/me
+    const [emailVerified, setEmailVerified] = useState<boolean | null>(null);
+    const [showEmailVerifyForm, setShowEmailVerifyForm] = useState(false);
+    const [emailVerifyOtp, setEmailVerifyOtp] = useState('');
+    const [isSendingVerifyOtp, setIsSendingVerifyOtp] = useState(false);
+    const [isConfirmingVerifyOtp, setIsConfirmingVerifyOtp] = useState(false);
+    const [emailVerifyMsg, setEmailVerifyMsg] = useState<{
+        type: 'success' | 'error';
+        text: string;
+    } | null>(null);
+
+    useEffect(() => {
+        if (!user) return;
+        let active = true;
+        authService
+            .getMe()
+            .then((me) => {
+                if (active && typeof me?.emailVerified === 'boolean') {
+                    setEmailVerified(me.emailVerified);
+                }
+            })
+            .catch(() => {
+                // Keep null if /me unavailable
+            });
+        return () => {
+            active = false;
+        };
+    }, [user?.id]);
+
+    const handleSendEmailVerificationOtp = async () => {
+        setEmailVerifyMsg(null);
+        setIsSendingVerifyOtp(true);
+        try {
+            await authService.requestEmailVerification();
+            setShowEmailVerifyForm(true);
+            setEmailVerifyMsg({
+                type: 'success',
+                text: 'Đã gửi mã OTP 6 chữ số tới email đã đăng ký của bạn. Vui lòng kiểm tra hộp thư.',
+            });
+        } catch (err: any) {
+            setEmailVerifyMsg({
+                type: 'error',
+                text: err?.message || 'Không thể gửi mã OTP xác thực email.',
+            });
+        } finally {
+            setIsSendingVerifyOtp(false);
+        }
+    };
+
+    const handleConfirmEmailVerification = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setEmailVerifyMsg(null);
+        if (!/^\d{6}$/.test(emailVerifyOtp.trim())) {
+            setEmailVerifyMsg({ type: 'error', text: 'Vui lòng nhập đúng mã OTP gồm 6 chữ số.' });
+            return;
+        }
+        setIsConfirmingVerifyOtp(true);
+        try {
+            await authService.confirmEmailVerification(emailVerifyOtp.trim());
+            setEmailVerified(true);
+            setShowEmailVerifyForm(false);
+            setEmailVerifyOtp('');
+            setEmailVerifyMsg({
+                type: 'success',
+                text: 'Xác thực địa chỉ email thành công!',
+            });
+        } catch (err: any) {
+            setEmailVerifyMsg({
+                type: 'error',
+                text: err?.message || 'Mã OTP không hợp lệ hoặc đã hết hạn.',
+            });
+        } finally {
+            setIsConfirmingVerifyOtp(false);
+        }
+    };
 
     // Orders state
     const [myOrders, setMyOrders] = useState<OrderResponse[]>([]);
@@ -296,6 +463,7 @@ export const Account: React.FC = () => {
     };
 
     // Change Password state
+    const [passwordEmail, setPasswordEmail] = useState(user?.email || '');
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmNewPassword, setConfirmNewPassword] = useState('');
@@ -305,6 +473,12 @@ export const Account: React.FC = () => {
     const [showNewPassword, setShowNewPassword] = useState(false);
     const [passMsg, setPassMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
     const [isChangingPass, setIsChangingPass] = useState(false);
+
+    useEffect(() => {
+        if (user?.email) {
+            setPasswordEmail((prev) => prev || user.email || '');
+        }
+    }, [user?.email]);
 
     const handleUpdateProfile = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -362,10 +536,15 @@ export const Account: React.FC = () => {
     };
 
     const passFormRef = useRef<HTMLFormElement>(null);
-    const passValues = { currentPassword, newPassword, confirmNewPassword, passwordOtp };
+    const passValues = { passwordEmail, currentPassword, newPassword, confirmNewPassword, passwordOtp };
     const passValidation = useFormValidation<typeof passValues>({
         containerRef: passFormRef,
         rules: {
+            passwordEmail: (val) => {
+                if (isBlank(val)) return 'Vui lòng nhập email đăng ký của tài khoản';
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim())) return 'Định dạng email không hợp lệ';
+                return undefined;
+            },
             currentPassword: (val) => (isBlank(val) ? 'Vui lòng nhập mật khẩu hiện tại' : undefined),
             newPassword: (val) => {
                 if (isBlank(val)) return 'Vui lòng nhập mật khẩu mới';
@@ -387,9 +566,13 @@ export const Account: React.FC = () => {
 
     const handleRequestChangePasswordOtp = async () => {
         setPassMsg(null);
-        const emailTarget = (user?.email || '').trim();
-        if (!emailTarget) {
-            setPassMsg({ type: 'error', text: 'Tài khoản của bạn chưa có email để nhận mã OTP.' });
+        const emailTarget = passwordEmail.trim();
+        if (!emailTarget || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTarget)) {
+            passValidation.handleBlur('passwordEmail', passValues);
+            setPassMsg({
+                type: 'error',
+                text: 'Vui lòng nhập đúng địa chỉ email đã đăng ký của tài khoản để nhận mã OTP.',
+            });
             return;
         }
         setIsSendingPassOtp(true);
@@ -414,7 +597,7 @@ export const Account: React.FC = () => {
         setIsChangingPass(true);
         try {
             await changePassword({
-                identifier: user?.email,
+                identifier: passwordEmail.trim(),
                 currentPassword,
                 code: passwordOtp.trim(),
                 newPassword,
@@ -457,14 +640,17 @@ export const Account: React.FC = () => {
         }
     };
 
-    const formatVND = (price: number) => {
-        return price.toLocaleString('vi-VN') + ' đ';
+    const formatVND = (price?: number | null) => {
+        const numeric = Number(price);
+        if (!Number.isFinite(numeric)) return '0 ₫';
+        return numeric.toLocaleString('vi-VN') + ' ₫';
     };
 
     const formatDateTime = (dateStr?: string | null) => {
-        if (!dateStr) return '---';
+        if (!dateStr) return 'Chưa cập nhật';
         try {
             const d = new Date(dateStr);
+            if (isNaN(d.getTime())) return dateStr;
             return d.toLocaleString('vi-VN', {
                 day: '2-digit',
                 month: '2-digit',
@@ -478,11 +664,27 @@ export const Account: React.FC = () => {
     };
 
     const getPaymentMethodShortLabel = (ord: OrderResponse): string => {
-        const method = String(ord.paymentMethod || '').toUpperCase();
+        const method = String(ord.paymentMethod || '').trim().toUpperCase();
         if (method === 'ZALOPAY') return 'ZaloPay';
         if (method === 'COD') return 'COD';
+        if (method === 'CASH') return 'Tiền mặt';
+        if (method === 'BANK_TRANSFER') return 'Chuyển khoản';
+        if (method === 'VNPAY') return 'VNPay';
+        if (method === 'MOMO') return 'MoMo';
         if (ord.paymentMethodName) return ord.paymentMethodName;
-        return 'COD';
+        return 'Chưa rõ';
+    };
+
+    const getPaymentMethodFullLabel = (ord: OrderResponse): string => {
+        if (ord.paymentMethodName) return ord.paymentMethodName;
+        const method = String(ord.paymentMethod || '').trim().toUpperCase();
+        if (method === 'ZALOPAY') return 'Ví điện tử ZaloPay';
+        if (method === 'COD') return 'Thanh toán khi nhận hàng (COD)';
+        if (method === 'CASH') return 'Tiền mặt tại quầy';
+        if (method === 'BANK_TRANSFER') return 'Chuyển khoản ngân hàng';
+        if (method === 'VNPAY') return 'Cổng thanh toán VNPay';
+        if (method === 'MOMO') return 'Ví điện tử MoMo';
+        return 'Chưa cập nhật';
     };
 
     const renderOrderStatusBadge = (status: OrderStatus) => {
@@ -547,6 +749,10 @@ export const Account: React.FC = () => {
         );
     }
 
+    const userStatusMeta = getUserStatusMeta(user.status);
+    const userRoleLabel = getRoleLabel(user.role);
+    const canAccessAdminPortal = isAdminPortalRole(user.role);
+
     return (
         <div className="max-w-5xl mx-auto px-4 py-8">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -577,10 +783,8 @@ export const Account: React.FC = () => {
                             <span className="text-[10px] font-semibold mt-0.5">Đổi ảnh</span>
                         </button>
                         <span
-                            className={`absolute bottom-1 right-1 w-4 h-4 rounded-full border-2 border-white ${
-                                user.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-amber-500'
-                            }`}
-                            title={`Trạng thái: ${user.status}`}
+                            className={`absolute bottom-1 right-1 w-4 h-4 rounded-full border-2 border-white ${userStatusMeta.dotClass}`}
+                            title={`Trạng thái: ${userStatusMeta.label}`}
                         />
                     </div>
 
@@ -589,7 +793,7 @@ export const Account: React.FC = () => {
                         <p className="text-xs text-gray-500 font-mono mt-0.5">@{user.username}</p>
                         <div className="mt-2 inline-flex items-center space-x-1 px-2.5 py-1 bg-blue-50 text-blue-700 rounded-full text-[11px] font-semibold">
                             <Shield className="w-3.5 h-3.5" />
-                            <span>{user.role}</span>
+                            <span>{userRoleLabel}</span>
                         </div>
                     </div>
 
@@ -685,13 +889,13 @@ export const Account: React.FC = () => {
                             <span>Đổi mật khẩu</span>
                         </button>
 
-                        {(user.role === 'ADMIN' || user.role === 'MANAGER' || user.role.startsWith('STAFF')) && (
+                        {canAccessAdminPortal && (
                             <button
-                                onClick={() => navigate('/admin')}
+                                onClick={() => navigate(getDefaultRouteForRole(user.role))}
                                 className="w-full flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors cursor-pointer"
                             >
                                 <Building className="w-4 h-4" />
-                                <span>Trang Quản Trị (Admin)</span>
+                                <span>Trang Quản Trị</span>
                             </button>
                         )}
 
@@ -720,30 +924,132 @@ export const Account: React.FC = () => {
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div className="p-4 bg-gray-50 rounded-xl space-y-1">
-                                    <span className="text-[11px] text-gray-400 font-medium">Họ và tên</span>
-                                    <p className="text-xs font-bold text-gray-800">{user.fullName}</p>
+                                    <span className="text-[11px] text-gray-500 font-medium">Họ và tên</span>
+                                    <p className="text-xs font-bold text-gray-900">
+                                        {user.fullName || 'Chưa cập nhật'}
+                                    </p>
                                 </div>
                                 <div className="p-4 bg-gray-50 rounded-xl space-y-1">
-                                    <span className="text-[11px] text-gray-400 font-medium">Tên tài khoản</span>
-                                    <p className="text-xs font-bold text-gray-800">@{user.username}</p>
+                                    <span className="text-[11px] text-gray-500 font-medium">Tên tài khoản</span>
+                                    <p className="text-xs font-bold text-gray-900 font-mono">@{user.username}</p>
                                 </div>
                                 <div className="p-4 bg-gray-50 rounded-xl space-y-1">
-                                    <span className="text-[11px] text-gray-400 font-medium">Địa chỉ Email</span>
-                                    <p className="text-xs font-bold text-gray-800">{user.email || 'Chưa cập nhật'}</p>
+                                    <span className="text-[11px] text-gray-500 font-medium">Địa chỉ Email</span>
+                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                        <p className="text-xs font-bold text-gray-900 break-all">
+                                            {user.email || 'Chưa đồng bộ'}
+                                        </p>
+                                        {emailVerified !== null && (
+                                            <span
+                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                                                    emailVerified
+                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                                                }`}
+                                            >
+                                                {emailVerified ? 'Đã xác thực' : 'Chưa xác thực'}
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
                                 <div className="p-4 bg-gray-50 rounded-xl space-y-1">
-                                    <span className="text-[11px] text-gray-400 font-medium">Số điện thoại</span>
-                                    <p className="text-xs font-bold text-gray-800">{user.phone || 'Chưa cập nhật'}</p>
+                                    <span className="text-[11px] text-gray-500 font-medium">Số điện thoại</span>
+                                    <p className="text-xs font-bold text-gray-900">
+                                        {user.phone || 'Chưa cập nhật'}
+                                    </p>
                                 </div>
                                 <div className="p-4 bg-gray-50 rounded-xl space-y-1">
-                                    <span className="text-[11px] text-gray-400 font-medium">Vai trò hệ thống</span>
-                                    <p className="text-xs font-bold text-blue-600">{user.role}</p>
+                                    <span className="text-[11px] text-gray-500 font-medium">Vai trò hệ thống</span>
+                                    <p className="text-xs font-bold text-blue-700">{userRoleLabel}</p>
                                 </div>
-                                <div className="p-4 bg-gray-50 rounded-xl space-y-1">
-                                    <span className="text-[11px] text-gray-400 font-medium">Trạng thái</span>
-                                    <p className="text-xs font-bold text-emerald-600">{user.status || 'ACTIVE'}</p>
+                                <div className="p-4 bg-gray-50 rounded-xl space-y-1.5">
+                                    <span className="text-[11px] text-gray-500 font-medium block">Trạng thái</span>
+                                    <span
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${userStatusMeta.badgeClass}`}
+                                    >
+                                        <span className={`w-1.5 h-1.5 rounded-full ${userStatusMeta.dotClass}`} />
+                                        <span>{userStatusMeta.label}</span>
+                                    </span>
                                 </div>
                             </div>
+
+                            {emailVerified === false && (
+                                <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex items-start gap-2 text-xs text-amber-900">
+                                            <Mail className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                            <div>
+                                                <p className="font-bold">Email tài khoản chưa được xác thực</p>
+                                                <p className="text-[11px] text-amber-800 mt-0.5">
+                                                    Xác thực email để tăng cường bảo mật và nhận thông báo đơn hàng.
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={handleSendEmailVerificationOtp}
+                                            disabled={isSendingVerifyOtp}
+                                            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 shrink-0"
+                                        >
+                                            {isSendingVerifyOtp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                            <span>{showEmailVerifyForm ? 'Gửi lại mã OTP' : 'Gửi mã xác thực'}</span>
+                                        </button>
+                                    </div>
+
+                                    {emailVerifyMsg && (
+                                        <div
+                                            className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
+                                                emailVerifyMsg.type === 'success'
+                                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                    : 'bg-red-50 text-red-700 border border-red-200'
+                                            }`}
+                                        >
+                                            {emailVerifyMsg.type === 'success' ? (
+                                                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                            ) : (
+                                                <AlertCircle className="w-4 h-4 shrink-0" />
+                                            )}
+                                            <span>{emailVerifyMsg.text}</span>
+                                        </div>
+                                    )}
+
+                                    {showEmailVerifyForm && (
+                                        <form
+                                            onSubmit={handleConfirmEmailVerification}
+                                            className="flex flex-wrap items-center gap-2 pt-1"
+                                        >
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                maxLength={6}
+                                                value={emailVerifyOtp}
+                                                onChange={(e) =>
+                                                    setEmailVerifyOtp(e.target.value.replace(/\D/g, '').slice(0, 6))
+                                                }
+                                                placeholder="Nhập mã OTP 6 chữ số"
+                                                className="flex-1 min-w-[180px] text-xs px-3 py-2 bg-white border border-amber-300 rounded-lg font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+                                            />
+                                            <button
+                                                type="submit"
+                                                disabled={isConfirmingVerifyOtp}
+                                                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                                            >
+                                                {isConfirmingVerifyOtp && (
+                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                )}
+                                                <span>Xác nhận</span>
+                                            </button>
+                                        </form>
+                                    )}
+                                </div>
+                            )}
+
+                            {emailVerified === true && emailVerifyMsg?.type === 'success' && (
+                                <div className="p-3 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs flex items-center gap-2">
+                                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                    <span>{emailVerifyMsg.text}</span>
+                                </div>
+                            )}
                         </div>
                     )}
 
@@ -795,8 +1101,8 @@ export const Account: React.FC = () => {
                                 </div>
                             ) : myOrders.length === 0 ? (
                                 <div className="py-12 text-center space-y-3 bg-gray-50/50 rounded-2xl border border-dashed border-gray-200">
-                                    <div className="w-14 h-14 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto text-2xl">
-                                        📦
+                                    <div className="w-14 h-14 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto">
+                                        <Package className="w-7 h-7" />
                                     </div>
                                     <p className="text-sm font-bold text-gray-800">Bạn chưa có đơn hàng nào</p>
                                     <p className="text-xs text-gray-500 max-w-sm mx-auto">
@@ -835,13 +1141,19 @@ export const Account: React.FC = () => {
                                                 <div>
                                                     <span className="text-gray-400 text-[11px] block">Người nhận:</span>
                                                     <span className="font-semibold text-gray-900">
-                                                        {ord.recipientName} ({ord.recipientPhone})
+                                                        {ord.recipientName || ord.customerName || 'Khách hàng'}
+                                                        {ord.recipientPhone || ord.customerPhone
+                                                            ? ` (${ord.recipientPhone || ord.customerPhone})`
+                                                            : ''}
                                                     </span>
                                                 </div>
                                                 <div>
                                                     <span className="text-gray-400 text-[11px] block">Địa chỉ giao:</span>
                                                     <span className="font-medium text-gray-700 line-clamp-1">
-                                                        {ord.address}
+                                                        {ord.address ||
+                                                            (ord.type === 'IN_STORE'
+                                                                ? 'Mua trực tiếp tại cửa hàng'
+                                                                : 'Chưa cập nhật')}
                                                     </span>
                                                 </div>
                                             </div>
@@ -857,11 +1169,17 @@ export const Account: React.FC = () => {
                                                     <span className="text-[11px] text-gray-400">
                                                         ({ord.items?.length || 0} món)
                                                     </span>
-                                                    {ord.paymentStatus === 'SUCCESS' && (
-                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                                            Đã thanh toán
-                                                        </span>
-                                                    )}
+                                                    {(() => {
+                                                        const payMeta = getPaymentStatusMeta(ord.paymentStatus);
+                                                        if (!payMeta) return null;
+                                                        return (
+                                                            <span
+                                                                className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${payMeta.badgeClass}`}
+                                                            >
+                                                                {payMeta.label}
+                                                            </span>
+                                                        );
+                                                    })()}
                                                 </div>
 
                                                 <div className="flex items-center space-x-2">
@@ -1153,6 +1471,32 @@ export const Account: React.FC = () => {
                                             </button>
                                         )}
                                     </div>
+                                    <input
+                                        ref={fileInputRef}
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={handleFileChange}
+                                        className="hidden"
+                                    />
+                                    {previewUrl && (
+                                        <div className="mb-3 flex items-center gap-3 p-2.5 rounded-xl bg-gray-50 border border-gray-200">
+                                            <img
+                                                src={previewUrl}
+                                                alt="Xem trước ảnh đại diện"
+                                                className="w-12 h-12 rounded-full object-cover border border-gray-200 shrink-0"
+                                            />
+                                            <div className="text-xs text-gray-600 min-w-0">
+                                                <p className="font-semibold text-gray-800 truncate">
+                                                    {selectedAvatarFile ? selectedAvatarFile.name : 'Ảnh đại diện hiện tại'}
+                                                </p>
+                                                <p className="text-[11px] text-gray-500">
+                                                    {selectedAvatarFile
+                                                        ? 'Bấm "Lưu Thay Đổi" để tải lên và áp dụng.'
+                                                        : 'Chọn ảnh mới bên dưới để thay thế.'}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    )}
                                     <DragAndDropUpload
                                         multiple={false}
                                         accept="image/*"
@@ -1160,18 +1504,14 @@ export const Account: React.FC = () => {
                                         title="Kéo thả ảnh đại diện mới vào đây hoặc"
                                         browseText="chọn từ máy tính"
                                         subtitle="PNG, JPG, WEBP, GIF · Tối đa 32 MB"
-                                        onFileSelect={(file) => {
-                                            const check = validateImageFile(file, 32);
-                                            if (!check.valid) {
-                                                setUploadError(check.error || 'Tệp ảnh không hợp lệ');
-                                                return;
-                                            }
-                                            setSelectedAvatarFile(file);
-                                            const url = URL.createObjectURL(file);
-                                            setPreviewUrl(url);
-                                            setUploadError(null);
-                                        }}
+                                        onFileSelect={handleFileSelect}
                                     />
+                                    {uploadError && (
+                                        <p className="text-xs text-red-600 mt-1.5 flex items-center gap-1">
+                                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                            <span>{uploadError}</span>
+                                        </p>
+                                    )}
                                 </div>
 
                                 <button
@@ -1220,6 +1560,32 @@ export const Account: React.FC = () => {
                             )}
 
                             <form ref={passFormRef} onSubmit={handleChangePassword} noValidate className="space-y-4">
+                                <FormField
+                                    label="Email tài khoản nhận mã OTP"
+                                    required
+                                    htmlFor="acc-password-email"
+                                    error={passValidation.errors.passwordEmail}
+                                >
+                                    <div className="relative">
+                                        <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                                        <input
+                                            id="acc-password-email"
+                                            type="email"
+                                            value={passwordEmail}
+                                            placeholder="Nhập email đã đăng ký của tài khoản"
+                                            aria-invalid={Boolean(passValidation.errors.passwordEmail)}
+                                            onBlur={() => passValidation.handleBlur('passwordEmail', passValues)}
+                                            onChange={(e) => {
+                                                passValidation.clearFieldError('passwordEmail');
+                                                setPasswordEmail(e.target.value);
+                                            }}
+                                            className={`w-full text-sm pl-9 pr-3 py-2 border bg-white rounded-md font-sans text-slate-900 focus:outline-none transition-colors ${getFieldBorderClass(
+                                                Boolean(passValidation.errors.passwordEmail)
+                                            )}`}
+                                        />
+                                    </div>
+                                </FormField>
+
                                 <FormField
                                     label="Mật khẩu hiện tại"
                                     required
@@ -1397,9 +1763,14 @@ export const Account: React.FC = () => {
                             </button>
                         </div>
 
-                        <div className="flex items-center justify-between bg-blue-50/60 p-3 rounded-xl border border-blue-100 text-xs">
-                            <span className="text-gray-600">Trạng thái:</span>
-                            {renderOrderStatusBadge(selectedOrderDetail.status)}
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-blue-50/60 p-3 rounded-xl border border-blue-100 text-xs">
+                            <div className="flex items-center gap-2">
+                                <span className="text-gray-600">Trạng thái:</span>
+                                {renderOrderStatusBadge(selectedOrderDetail.status)}
+                            </div>
+                            <span className="text-[11px] font-semibold text-slate-600">
+                                {getOrderTypeLabel(selectedOrderDetail.type)}
+                            </span>
                         </div>
 
                         <div className="space-y-2 bg-gray-50 p-4 rounded-2xl border border-gray-100 text-xs text-gray-700">
@@ -1410,16 +1781,29 @@ export const Account: React.FC = () => {
                             <div className="grid grid-cols-2 gap-2 pt-1">
                                 <div>
                                     <span className="text-gray-400 text-[10px] block">Người nhận:</span>
-                                    <span className="font-bold text-gray-900">{selectedOrderDetail.recipientName}</span>
+                                    <span className="font-bold text-gray-900">
+                                        {selectedOrderDetail.recipientName ||
+                                            selectedOrderDetail.customerName ||
+                                            'Khách hàng'}
+                                    </span>
                                 </div>
                                 <div>
                                     <span className="text-gray-400 text-[10px] block">Số điện thoại:</span>
-                                    <span className="font-bold text-blue-700">{selectedOrderDetail.recipientPhone}</span>
+                                    <span className="font-bold text-blue-700">
+                                        {selectedOrderDetail.recipientPhone ||
+                                            selectedOrderDetail.customerPhone ||
+                                            'Chưa cập nhật'}
+                                    </span>
                                 </div>
                             </div>
                             <div>
                                 <span className="text-gray-400 text-[10px] block">Địa chỉ nhận hàng:</span>
-                                <span className="font-medium text-gray-800">{selectedOrderDetail.address}</span>
+                                <span className="font-medium text-gray-800">
+                                    {selectedOrderDetail.address ||
+                                        (selectedOrderDetail.type === 'IN_STORE'
+                                            ? 'Mua trực tiếp tại cửa hàng'
+                                            : 'Chưa cập nhật')}
+                                </span>
                             </div>
                             {selectedOrderDetail.note && (
                                 <div>
@@ -1518,18 +1902,21 @@ export const Account: React.FC = () => {
                                 </div>
                             )}
                             <div className="flex justify-between text-gray-500">
-                                <span>Phí vận chuyển:</span>
-                                <span className="text-emerald-600 font-bold">Miễn phí toàn quốc</span>
+                                <span>Hình thức nhận hàng:</span>
+                                <span className="text-emerald-600 font-bold">
+                                    {selectedOrderDetail.type === 'IN_STORE'
+                                        ? 'Nhận tại cửa hàng'
+                                        : 'Giao hàng miễn phí'}
+                                </span>
                             </div>
-                            <div className="flex justify-between text-gray-500">
+                            <div className="flex justify-between text-gray-500 gap-2">
                                 <span>Phương thức thanh toán:</span>
-                                <span className="font-semibold text-gray-800">
-                                    {selectedOrderDetail.paymentMethodName || getPaymentMethodShortLabel(selectedOrderDetail)}
-                                    {selectedOrderDetail.paymentStatus === 'SUCCESS'
-                                        ? ' (Đã thanh toán)'
-                                        : selectedOrderDetail.paymentStatus === 'FAILED'
-                                            ? ' (Thanh toán thất bại)'
-                                            : ''}
+                                <span className="font-semibold text-gray-800 text-right">
+                                    {getPaymentMethodFullLabel(selectedOrderDetail)}
+                                    {(() => {
+                                        const payMeta = getPaymentStatusMeta(selectedOrderDetail.paymentStatus);
+                                        return payMeta ? ` (${payMeta.label})` : '';
+                                    })()}
                                 </span>
                             </div>
                             <div className="flex justify-between text-sm font-black text-gray-900 pt-2 border-t border-gray-100">

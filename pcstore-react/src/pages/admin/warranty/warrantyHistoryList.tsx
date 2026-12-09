@@ -193,10 +193,26 @@ export default function WarrantyHistoryList() {
                 </span>
             );
         }
+        if (st === 'VOIDED' || st === 'VOID') {
+            return (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 whitespace-nowrap">
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-500 shrink-0" />
+                    <span>Đã thu hồi</span>
+                </span>
+            );
+        }
+        if (st === 'NO_WARRANTY') {
+            return (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 whitespace-nowrap">
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
+                    <span>Không có bảo hành được kích hoạt</span>
+                </span>
+            );
+        }
         return (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-700 whitespace-nowrap">
                 <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
-                <span>Đã hết hạn</span>
+                <span>Hết bảo hành</span>
             </span>
         );
     };
@@ -319,8 +335,9 @@ export default function WarrantyHistoryList() {
             options: [
                 { label: 'Tất cả trạng thái', value: '' },
                 { label: 'Còn hạn bảo hành', value: 'ACTIVE' },
-                { label: 'Đã hết hạn', value: 'EXPIRED' },
-                { label: 'Đã bị từ chối / hủy', value: 'VOID' },
+                { label: 'Sắp hết hạn', value: 'EXPIRING_SOON' },
+                { label: 'Hết bảo hành', value: 'EXPIRED' },
+                { label: 'Đã hủy hiệu lực', value: 'VOIDED' },
             ],
         },
     ];
@@ -398,7 +415,7 @@ export default function WarrantyHistoryList() {
             </div>
 
             {/* Compact Serial Lookup Bar */}
-            <div className="bg-white p-4 rounded-md border border-slate-200">
+            <div className="bg-white p-4 rounded-md border border-slate-200 space-y-2.5">
                 <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row sm:items-center gap-2.5 max-w-2xl">
                     <div className="relative flex-1">
                         <Barcode className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -419,6 +436,26 @@ export default function WarrantyHistoryList() {
                         <span>Tra cứu</span>
                     </button>
                 </form>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-slate-500">Serial mẫu:</span>
+                    {[
+                        { sn: 'SN-CPU-0100-006', hint: 'Còn hạn' },
+                        { sn: 'SN-KB-0320-EXP01', hint: 'Hết bảo hành' },
+                        { sn: 'SN-WIN11-2606-001', hint: 'Không có BH' },
+                    ].map((sample) => (
+                        <button
+                            key={sample.sn}
+                            type="button"
+                            onClick={() => {
+                                setSerialQuery(sample.sn);
+                                lookupSerial(sample.sn);
+                            }}
+                            className="px-2 py-0.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-mono tabular-nums cursor-pointer"
+                        >
+                            {sample.sn} <span className="font-sans text-slate-500">({sample.hint})</span>
+                        </button>
+                    ))}
+                </div>
             </div>
 
             {/* Timeline View if record loaded */}
@@ -436,10 +473,17 @@ export default function WarrantyHistoryList() {
                             <h3 className="text-base font-semibold text-slate-900">{historyRecord.productName}</h3>
                             <div className="text-xs text-slate-500 flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
                                 <span>
-                                    Khách hàng: <strong className="text-slate-900">{historyRecord.customerName}</strong> ({historyRecord.customerPhone})
+                                    Khách hàng:{' '}
+                                    <strong className="text-slate-900">
+                                        {historyRecord.customerName || 'Chưa có thông tin'}
+                                    </strong>
+                                    {historyRecord.customerPhone ? ` (${historyRecord.customerPhone})` : ''}
                                 </span>
                                 <span>
-                                    Đơn hàng: <strong className="font-mono text-slate-900">{historyRecord.orderCode}</strong>
+                                    Đơn hàng:{' '}
+                                    <strong className="font-mono text-slate-900">
+                                        {historyRecord.orderCode || '—'}
+                                    </strong>
                                 </span>
                                 <span>
                                     Chính sách: <strong className="text-slate-900">{historyRecord.policyName}</strong>
@@ -454,7 +498,9 @@ export default function WarrantyHistoryList() {
                                     {historyRecord.totalRequests} lần
                                 </div>
                                 <div className="text-[11px] text-slate-500">
-                                    Hết hạn: {formatDate(historyRecord.warrantyEndDate)}
+                                    {historyRecord.status === 'NO_WARRANTY'
+                                        ? 'Chưa kích hoạt bảo hành'
+                                        : `Hết hạn: ${formatDate(historyRecord.warrantyEndDate)}`}
                                 </div>
                             </div>
                             <button
@@ -467,11 +513,33 @@ export default function WarrantyHistoryList() {
                         </div>
                     </div>
 
+                    {historyRecord.status === 'NO_WARRANTY' && (
+                        <div className="px-4 py-2.5 bg-slate-100/80 border-b border-slate-200 text-xs text-slate-700 flex items-center gap-2">
+                            <AlertCircle className="w-4 h-4 text-slate-500 shrink-0" />
+                            <span>Không có bảo hành được kích hoạt cho thiết bị có mã Serial này.</span>
+                        </div>
+                    )}
+
+                    {historyRecord.status === 'EXPIRED' && (
+                        <div className="px-4 py-2.5 bg-rose-50 border-b border-rose-200 text-xs text-rose-800 flex items-center gap-2">
+                            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                            <span>
+                                Thiết bị đã hết thời hạn bảo hành vào ngày{' '}
+                                <strong className="font-mono">{formatDate(historyRecord.warrantyEndDate)}</strong>.
+                            </span>
+                        </div>
+                    )}
+
                     {/* Flat Timeline List (divide-y) */}
                     <div className="divide-y divide-slate-200">
                         <div className="px-4 py-2.5 bg-white text-xs font-semibold text-slate-900 uppercase tracking-wider">
                             Dòng thời gian sự kiện thiết bị ({historyRecord.timeline.length})
                         </div>
+                        {historyRecord.timeline.length === 0 && (
+                            <div className="px-4 py-4 text-xs text-slate-500">
+                                Chưa phát sinh sự kiện kích hoạt hoặc tiếp nhận bảo hành cho thiết bị này.
+                            </div>
+                        )}
                         {historyRecord.timeline.map((event, idx) => (
                             <div key={event.id || idx} className="px-4 py-3.5 text-xs space-y-1 hover:bg-slate-50/70">
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">

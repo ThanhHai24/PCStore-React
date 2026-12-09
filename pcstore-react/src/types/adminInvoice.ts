@@ -20,6 +20,10 @@ export interface InvoiceLineItem {
     unitPrice: number;
     discountAmount: number;
     subtotal: number;
+    partType?: string;
+    partTypeName?: string;
+    serialNumbers?: string[];
+    warrantyCoveragePercent?: number;
 }
 
 export interface AdminInvoice {
@@ -28,6 +32,8 @@ export interface AdminInvoice {
     invoiceCode: string;
     orderCode: string;
     orderId?: number;
+    sourceType?: 'ORDER' | 'WARRANTY';
+    warrantyRequestId?: number;
     invoiceDate: string;
     customerName: string;
     customerPhone: string;
@@ -67,6 +73,7 @@ export interface InvoiceStats {
     pendingCount: number;
     canceledCount: number;
     vatInvoiceCount: number;
+    warrantyInvoiceCount: number;
     totalPaidAmount: number;
     totalPendingAmount: number;
     totalTaxAmount: number;

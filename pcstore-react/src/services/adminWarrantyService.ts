@@ -12,6 +12,7 @@ import type {
   WarrantyRequestFilterParams,
   WarrantyRequestCreateInput,
   TechnicalHandlingUpdateInput,
+  WarrantyExchangeInput,
   SparePartItem,
   WarrantyHistoryRecord,
 } from '../types/adminWarranty';
@@ -300,6 +301,14 @@ export const adminWarrantyService = {
     return await res.json();
   },
 
+  async getRequestByCode(code: string): Promise<WarrantyRequestItem> {
+    const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.WARRANTY_REQUEST_BY_CODE(code));
+    if (!res.ok) {
+      return handleApiError(res, `Không tìm thấy phiếu yêu cầu ${code}`);
+    }
+    return await res.json();
+  },
+
   async createRequest(input: WarrantyRequestCreateInput): Promise<WarrantyRequestItem> {
     const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.WARRANTY_REQUESTS, {
       method: 'POST',
@@ -321,6 +330,8 @@ export const adminWarrantyService = {
         technicianName: input.technicianName,
         inspectionNotes: input.inspectionNotes,
         faultType: input.faultType,
+        resolutionType: input.resolutionType,
+        autoCreateExchangePart: input.autoCreateExchangePart,
         solution: input.solution,
         status: input.status,
       }),
@@ -329,6 +340,38 @@ export const adminWarrantyService = {
       return handleApiError(res, `Không thể cập nhật xử lý kỹ thuật cho phiếu #${input.requestId}`);
     }
     return await res.json();
+  },
+
+  /**
+   * Đổi mới 1:1 trọn gói tại quầy (1 bước)
+   * POST /api/admin/warranty-requests/{id}/exchange
+   */
+  async exchangeOneToOne(requestId: number, payload: WarrantyExchangeInput): Promise<WarrantyRequestItem> {
+    const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.WARRANTY_REQUEST_EXCHANGE(requestId), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      return handleApiError(res, `Không thể thực hiện đổi mới 1:1 cho phiếu #${requestId}`);
+    }
+    return await res.json();
+  },
+
+  /**
+   * Lấy danh sách serial còn trong kho (IN_STOCK) của 1 sản phẩm để quét/gán đổi 1:1 hoặc linh kiện
+   */
+  async getAvailableInStockSerials(
+    productId: number
+  ): Promise<Array<{ id: number; serialNumber: string; productId: number; status: string }>> {
+    const res = await fetchWithAuth(
+      `${API_ENDPOINTS.ADMIN.PRODUCT_SERIALS_BY_PRODUCT(productId)}?status=IN_STOCK&size=100`
+    );
+    if (!res.ok) {
+      return [];
+    }
+    const data = await res.json().catch(() => null);
+    return Array.isArray(data?.content) ? data.content : [];
   },
 
   async addPartToRequest(

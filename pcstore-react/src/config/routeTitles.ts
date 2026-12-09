@@ -151,10 +151,13 @@ export const ADMIN_ROUTE_TITLES: Record<string, string> = {
   '/admin/reports/alerts': 'Cảnh báo tồn kho',
   '/admin/reports/inventory/export': 'Xuất báo cáo tồn kho',
 
-  // Phân tích hành vi khách hàng
+  // Phân tích hành vi khách hàng & Khai phá dữ liệu
   '/admin/analytics/customers/purchasing-behavior': 'Phân tích hành vi mua sắm',
   '/admin/analytics/customers/spending-metrics': 'Chỉ số chi tiêu khách hàng',
   '/admin/analytics/customers/shopping-habits': 'Thói quen mua sắm',
+  '/admin/data-mining': 'Khai phá dữ liệu & Gợi ý',
+  '/admin/mining': 'Khai phá dữ liệu & Gợi ý',
+  '/admin/analytics/mining': 'Khai phá dữ liệu & Gợi ý',
 };
 
 function normalizePathname(pathname: string): string {

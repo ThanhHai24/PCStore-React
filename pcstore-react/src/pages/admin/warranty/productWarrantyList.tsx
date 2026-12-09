@@ -331,7 +331,15 @@ export default function ProductWarrantyList() {
             formatDate(w.startDate),
             formatDate(w.endDate),
             w.remainingDays,
-            w.status === 'ACTIVE' ? 'Còn hạn' : w.status === 'EXPIRING_SOON' ? 'Sắp hết hạn' : 'Đã hết hạn',
+            w.status === 'ACTIVE'
+                ? 'Còn hạn'
+                : w.status === 'EXPIRING_SOON'
+                  ? 'Sắp hết hạn'
+                  : w.status === 'VOIDED'
+                    ? 'Đã thu hồi'
+                    : w.status === 'NO_WARRANTY'
+                      ? 'Không có bảo hành'
+                      : 'Hết bảo hành',
         ]);
 
         const csvContent = '\uFEFF' + [headers.join(','), ...csvRows.map((r) => r.join(','))].join('\n');
@@ -363,10 +371,26 @@ export default function ProductWarrantyList() {
                 </span>
             );
         }
+        if (status === 'VOIDED') {
+            return (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 whitespace-nowrap">
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-500 shrink-0" />
+                    <span>Đã thu hồi</span>
+                </span>
+            );
+        }
+        if (status === 'NO_WARRANTY') {
+            return (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 whitespace-nowrap">
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
+                    <span>Không có bảo hành</span>
+                </span>
+            );
+        }
         return (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-700 whitespace-nowrap">
                 <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
-                <span>Đã hết hạn</span>
+                <span>Hết bảo hành</span>
             </span>
         );
     };
@@ -393,6 +417,12 @@ export default function ProductWarrantyList() {
                             )}
                         </button>
                     </div>
+                    {item.retiredByExchange && (
+                        <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-medium text-amber-800 whitespace-nowrap">
+                            Đã thu hồi đổi 1:1
+                            {item.currentActiveSerialNumber ? ` → ${item.currentActiveSerialNumber}` : ''}
+                        </div>
+                    )}
                     {item.orderCode && (
                         <div className="font-mono text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
                             Đơn: {item.orderCode}
@@ -432,6 +462,7 @@ export default function ProductWarrantyList() {
             render: (item) => {
                 const isExpiring = item.status === 'EXPIRING_SOON';
                 const isExpired = item.status === 'EXPIRED';
+                const isVoided = item.status === 'VOIDED';
 
                 return (
                     <div className="space-y-0.5 text-right tabular-nums whitespace-nowrap">
@@ -442,12 +473,18 @@ export default function ProductWarrantyList() {
                             className={`text-[11px] ${
                                 isExpired
                                     ? 'text-rose-600 font-medium'
-                                    : isExpiring
-                                    ? 'text-amber-700 font-medium'
-                                    : 'text-slate-500'
+                                    : isVoided
+                                      ? 'text-slate-500 font-medium'
+                                      : isExpiring
+                                        ? 'text-amber-700 font-medium'
+                                        : 'text-slate-500'
                             }`}
                         >
-                            {isExpired ? 'Đã hết hạn' : `Còn ${item.remainingDays} ngày`}
+                            {isVoided
+                                ? 'Đã thu hồi'
+                                : isExpired
+                                  ? 'Hết bảo hành'
+                                  : `Còn ${item.remainingDays} ngày`}
                         </div>
                     </div>
                 );
@@ -462,12 +499,18 @@ export default function ProductWarrantyList() {
             key: 'actions',
             header: 'Thao tác',
             align: 'right',
-            render: (item) => (
+            render: (item) => {
+                const canCreateIntakeForItem =
+                    canIntakeWarranty &&
+                    item.active &&
+                    item.status !== 'EXPIRED' &&
+                    item.status !== 'VOIDED';
+                return (
                 <AdminActionDropdown
                     onView={() => handleOpenDetail(item)}
                     viewLabel="Xem chi tiết bảo hành"
                     actions={[
-                        ...(canIntakeWarranty
+                        ...(canCreateIntakeForItem
                             ? [
                                   {
                                       key: 'intake',
@@ -522,7 +565,8 @@ export default function ProductWarrantyList() {
                             : []),
                     ]}
                 />
-            ),
+                );
+            },
         },
     ];
 
@@ -537,7 +581,8 @@ export default function ProductWarrantyList() {
                 { label: 'Tất cả trạng thái', value: '' },
                 { label: 'Còn hạn bảo hành', value: 'ACTIVE' },
                 { label: 'Sắp hết hạn (<= 30 ngày)', value: 'EXPIRING_SOON' },
-                { label: 'Đã hết hạn', value: 'EXPIRED' },
+                { label: 'Hết bảo hành', value: 'EXPIRED' },
+                { label: 'Đã thu hồi hiệu lực', value: 'VOIDED' },
             ],
         },
     ];
@@ -666,15 +711,32 @@ export default function ProductWarrantyList() {
                         onCancel={() => setIsDetailOpen(false)}
                         cancelText="Đóng"
                         onSubmit={
-                            canIntakeWarranty
+                            canIntakeWarranty &&
+                            selectedWarranty?.active &&
+                            selectedWarranty?.status !== 'EXPIRED' &&
+                            selectedWarranty?.status !== 'VOIDED'
                                 ? () => {
                                       setIsDetailOpen(false);
                                       if (selectedWarranty) handleOpenIntake(selectedWarranty);
                                   }
                                 : undefined
                         }
-                        submitText={canIntakeWarranty ? 'Tiếp nhận bảo hành máy này' : undefined}
-                        submitIcon={canIntakeWarranty ? Wrench : undefined}
+                        submitText={
+                            canIntakeWarranty &&
+                            selectedWarranty?.active &&
+                            selectedWarranty?.status !== 'EXPIRED' &&
+                            selectedWarranty?.status !== 'VOIDED'
+                                ? 'Tiếp nhận bảo hành máy này'
+                                : undefined
+                        }
+                        submitIcon={
+                            canIntakeWarranty &&
+                            selectedWarranty?.active &&
+                            selectedWarranty?.status !== 'EXPIRED' &&
+                            selectedWarranty?.status !== 'VOIDED'
+                                ? Wrench
+                                : undefined
+                        }
                     />
                 }
             >
@@ -706,15 +768,31 @@ export default function ProductWarrantyList() {
                                             className={`mt-0.5 font-semibold tabular-nums ${
                                                 selectedWarranty.status === 'EXPIRED'
                                                     ? 'text-rose-600'
-                                                    : 'text-emerald-700'
+                                                    : selectedWarranty.status === 'VOIDED'
+                                                      ? 'text-slate-600'
+                                                      : 'text-emerald-700'
                                             }`}
                                         >
-                                            {selectedWarranty.status === 'EXPIRED'
-                                                ? 'Đã hết hạn'
-                                                : `Còn ${selectedWarranty.remainingDays} ngày`}
+                                            {selectedWarranty.status === 'VOIDED'
+                                                ? 'Đã thu hồi'
+                                                : selectedWarranty.status === 'EXPIRED'
+                                                  ? 'Hết bảo hành'
+                                                  : `Còn ${selectedWarranty.remainingDays} ngày`}
                                         </div>
                                     </div>
                                 </div>
+                                {selectedWarranty.retiredByExchange && (
+                                    <div className="mt-3 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                                        <span className="font-semibold">Đã thu hồi trong quy trình đổi mới 1:1:</span>{' '}
+                                        Serial gốc <span className="font-mono font-semibold">{selectedWarranty.serialNumber}</span> đã chuyển sang trạng thái lỗi (DEFECTIVE).
+                                        {selectedWarranty.currentActiveSerialNumber && (
+                                            <>
+                                                {' '}Serial đang hiệu lực hiện tại:{' '}
+                                                <span className="font-mono font-semibold text-amber-950">{selectedWarranty.currentActiveSerialNumber}</span>.
+                                            </>
+                                        )}
+                                    </div>
+                                )}
 
                                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs pt-1">
                                     <div className="border-b border-slate-100 pb-2">

@@ -30,6 +30,7 @@ import { provinceService } from '../../../services/provinceService';
 import { orderService } from '../../../services/orderService';
 import { paymentService } from '../../../services/paymentService';
 import { getProductPath } from '../../../services/productService';
+import CartRecommendations from '../../../components/storePage/cart/cartRecommendations';
 import type { ProvinceResponse, WardResponse } from '../../../types/province';
 
 export const Cart: React.FC = () => {
@@ -714,6 +715,9 @@ export const Cart: React.FC = () => {
                             );
                         })}
                     </div>
+
+                    {/* Gợi ý linh kiện & phụ kiện tương thích giỏ hàng */}
+                    <CartRecommendations />
 
                     {/* VOUCHER / MÃ GIẢM GIÁ Box */}
                     <div className="bg-white rounded-2xl p-4 sm:p-5 border border-gray-200 shadow-sm space-y-3">

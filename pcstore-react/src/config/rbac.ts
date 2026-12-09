@@ -200,6 +200,9 @@ export const PERMISSIONS = {
   DEMAND_FORECAST_VIEW: 'DEMAND_FORECAST:VIEW',
   DEMAND_FORECAST_RUN: 'DEMAND_FORECAST:RUN',
 
+  DATA_MINING_VIEW: 'DATA_MINING:VIEW',
+  DATA_MINING_RUN: 'DATA_MINING:RUN',
+
   // 7. Storefront
   STOREFRONT_ACCESS: 'STOREFRONT:ACCESS',
 } as const;
@@ -273,6 +276,10 @@ const STRICT_ADMIN_PERMISSIONS: Permission[] = [
   PERMISSIONS.REVIEWS_VIEW,
   PERMISSIONS.REVIEWS_REPLY,
 
+  // Khai phá dữ liệu & Mô hình gợi ý
+  PERMISSIONS.DATA_MINING_VIEW,
+  PERMISSIONS.DATA_MINING_RUN,
+
   PERMISSIONS.STOREFRONT_ACCESS,
 ];
 
@@ -292,6 +299,8 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     PERMISSIONS.CUSTOMER_ANALYTICS_VIEW,
     PERMISSIONS.DEMAND_FORECAST_VIEW,
     PERMISSIONS.DEMAND_FORECAST_RUN,
+    PERMISSIONS.DATA_MINING_VIEW,
+    PERMISSIONS.DATA_MINING_RUN,
 
     // Giám sát Nhập hàng, Kho vận, Tài chính & Lịch sử bảo hành
     PERMISSIONS.PURCHASE_ORDERS_VIEW,
@@ -644,6 +653,10 @@ export const ADMIN_ROUTE_RULES: AdminRouteRule[] = [
   {
     prefixes: ['/admin/analytics/demand-forecast', '/admin/demand-forecast'],
     permission: PERMISSIONS.DEMAND_FORECAST_VIEW,
+  },
+  {
+    prefixes: ['/admin/data-mining', '/admin/mining', '/admin/analytics/mining'],
+    permission: PERMISSIONS.DATA_MINING_VIEW,
   },
 ];
 

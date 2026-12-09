@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import DealProduct from '../../../components/storePage/dealProduct/dealProduct';
 import BoxProductCategory, { type TabItem } from '../../../components/storePage/boxProductCategory/boxProductCategory';
+import HomeRecommendationsSection from '../../../components/storePage/recommendation/homeRecommendationsSection';
 import type { ProductCardProps } from '../../../components/storePage/boxProductCategory/productCard';
 import type { DealProductCardProps } from '../../../components/storePage/dealProduct/dealProductCard';
 import {
@@ -167,6 +168,7 @@ export const Home: React.FC = () => {
 
     const [dealProducts, setDealProducts] = useState<DealProductCardProps[]>([]);
     const [categorySections, setCategorySections] = useState<HomeCategorySection[]>([]);
+    const [activeCategoryTree, setActiveCategoryTree] = useState<CategoryTreeResponse[]>([]);
     const [allProductsCount, setAllProductsCount] = useState<number>(0);
 
     const fetchHomeData = useCallback(async () => {
@@ -212,6 +214,8 @@ export const Home: React.FC = () => {
                         }));
                 }
             }
+
+            setActiveCategoryTree(activeTree);
 
             // Tách riêng nhóm "Linh kiện máy tính" thành 3 box độc lập: CPU, RAM, VGA
             const displayCategoryNodes: CategoryTreeResponse[] = [];
@@ -405,6 +409,8 @@ export const Home: React.FC = () => {
             </div>
 
             {/* Trạng thái Loading / Error / Empty / Nội dung sản phẩm */}
+            <HomeRecommendationsSection categoryTree={activeCategoryTree} />
+
             {loading ? (
                 <div className="flex flex-col items-center justify-center py-20 space-y-4 bg-white rounded-2xl border border-gray-100 shadow-xs">
                     <Loader2 className="w-10 h-10 text-blue-600 animate-spin" />

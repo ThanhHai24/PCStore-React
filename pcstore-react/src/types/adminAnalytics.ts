@@ -231,4 +231,7 @@ export interface TaxInvoiceDetailDto {
   vatAmount: number;
   pitAmount: number;
   status?: string;
+  sourceType?: 'ORDER' | 'WARRANTY' | string;
+  orderId?: number | null;
+  warrantyRequestId?: number | null;
 }

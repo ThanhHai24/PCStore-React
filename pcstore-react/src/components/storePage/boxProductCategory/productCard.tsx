@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { Check, ShoppingCart } from "lucide-react";
+import { Check, ShoppingCart, Sparkles } from "lucide-react";
 import defaultPcImg from "../../../assets/images/products/pc.jpg";
 import { useCart } from "../../../context/CartContext";
 import type { Product } from "../../../types/product";
@@ -31,6 +31,7 @@ export interface ProductCardProps {
     inStock?: boolean;
     stockQuantity?: number;
     link?: string;
+    recommendationReason?: string;
 }
 
 
@@ -47,6 +48,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     inStock = true,
     stockQuantity,
     link,
+    recommendationReason,
 }) => {
     const { addToCart } = useCart();
     const targetLink = link && link !== "#" ? link : `/product/${slug || id || "pc-miku-ryzen7"}`;
@@ -128,22 +130,20 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
                     {/* Price & Discount */}
                     <div className="mt-2">
-                        {/* <div className="flex items-center gap-1.5 min-h-[20px]">
-                            {marketPrice && marketPrice !== price && (
-                                <span className="text-xs text-gray-400 line-through font-normal">
-                                    {marketPrice}
-                                </span>
-                            )}
-                            {discountPercent && (
-                                <span className="bg-[#be1f2d] text-white text-[10px] font-bold px-1.5 py-0.5 rounded text-center leading-none">
-                                    {discountPercent}
-                                </span>
-                            )}
-                        </div> */}
                         <div className="text-[#d02c2c] text-lg font-bold tracking-tight mt-0.5">
                             {price}
                         </div>
                     </div>
+
+                    {recommendationReason && (
+                        <div
+                            className="mt-2 flex items-start gap-1 rounded-md bg-blue-50/70 border border-blue-100 px-2 py-1 text-[11px] text-blue-700 leading-snug"
+                            title={recommendationReason}
+                        >
+                            <Sparkles className="w-3 h-3 shrink-0 mt-0.5 text-blue-600" />
+                            <span className="line-clamp-2">{recommendationReason}</span>
+                        </div>
+                    )}
 
                     {/* Promotion detail */}
                     {/* <div className="mt-1.5 text-[12px] text-gray-600 leading-snug line-clamp-2 min-h-[34px]">

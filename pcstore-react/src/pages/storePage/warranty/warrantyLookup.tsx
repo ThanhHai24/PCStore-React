@@ -101,8 +101,17 @@ function getStatusMeta(status: WarrantyLookupStatus): {
     case 'VOIDED':
       return {
         label: 'Đã hủy hiệu lực bảo hành',
-        shortLabel: 'Đã hủy',
+        shortLabel: 'Đã thu hồi',
         dotClass: 'bg-slate-500',
+        badgeClass: 'bg-slate-100 text-slate-700 border-slate-300',
+        printBg: '#f1f5f9',
+        printColor: '#334155',
+      };
+    case 'NO_WARRANTY':
+      return {
+        label: 'Không có bảo hành được kích hoạt',
+        shortLabel: 'Không có bảo hành',
+        dotClass: 'bg-slate-400',
         badgeClass: 'bg-slate-100 text-slate-700 border-slate-300',
         printBg: '#f1f5f9',
         printColor: '#334155',
@@ -110,8 +119,8 @@ function getStatusMeta(status: WarrantyLookupStatus): {
     case 'EXPIRED':
     default:
       return {
-        label: 'Đã hết thời hạn bảo hành',
-        shortLabel: 'Hết hạn',
+        label: 'Hết bảo hành — Đã hết thời hạn bảo hành',
+        shortLabel: 'Hết bảo hành',
         dotClass: 'bg-rose-600',
         badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
         printBg: '#fff1f2',
@@ -119,6 +128,31 @@ function getStatusMeta(status: WarrantyLookupStatus): {
       };
   }
 }
+
+function getTimelineDotClass(type?: string, badgeColor?: string): string {
+  const upperType = (type || '').toUpperCase();
+  const color = (badgeColor || '').toLowerCase();
+  if (upperType === 'EXPIRED' || upperType === 'REJECT' || upperType === 'REJECTED' || color === 'red') {
+    return 'bg-rose-500';
+  }
+  if (upperType === 'COMPLETE' || upperType === 'REPAIR' || color === 'green' || color === 'emerald') {
+    return 'bg-emerald-600';
+  }
+  if (upperType === 'SALE' || color === 'blue') {
+    return 'bg-blue-600';
+  }
+  if (upperType === 'INTAKE' || upperType === 'INSPECTION' || color === 'amber' || color === 'purple') {
+    return 'bg-amber-500';
+  }
+  return 'bg-slate-400';
+}
+
+const DEMO_SAMPLE_SERIALS: Array<{ serial: string; label: string }> = [
+  { serial: 'SN-CPU-0100-006', label: 'Còn bảo hành' },
+  { serial: 'SN-KB-0320-EXP01', label: 'Hết bảo hành' },
+  { serial: 'SN-WIN11-2606-001', label: 'Không có BH (đã bán)' },
+  { serial: 'SN-LAP-0010-001', label: 'Không có BH (tồn kho)' },
+];
 
 type LookupViewState =
   | { type: 'idle' }
@@ -327,7 +361,15 @@ export const WarrantyLookup: React.FC = () => {
               </div>
               <div class="box">
                 <div class="label">Thời hạn còn lại</div>
-                <div class="val">${result.warrantyStatus === 'VOIDED' ? 'Đã hủy' : result.remainingDays > 0 ? `${result.remainingDays} ngày` : 'Hết hạn'}</div>
+                <div class="val">${
+                  result.warrantyStatus === 'NO_WARRANTY'
+                    ? 'Không có bảo hành'
+                    : result.warrantyStatus === 'VOIDED'
+                      ? 'Đã hủy'
+                      : result.remainingDays > 0
+                        ? `${result.remainingDays} ngày`
+                        : 'Hết bảo hành'
+                }</div>
               </div>
             </div>
             <div class="box">
@@ -443,9 +485,25 @@ export const WarrantyLookup: React.FC = () => {
           </div>
         </form>
 
+        {/* Demo Sample Serials & Recent Serials */}
+        <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+          <span className="text-slate-500">Tra cứu mẫu:</span>
+          {DEMO_SAMPLE_SERIALS.map((item) => (
+            <button
+              key={item.serial}
+              type="button"
+              onClick={() => handleSelectQuickSerial(item.serial)}
+              className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <span className="font-mono tabular-nums font-medium text-slate-900">{item.serial}</span>
+              <span className="text-[11px] text-slate-500">({item.label})</span>
+            </button>
+          ))}
+        </div>
+
         {/* Recent Serials */}
         {recentSerials.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
             <span className="text-slate-500">Gần đây:</span>
             {recentSerials.map((sn) => (
               <button
@@ -604,15 +662,75 @@ export const WarrantyLookup: React.FC = () => {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => handlePrintCertificate(result)}
-                className="h-9 px-3.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-800 inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors"
-              >
-                <Printer className="w-3.5 h-3.5 text-slate-600" />
-                <span>In phiếu bảo hành</span>
-              </button>
+              {result.warrantyStatus !== 'NO_WARRANTY' && (
+                <button
+                  type="button"
+                  onClick={() => handlePrintCertificate(result)}
+                  className="h-9 px-3.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-800 inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                >
+                  <Printer className="w-3.5 h-3.5 text-slate-600" />
+                  <span>In phiếu bảo hành</span>
+                </button>
+              )}
             </div>
+
+            {/* Contextual Status Banner for NO_WARRANTY / EXPIRED / VOIDED */}
+            {result.warrantyStatus === 'NO_WARRANTY' && (
+              <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-start gap-2.5 text-xs text-slate-700">
+                <AlertCircle className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
+                <div>
+                  <span className="font-semibold text-slate-900">Không có bảo hành được kích hoạt:</span>{' '}
+                  Thiết bị này hiện chưa có gói bảo hành điện tử được kích hoạt trên hệ thống (chưa hoàn tất xuất bán hoặc thuộc sản phẩm không áp dụng bảo hành phần cứng).
+                </div>
+              </div>
+            )}
+
+            {result.warrantyStatus === 'EXPIRED' && (
+              <div className="px-5 py-3 bg-rose-50/80 border-b border-rose-200 flex items-start gap-2.5 text-xs text-rose-900">
+                <AlertCircle className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+                <div>
+                  <span className="font-semibold">Sản phẩm đã hết bảo hành:</span>{' '}
+                  Thời hạn bảo hành chính hãng đã kết thúc vào ngày{' '}
+                  <strong className="font-mono tabular-nums">{formatDateVN(result.endDate)}</strong>.
+                  Toàn bộ thông tin bảo hành trước đây được hiển thị bên dưới; quý khách vẫn có thể mang thiết bị đến trung tâm kỹ thuật PCStore để được kiểm tra và sửa chữa dịch vụ.
+                </div>
+              </div>
+            )}
+
+            {result.warrantyStatus === 'VOIDED' && (
+              <div className="px-5 py-3 bg-slate-100 border-b border-slate-200 flex items-start gap-2.5 text-xs text-slate-700">
+                <AlertCircle className="w-4 h-4 text-slate-600 mt-0.5 shrink-0" />
+                <div>
+                  <span className="font-semibold text-slate-900">Gói bảo hành đã thu hồi:</span>{' '}
+                  Hiệu lực bảo hành của mã Serial này đã bị hủy hoặc chấm dứt trên hệ thống.
+                </div>
+              </div>
+            )}
+
+            {/* Retired By 1:1 Exchange Notice */}
+            {result.retiredByExchange && (
+              <div className="px-5 py-3 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800">
+                <div>
+                  <span className="font-semibold">Serial đã thu hồi (Đổi mới 1:1): </span>
+                  Serial này đã được thu hồi lỗi NSX trong quy trình đổi mới 1:1 và không còn hiệu lực tiếp nhận bảo hành mới.
+                  {result.currentActiveSerialNumber && (
+                    <>
+                      {' '}Serial đang còn hiệu lực thay thế:{' '}
+                      <span className="font-mono font-semibold text-amber-950">{result.currentActiveSerialNumber}</span>.
+                    </>
+                  )}
+                </div>
+                {result.currentActiveSerialNumber && result.currentActiveSerialNumber !== result.serialNumber && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectQuickSerial(result.currentActiveSerialNumber!)}
+                    className="font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-700"
+                  >
+                    Tra cứu Serial mới
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Replacement Serial Notice */}
             {result.replacementSerial && (result.originalSerialNumber || result.replacedInRequestCode) && (
@@ -648,23 +766,37 @@ export const WarrantyLookup: React.FC = () => {
               <div className="p-4">
                 <div className="text-xs text-slate-500">Ngày kích hoạt</div>
                 <div className="mt-1 text-base font-semibold text-slate-900 tabular-nums">
-                  {formatDateVN(result.startDate)}
+                  {result.warrantyStatus === 'NO_WARRANTY' ? 'Chưa kích hoạt' : formatDateVN(result.startDate)}
                 </div>
               </div>
               <div className="p-4">
                 <div className="text-xs text-slate-500">Ngày hết hạn</div>
-                <div className="mt-1 text-base font-semibold text-slate-900 tabular-nums">
-                  {formatDateVN(result.endDate)}
+                <div
+                  className={`mt-1 text-base font-semibold tabular-nums ${
+                    result.warrantyStatus === 'EXPIRED' ? 'text-rose-700' : 'text-slate-900'
+                  }`}
+                >
+                  {result.warrantyStatus === 'NO_WARRANTY' ? 'Không áp dụng' : formatDateVN(result.endDate)}
                 </div>
               </div>
               <div className="p-4">
                 <div className="text-xs text-slate-500">Thời hạn còn lại</div>
-                <div className="mt-1 text-base font-semibold text-slate-900 tabular-nums">
-                  {result.warrantyStatus === 'VOIDED'
-                    ? 'Đã hủy'
-                    : result.remainingDays > 0
-                      ? `${result.remainingDays} ngày`
-                      : 'Hết hạn'}
+                <div
+                  className={`mt-1 text-base font-semibold tabular-nums ${
+                    result.warrantyStatus === 'EXPIRED'
+                      ? 'text-rose-700'
+                      : result.warrantyStatus === 'NO_WARRANTY' || result.warrantyStatus === 'VOIDED'
+                        ? 'text-slate-700'
+                        : 'text-emerald-700'
+                  }`}
+                >
+                  {result.warrantyStatus === 'NO_WARRANTY'
+                    ? 'Không có bảo hành'
+                    : result.warrantyStatus === 'VOIDED'
+                      ? 'Đã hủy'
+                      : result.warrantyStatus === 'EXPIRED' || result.remainingDays <= 0
+                        ? 'Hết bảo hành'
+                        : `${result.remainingDays} ngày`}
                 </div>
               </div>
               <div className="p-4">
@@ -783,6 +915,13 @@ export const WarrantyLookup: React.FC = () => {
                         </tbody>
                       </table>
                     </div>
+                  ) : result.warrantyStatus === 'NO_WARRANTY' ? (
+                    <div className="p-4 rounded-md border border-slate-200 bg-slate-50/60 text-xs space-y-1">
+                      <div className="font-medium text-slate-900">Không có bảo hành được kích hoạt</div>
+                      <p className="text-slate-600 leading-relaxed">
+                        Không có gói chính sách bảo hành nào được kích hoạt cho thiết bị này trên hệ thống.
+                      </p>
+                    </div>
                   ) : (
                     <div className="p-4 rounded-md border border-slate-200 bg-slate-50/50 text-xs space-y-1">
                       <div className="font-medium text-slate-900">{result.policyName}</div>
@@ -875,7 +1014,12 @@ export const WarrantyLookup: React.FC = () => {
                     <ol className="relative border-l border-slate-200 ml-2 space-y-4 pl-5 py-1">
                       {result.timeline.map((event, idx) => (
                         <li key={event.id || idx} className="relative">
-                          <span className="absolute -left-[25px] top-1.5 w-2.5 h-2.5 rounded-full bg-slate-400 ring-4 ring-white" />
+                          <span
+                            className={`absolute -left-[25px] top-1.5 w-2.5 h-2.5 rounded-full ring-4 ring-white ${getTimelineDotClass(
+                              event.type,
+                              event.badgeColor
+                            )}`}
+                          />
                           <div className="border border-slate-200 rounded-md p-3 bg-white space-y-1">
                             <div className="flex flex-wrap items-center justify-between gap-1">
                               <span className="text-xs font-semibold text-slate-900">
@@ -901,7 +1045,9 @@ export const WarrantyLookup: React.FC = () => {
                     </ol>
                   ) : (
                     <div className="border border-slate-200 rounded-md p-4 text-xs text-slate-500 bg-slate-50/50">
-                      Chưa ghi nhận lịch sử tiếp nhận bảo hành cho mã Serial này.
+                      {result.warrantyStatus === 'NO_WARRANTY'
+                        ? 'Thiết bị chưa được kích hoạt bảo hành và chưa phát sinh lịch sử bảo hành.'
+                        : 'Chưa ghi nhận lịch sử tiếp nhận bảo hành cho mã Serial này.'}
                     </div>
                   )}
                 </div>

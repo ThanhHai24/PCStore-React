@@ -95,7 +95,10 @@ export const API_ENDPOINTS = {
     WARRANTY_HISTORY: (serial: string) => `${API_BASE_URL}/api/admin/warranties/history/${encodeURIComponent(serial)}`,
     WARRANTY_REQUESTS: `${API_BASE_URL}/api/admin/warranty-requests`,
     WARRANTY_REQUEST_DETAIL: (id: string | number) => `${API_BASE_URL}/api/admin/warranty-requests/${id}`,
+    WARRANTY_REQUEST_BY_CODE: (code: string) =>
+      `${API_BASE_URL}/api/admin/warranty-requests/by-code/${encodeURIComponent(code)}`,
     WARRANTY_REQUEST_TECHNICAL: (id: string | number) => `${API_BASE_URL}/api/admin/warranty-requests/${id}/technical`,
+    WARRANTY_REQUEST_EXCHANGE: (id: string | number) => `${API_BASE_URL}/api/admin/warranty-requests/${id}/exchange`,
     WARRANTY_REQUEST_PARTS: (id: string | number) => `${API_BASE_URL}/api/admin/warranty-requests/${id}/parts`,
     WARRANTY_REQUEST_PART_ASSIGN_SERIALS: (requestId: string | number, partId: string | number) =>
       `${API_BASE_URL}/api/admin/warranty-requests/${requestId}/parts/${partId}/assign-serials`,
@@ -196,10 +199,22 @@ export const API_ENDPOINTS = {
   RECOMMENDATIONS: {
     SIMILAR: (productId: string | number, limit: number = 8) =>
       `${API_BASE_URL}/api/recommendations/similar/${productId}?limit=${limit}`,
-    FREQUENTLY_BOUGHT_TOGETHER: (productId: string | number, limit: number = 8) =>
+    FREQUENTLY_BOUGHT_TOGETHER: (productId: string | number, limit: number = 6) =>
       `${API_BASE_URL}/api/recommendations/bought-together/${productId}?limit=${limit}`,
-    PERSONALIZED: (limit: number = 8) =>
-      `${API_BASE_URL}/api/recommendations/for-you?limit=${limit}`,
+    FOR_CART: (limit: number = 6) =>
+      `${API_BASE_URL}/api/recommendations/for-cart?limit=${limit}`,
+    FOR_ITEMS: (productIds: Array<string | number>, limit: number = 6) => {
+      const params = new URLSearchParams();
+      if (productIds.length > 0) params.set('productIds', productIds.join(','));
+      params.set('limit', String(limit));
+      return `${API_BASE_URL}/api/recommendations/for-items?${params.toString()}`;
+    },
+    PERSONALIZED: (limit: number = 12, recentIds?: Array<string | number>) => {
+      const params = new URLSearchParams();
+      params.set('limit', String(limit));
+      if (recentIds && recentIds.length > 0) params.set('recentIds', recentIds.join(','));
+      return `${API_BASE_URL}/api/recommendations/for-you?${params.toString()}`;
+    },
     TRENDING: (categoryId?: string | number, limit: number = 12) => {
       const params = new URLSearchParams();
       if (categoryId !== undefined && categoryId !== '') params.set('categoryId', String(categoryId));
@@ -208,6 +223,71 @@ export const API_ENDPOINTS = {
     },
     ADMIN_STATUS: `${API_BASE_URL}/api/admin/recommendations/status`,
     ADMIN_REFRESH: `${API_BASE_URL}/api/admin/recommendations/refresh`,
+  },
+  ADMIN_MINING: {
+    RUN: `${API_BASE_URL}/api/admin/mining/run`,
+    RUNS: (params?: { modelType?: string; dataOrigin?: string; limit?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.modelType) qs.set('modelType', params.modelType);
+      if (params?.dataOrigin) qs.set('dataOrigin', params.dataOrigin);
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const q = qs.toString();
+      return q ? `${API_BASE_URL}/api/admin/mining/runs?${q}` : `${API_BASE_URL}/api/admin/mining/runs`;
+    },
+    ACTIVATE_RUN: (id: string | number) => `${API_BASE_URL}/api/admin/mining/runs/${id}/activate`,
+    PRODUCT_CLUSTERS: (runId?: string | number) =>
+      runId !== undefined
+        ? `${API_BASE_URL}/api/admin/mining/product-clusters?runId=${runId}`
+        : `${API_BASE_URL}/api/admin/mining/product-clusters`,
+    PRODUCT_CLUSTER_ITEMS: (params?: {
+      runId?: number;
+      clusterId?: number;
+      categoryId?: number;
+      keyword?: string;
+      page?: number;
+      size?: number;
+    }) => {
+      const qs = new URLSearchParams();
+      if (params?.runId !== undefined) qs.set('runId', String(params.runId));
+      if (params?.clusterId !== undefined) qs.set('clusterId', String(params.clusterId));
+      if (params?.categoryId !== undefined) qs.set('categoryId', String(params.categoryId));
+      if (params?.keyword?.trim()) qs.set('keyword', params.keyword.trim());
+      if (params?.page !== undefined) qs.set('page', String(params.page));
+      if (params?.size !== undefined) qs.set('size', String(params.size));
+      const q = qs.toString();
+      return q
+        ? `${API_BASE_URL}/api/admin/mining/product-clusters/items?${q}`
+        : `${API_BASE_URL}/api/admin/mining/product-clusters/items`;
+    },
+    ASSOCIATION_RULES: (params?: {
+      runId?: number;
+      minLift?: number;
+      minConfidence?: number;
+      limit?: number;
+    }) => {
+      const qs = new URLSearchParams();
+      if (params?.runId !== undefined) qs.set('runId', String(params.runId));
+      if (params?.minLift !== undefined) qs.set('minLift', String(params.minLift));
+      if (params?.minConfidence !== undefined) qs.set('minConfidence', String(params.minConfidence));
+      if (params?.limit !== undefined) qs.set('limit', String(params.limit));
+      const q = qs.toString();
+      return q
+        ? `${API_BASE_URL}/api/admin/mining/association-rules?${q}`
+        : `${API_BASE_URL}/api/admin/mining/association-rules`;
+    },
+    SEQUENTIAL_PATTERNS: (params?: { runId?: number; limit?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.runId !== undefined) qs.set('runId', String(params.runId));
+      if (params?.limit !== undefined) qs.set('limit', String(params.limit));
+      const q = qs.toString();
+      return q
+        ? `${API_BASE_URL}/api/admin/mining/sequential-patterns?${q}`
+        : `${API_BASE_URL}/api/admin/mining/sequential-patterns`;
+    },
+    CUSTOMER_CLUSTERS: (runId?: string | number) =>
+      runId !== undefined
+        ? `${API_BASE_URL}/api/admin/mining/clusters/summary?runId=${runId}`
+        : `${API_BASE_URL}/api/admin/mining/clusters/summary`,
   },
   FAVORITES: {
     LIST: `${API_BASE_URL}/api/favorites`,

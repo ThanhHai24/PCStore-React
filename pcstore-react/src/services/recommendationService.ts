@@ -1,7 +1,22 @@
 import { API_ENDPOINTS } from '../config/api';
-import { fetchWithAuth } from './apiClient';
-import { getDefaultImageForProduct } from './productService';
-import type { Product } from '../types/product';
+import { fetchWithAuth, refreshAccessToken } from './apiClient';
+import { parseJwt } from './authService';
+import { getDefaultImageForProduct, getProductPath } from './productService';
+import type { ProductCardProps } from '../components/storePage/boxProductCategory/productCard';
+import type {
+  PersonalizedRecommendationResponse,
+  ProductRecommendationDto,
+  RecommendationModelInfoResponse,
+  RecommendedProduct,
+} from '../types/recommendation';
+
+export type {
+  PersonalizedRecommendationResponse,
+  ProductRecommendationDto,
+  RecommendationModelInfoResponse,
+  RecommendedProduct,
+  RecommendationStrategy,
+} from '../types/recommendation';
 
 /**
  * Raw DTO trả về từ BE RecommendedProductResponse
@@ -33,47 +48,6 @@ interface BackendRecommendedProductResponse {
   fallback?: boolean | null;
 }
 
-export interface ProductRecommendationDto {
-  productId: number;
-  productCode?: string | null;
-  productName: string;
-  price: number;
-  imageUrl?: string | null;
-  recommendationReason?: string | null;
-  strategy?: string | null;
-  score?: number | null;
-  availableStock?: number | null;
-  inStock?: boolean | null;
-  averageRating?: number | null;
-  reviewCount?: number | null;
-  soldCount?: number | null;
-  fallback?: boolean | null;
-}
-
-export interface PersonalizedRecommendationResponse {
-  customerId?: number | null;
-  clusterId?: number | null;
-  clusterLabel?: string | null;
-  strategy?: string | null;
-  isFallback?: boolean | null;
-  fallbackReason?: string | null;
-  products: ProductRecommendationDto[];
-}
-
-export interface RecommendedProduct extends Product {
-  recommendationReason?: string;
-  recommendationScore?: number;
-  isFallback?: boolean;
-}
-
-export interface RecommendationModelInfoResponse {
-  totalProducts?: number;
-  vocabularySize?: number;
-  coPurchasePairs?: number;
-  lastRefreshedAt?: string | null;
-  [key: string]: unknown;
-}
-
 function getOptionalAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -89,7 +63,79 @@ function getOptionalAuthHeaders(): Record<string, string> {
   return headers;
 }
 
-function normalizeBackendRecommendation(raw: BackendRecommendedProductResponse): ProductRecommendationDto {
+/**
+ * Đảm bảo Access Token còn hiệu lực trước khi gọi endpoint permitAll có cá nhân hóa (/for-you),
+ * tránh việc BE JwtAuthFilter âm thầm bỏ qua token hết hạn và trả kết quả khách vãng lai.
+ */
+async function getOptionalFreshAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  try {
+    let token = localStorage.getItem('pcstore_token');
+    const refreshToken = localStorage.getItem('pcstore_refresh_token');
+
+    if (token) {
+      const jwt = parseJwt(token);
+      const isExpiringSoon = !jwt?.exp || jwt.exp * 1000 <= Date.now() + 15_000;
+      if (isExpiringSoon && refreshToken) {
+        const refreshed = await refreshAccessToken();
+        token = refreshed;
+      } else if (isExpiringSoon && !refreshToken) {
+        token = null;
+      }
+    } else if (refreshToken) {
+      token = await refreshAccessToken();
+    }
+
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // Ignore storage/refresh errors and fall back to anonymous headers
+  }
+  return headers;
+}
+
+function sanitizeProductIdList(ids: Array<string | number> | undefined, maxCount: number): number[] {
+  if (!ids || ids.length === 0) return [];
+  const unique: number[] = [];
+  const seen = new Set<number>();
+  for (const raw of ids) {
+    const num = Number(raw);
+    if (Number.isInteger(num) && num > 0 && !seen.has(num)) {
+      seen.add(num);
+      unique.push(num);
+      if (unique.length >= maxCount) break;
+    }
+  }
+  return unique;
+}
+
+function resolveStrategyBadge(strategy?: string | null, isFallback?: boolean): string | undefined {
+  if (isFallback || strategy === 'COLD_START_TRENDING') {
+    return undefined;
+  }
+  switch (strategy) {
+    case 'SPMF_RULE_COMPATIBLE':
+    case 'CO_PURCHASE_COMPATIBLE':
+      return 'MUA KÈM';
+    case 'HARDWARE_COMPANION':
+    case 'CART_COMPANION_COMPATIBLE':
+      return 'TƯƠNG THÍCH';
+    case 'PERSONALIZED_HYBRID':
+      return 'CHO BẠN';
+    case 'TRENDING_POPULAR':
+      return 'XU HƯỚNG';
+    case 'CONTENT_SIMILARITY':
+    default:
+      return 'GỢI Ý';
+  }
+}
+
+function normalizeBackendRecommendation(
+  raw: BackendRecommendedProductResponse
+): ProductRecommendationDto {
   const productId = Number(raw.id ?? raw.productId ?? 0);
   const availableStock =
     typeof raw.availableStock === 'number' ? Math.max(0, raw.availableStock) : null;
@@ -100,12 +146,23 @@ function normalizeBackendRecommendation(raw: BackendRecommendedProductResponse):
       ? availableStock > 0
       : true;
 
+  const isColdStartFallback =
+    raw.strategy === 'COLD_START_TRENDING' ||
+    raw.strategy === 'TRENDING_FALLBACK' ||
+    raw.strategy === 'COLD_START';
+
   return {
     productId,
     productCode: raw.code ?? raw.productCode ?? null,
     productName: raw.name ?? raw.productName ?? `Sản phẩm #${productId}`,
+    slug: raw.slug ?? null,
     price: Number(raw.price ?? 0),
     imageUrl: raw.imageUrl ?? null,
+    brandId: raw.brandId ?? null,
+    brandName: raw.brandName ?? null,
+    primaryCategoryId: raw.primaryCategoryId ?? null,
+    primaryCategoryName: raw.primaryCategoryName ?? null,
+    productType: raw.productType ?? null,
     recommendationReason: raw.reason ?? raw.recommendationReason ?? null,
     strategy: raw.strategy ?? null,
     score: raw.score ?? null,
@@ -114,33 +171,34 @@ function normalizeBackendRecommendation(raw: BackendRecommendedProductResponse):
     averageRating: raw.averageRating ?? null,
     reviewCount: raw.reviewCount ?? null,
     soldCount: raw.soldCount ?? null,
-    fallback: raw.fallback ?? (raw.strategy === 'TRENDING_FALLBACK' || raw.strategy === 'COLD_START'),
+    fallback: raw.fallback ?? isColdStartFallback,
   };
 }
 
 export function mapRecommendationToProduct(dto: ProductRecommendationDto): RecommendedProduct {
   const priceNum = dto.price != null ? Number(dto.price) : 0;
   const priceStr = priceNum > 0 ? `${priceNum.toLocaleString('vi-VN')}đ` : 'Liên hệ';
-  const marketPriceNum = priceNum > 0 ? Math.round(priceNum * 1.15) : undefined;
-  const marketPriceStr = marketPriceNum ? `${marketPriceNum.toLocaleString('vi-VN')}đ` : undefined;
-  const discountStr = priceNum > 0 ? '-13%' : undefined;
 
   const firstUrl = dto.imageUrl?.split(/[;,\n]/)[0]?.trim();
   const image =
     firstUrl && !firstUrl.includes('example.com')
       ? firstUrl
-      : getDefaultImageForProduct({ name: dto.productName });
+      : getDefaultImageForProduct({
+          name: dto.productName,
+          productType: dto.productType ?? undefined,
+        });
+
+  const isFallback = Boolean(dto.fallback);
 
   return {
     id: String(dto.productId),
+    slug: dto.slug || undefined,
     title: dto.productName || `Sản phẩm #${dto.productId}`,
     images: [image],
     thumbnails: [image],
     price: priceStr,
     numericPrice: priceNum,
-    marketPrice: marketPriceStr,
-    discountPercent: discountStr,
-    badge: dto.fallback ? undefined : 'GỢI Ý',
+    badge: resolveStrategyBadge(dto.strategy, isFallback),
     inStock: dto.inStock ?? true,
     stockQuantity: typeof dto.availableStock === 'number' ? dto.availableStock : undefined,
     warrantyInfo: 'Bảo hành chính hãng',
@@ -151,9 +209,30 @@ export function mapRecommendationToProduct(dto: ProductRecommendationDto): Recom
     purchaseCount: dto.soldCount ?? 0,
     promotions: dto.recommendationReason ? [dto.recommendationReason] : [],
     specsTable: [],
+    categoryName: dto.primaryCategoryName || undefined,
+    brand: dto.brandName || undefined,
     recommendationReason: dto.recommendationReason || undefined,
     recommendationScore: dto.score ?? undefined,
-    isFallback: dto.fallback ?? false,
+    recommendationStrategy: dto.strategy || undefined,
+    isFallback,
+  };
+}
+
+export function mapRecommendationToCardProps(dto: ProductRecommendationDto): ProductCardProps {
+  const product = mapRecommendationToProduct(dto);
+  return {
+    id: product.id,
+    slug: product.slug,
+    title: product.title,
+    image: product.images[0],
+    price: product.price,
+    marketPrice: product.marketPrice,
+    discountPercent: product.discountPercent,
+    badge: product.badge,
+    inStock: product.inStock,
+    stockQuantity: product.stockQuantity,
+    link: getProductPath(product),
+    recommendationReason: product.recommendationReason,
   };
 }
 
@@ -214,23 +293,76 @@ export const recommendationService = {
   },
 
   /**
+   * GET /api/recommendations/for-cart (Authenticated)
+   */
+  async getCartRecommendations(limit: number = 6): Promise<ProductRecommendationDto[]> {
+    const safeLimit = Math.min(24, Math.max(1, limit));
+    const response = await fetchWithAuth(API_ENDPOINTS.RECOMMENDATIONS.FOR_CART(safeLimit), {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+
+    if (!response.ok) {
+      throw new Error(`Không thể tải gợi ý hoàn thiện giỏ hàng (${response.status})`);
+    }
+
+    const data = await response.json();
+    return Array.isArray(data)
+      ? (data as BackendRecommendedProductResponse[]).map(normalizeBackendRecommendation)
+      : [];
+  },
+
+  /**
+   * GET /api/recommendations/for-items (Guest Cart & PC Builder)
+   */
+  async getItemsRecommendations(
+    productIds: Array<string | number>,
+    limit: number = 6
+  ): Promise<ProductRecommendationDto[]> {
+    const safeLimit = Math.min(24, Math.max(1, limit));
+    const safeIds = sanitizeProductIdList(productIds, 20);
+    const response = await fetch(
+      API_ENDPOINTS.RECOMMENDATIONS.FOR_ITEMS(safeIds, safeLimit),
+      {
+        method: 'GET',
+        headers: getOptionalAuthHeaders(),
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`Không thể tải gợi ý tương thích cho danh sách sản phẩm (${response.status})`);
+    }
+
+    const data = await response.json();
+    return Array.isArray(data)
+      ? (data as BackendRecommendedProductResponse[]).map(normalizeBackendRecommendation)
+      : [];
+  },
+
+  /**
    * GET /api/recommendations/for-you
    */
   async getPersonalizedRecommendations(
-    limit: number = 12
+    limit: number = 12,
+    recentIds?: Array<string | number>
   ): Promise<PersonalizedRecommendationResponse> {
     const safeLimit = Math.min(24, Math.max(1, limit));
-    const response = await fetch(API_ENDPOINTS.RECOMMENDATIONS.PERSONALIZED(safeLimit), {
-      method: 'GET',
-      headers: getOptionalAuthHeaders(),
-    });
+    const safeRecentIds = sanitizeProductIdList(recentIds, 10);
+    const headers = await getOptionalFreshAuthHeaders();
+
+    const response = await fetch(
+      API_ENDPOINTS.RECOMMENDATIONS.PERSONALIZED(safeLimit, safeRecentIds),
+      {
+        method: 'GET',
+        headers,
+      }
+    );
 
     if (!response.ok) {
       throw new Error(`Không thể tải gợi ý cá nhân hóa (${response.status})`);
     }
 
     const data = await response.json();
-    // BE trả về mảng List<RecommendedProductResponse> trực tiếp
     if (Array.isArray(data)) {
       const products = (data as BackendRecommendedProductResponse[]).map(
         normalizeBackendRecommendation
@@ -238,7 +370,7 @@ export const recommendationService = {
       const firstStrategy = products[0]?.strategy ?? null;
       return {
         strategy: firstStrategy,
-        isFallback: products.every((p) => Boolean(p.fallback)),
+        isFallback: products.length === 0 || products.every((p) => Boolean(p.fallback)),
         products,
       };
     }

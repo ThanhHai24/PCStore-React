@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Modal from '../../../components/storePage/builder/modal';
 import ItemDrive from '../../../components/storePage/builder/itemDrive';
+import BuilderRecommendations from '../../../components/storePage/builder/builderRecommendations';
 import {
     AlertTriangle,
     CheckCircle2,
@@ -399,6 +400,9 @@ export const BuildPc: React.FC = () => {
         (sum, item) => sum + item.product.price * item.quantity,
         0
     );
+    const selectedProductIds = Object.values(selectedItems)
+        .map((item) => Number(item.product.id))
+        .filter((id) => Number.isInteger(id) && id > 0);
 
     // Validate hardware compatibility
     const compatibilityIssues = validatePcBuild(selectedItems);
@@ -753,6 +757,9 @@ export const BuildPc: React.FC = () => {
                     </div>
                 )}
             </section>
+
+            {/* Gợi ý linh kiện tương thích theo cấu hình đang chọn */}
+            <BuilderRecommendations selectedProductIds={selectedProductIds} />
 
             {/* Bottom Summary & Action Bar */}
             <section className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">

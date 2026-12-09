@@ -42,6 +42,7 @@ import {
 } from '../../../components/admin/common/modal';
 import { useToast } from '../../../components/admin/common/toast';
 import { adminWarrantyService } from '../../../services/adminWarrantyService';
+import { adminInvoiceService } from '../../../services/adminInvoiceService';
 import type {
     WarrantyRequestItem,
     WarrantyRequestStatus,
@@ -125,8 +126,11 @@ export default function WarrantyRequestList() {
     // Fetch candidates when create modal opens
     const handleOpenCreate = async () => {
         try {
-            const res = await adminWarrantyService.getAllWarranties({ size: 100 });
-            setWarrantyCandidates(res.content || []);
+            const res = await adminWarrantyService.getAllWarranties({ size: 500 });
+            const activeCandidates = (res.content || []).filter(
+                (w) => w.active && w.status !== 'EXPIRED' && w.status !== 'VOIDED'
+            );
+            setWarrantyCandidates(activeCandidates);
             setSelectedWarrantyId('');
             setIssueDescription('');
             setIntakeAccessories('Thân máy, vỏ hộp, phụ kiện theo máy');
@@ -217,6 +221,15 @@ export default function WarrantyRequestList() {
     // Print Receipt
     const handlePrint = () => {
         window.print();
+    };
+
+    const handlePrintWarrantyInvoice = async (item: WarrantyRequestItem) => {
+        try {
+            const fresh = await adminWarrantyService.getRequestById(item.id);
+            adminInvoiceService.printWarrantyInvoice(fresh);
+        } catch {
+            adminInvoiceService.printWarrantyInvoice(item);
+        }
     };
 
     // Export CSV
@@ -315,6 +328,11 @@ export default function WarrantyRequestList() {
                     <div className="font-mono text-[11px] text-slate-500 tabular-nums">
                         SN: {item.serialNumber}
                     </div>
+                    {item.invoiceCode && (
+                        <div className="font-mono text-[11px] text-emerald-700 tabular-nums">
+                            HĐ: {item.invoiceCode}
+                        </div>
+                    )}
                 </div>
             ),
         },
@@ -414,6 +432,20 @@ export default function WarrantyRequestList() {
                                 setIsPrintOpen(true);
                             },
                         },
+                        ...(item.status === 'COMPLETED' || item.status === 3 || Boolean(item.invoiceCode)
+                            ? [
+                                  {
+                                      key: 'print-invoice',
+                                      label: 'In hóa đơn bảo hành',
+                                      description: item.invoiceCode
+                                          ? `Hóa đơn: ${item.invoiceCode}`
+                                          : 'Xuất bản in hóa đơn thanh toán A4',
+                                      icon: FileText,
+                                      variant: 'success' as const,
+                                      onClick: () => handlePrintWarrantyInvoice(item),
+                                  },
+                              ]
+                            : []),
                     ]}
                 />
             ),
@@ -713,6 +745,11 @@ export default function WarrantyRequestList() {
                                         <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
                                             {selectedRequest.requestCode}
                                         </div>
+                                        {selectedRequest.invoiceCode && (
+                                            <div className="font-mono text-[11px] text-emerald-700 mt-0.5">
+                                                HĐ: {selectedRequest.invoiceCode}
+                                            </div>
+                                        )}
                                     </div>
                                     <div>
                                         <div className="text-slate-500">Trạng thái</div>

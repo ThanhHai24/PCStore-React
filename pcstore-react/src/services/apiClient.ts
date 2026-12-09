@@ -53,6 +53,12 @@ function autoLogApiCall(
         moduleName = 'AUTH';
         actionName = 'CREATE';
         targetEntity = 'Tài khoản người dùng';
+      } else if (lowerUrl.includes('/admin/mining')) {
+        moduleName = 'SYSTEM';
+        targetEntity = 'Khai phá dữ liệu SPMF';
+      } else if (lowerUrl.includes('/admin/recommendations')) {
+        moduleName = 'SYSTEM';
+        targetEntity = 'Mô hình gợi ý sản phẩm';
       } else if (lowerUrl.includes('/product')) {
         moduleName = 'PRODUCT';
         targetEntity = 'Sản phẩm';

@@ -122,6 +122,7 @@ export default function InvoiceList() {
         pendingCount: 0,
         canceledCount: 0,
         vatInvoiceCount: 0,
+        warrantyInvoiceCount: 0,
         totalPaidAmount: 0,
         totalPendingAmount: 0,
         totalTaxAmount: 0,
@@ -240,6 +241,13 @@ export default function InvoiceList() {
                 list = list.filter((i) => i.status === 'CANCELED');
             } else if (quickTab === 'VAT') {
                 list = list.filter((i) => i.invoiceType === 'VAT_COMPANY');
+            } else if (quickTab === 'WARRANTY') {
+                list = list.filter(
+                    (i) =>
+                        i.sourceType === 'WARRANTY' ||
+                        Boolean(i.warrantyRequestId) ||
+                        (i.orderCode || '').startsWith('WR-')
+                );
             }
 
             setInvoices(list);
@@ -655,28 +663,39 @@ export default function InvoiceList() {
             header: 'Mã hóa đơn',
             sortable: true,
             sortValue: (item) => new Date(item.invoiceDate).getTime(),
-            render: (inv) => (
-                <div className="space-y-0.5 min-w-[140px]">
-                    <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
-                            {inv.invoiceCode}
-                        </span>
-                        {inv.invoiceType === 'VAT_COMPANY' && (
-                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
-                                VAT
+            render: (inv) => {
+                const isWarranty =
+                    inv.sourceType === 'WARRANTY' ||
+                    Boolean(inv.warrantyRequestId) ||
+                    (inv.orderCode || '').startsWith('WR-');
+                return (
+                    <div className="space-y-0.5 min-w-[140px]">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                                {inv.invoiceCode}
                             </span>
-                        )}
-                        {inv.source === 'MANUAL' && (
-                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-200">
-                                Thủ công
-                            </span>
-                        )}
+                            {isWarranty && (
+                                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
+                                    Bảo hành
+                                </span>
+                            )}
+                            {inv.invoiceType === 'VAT_COMPANY' && (
+                                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                                    VAT
+                                </span>
+                            )}
+                            {inv.source === 'MANUAL' && (
+                                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-200">
+                                    Thủ công
+                                </span>
+                            )}
+                        </div>
+                        <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+                            {isWarranty ? 'Phiếu BH' : 'Đơn'}: {inv.orderCode}
+                        </div>
                     </div>
-                    <div className="font-mono text-[11px] text-slate-500 tabular-nums">
-                        Đơn: {inv.orderCode}
-                    </div>
-                </div>
-            ),
+                );
+            },
         },
         {
             key: 'customer',
@@ -870,6 +889,7 @@ export default function InvoiceList() {
                     { id: 'ALL', label: 'Tất cả hóa đơn', count: stats.totalCount },
                     { id: 'PAID', label: 'Đã thanh toán', count: stats.paidCount },
                     { id: 'PENDING', label: 'Chờ thanh toán', count: stats.pendingCount },
+                    { id: 'WARRANTY', label: 'Hóa đơn bảo hành', count: stats.warrantyInvoiceCount },
                     { id: 'VAT', label: 'Hóa đơn GTGT (VAT)', count: stats.vatInvoiceCount },
                     { id: 'CANCELED', label: 'Đã hủy', count: stats.canceledCount },
                 ].map((tab) => {
@@ -909,7 +929,7 @@ export default function InvoiceList() {
                         setSearchQuery(q);
                         setCurrentPage(1);
                     }}
-                    searchPlaceholder="Tìm số hóa đơn (HD-...), mã đơn hàng (ORD-...), tên khách hàng, SĐT, công ty, MST..."
+                    searchPlaceholder="Tìm số hóa đơn (HD-...), mã đơn/phiếu BH (ORD-/WR-...), tên khách hàng, SĐT, công ty, MST..."
                     fields={filterFields}
                     values={filterValues}
                     onChange={(vals) => {
@@ -1008,7 +1028,13 @@ export default function InvoiceList() {
                 isOpen={isDetailOpen}
                 onClose={() => setIsDetailOpen(false)}
                 title={`Hóa đơn ${detailInvoice?.invoiceCode || ''}`}
-                subtitle={`Liên kết đơn hàng: ${detailInvoice?.orderCode || '—'} · Lập lúc ${formatDateTime(detailInvoice?.invoiceDate)}`}
+                subtitle={`${
+                    detailInvoice?.sourceType === 'WARRANTY' ||
+                    Boolean(detailInvoice?.warrantyRequestId) ||
+                    (detailInvoice?.orderCode || '').startsWith('WR-')
+                        ? 'Liên kết phiếu bảo hành'
+                        : 'Liên kết đơn hàng'
+                }: ${detailInvoice?.orderCode || '—'} · Lập lúc ${formatDateTime(detailInvoice?.invoiceDate)}`}
                 size="xl"
                 tabs={detailTabs}
                 footer={
@@ -1045,7 +1071,13 @@ export default function InvoiceList() {
                                         </div>
                                     </div>
                                     <div>
-                                        <div className="text-slate-500">Mã đơn liên kết</div>
+                                        <div className="text-slate-500">
+                                            {detailInvoice.sourceType === 'WARRANTY' ||
+                                            Boolean(detailInvoice.warrantyRequestId) ||
+                                            (detailInvoice.orderCode || '').startsWith('WR-')
+                                                ? 'Mã phiếu BH liên kết'
+                                                : 'Mã đơn liên kết'}
+                                        </div>
                                         <div className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">
                                             {detailInvoice.orderCode}
                                         </div>
@@ -1171,7 +1203,9 @@ export default function InvoiceList() {
                                             {hydratingDetail && (
                                                 <span className="flex items-center gap-1.5 text-xs text-blue-600 font-medium">
                                                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                                    Đang nạp chi tiết từ đơn hàng...
+                                                    {detailInvoice.sourceType === 'WARRANTY'
+                                                        ? 'Đang nạp chi tiết từ phiếu bảo hành...'
+                                                        : 'Đang nạp chi tiết từ đơn hàng...'}
                                                 </span>
                                             )}
                                         </div>
@@ -1180,7 +1214,7 @@ export default function InvoiceList() {
                                                 <thead className="bg-slate-50 text-slate-600 text-xs font-medium border-b border-slate-200">
                                                     <tr>
                                                         <th className="px-3 py-2 w-10 text-center">#</th>
-                                                        <th className="px-3 py-2">Sản phẩm</th>
+                                                        <th className="px-3 py-2">Sản phẩm / Dịch vụ</th>
                                                         <th className="px-3 py-2 text-right">SL</th>
                                                         <th className="px-3 py-2 text-right">Đơn giá</th>
                                                         <th className="px-3 py-2 text-right">Giảm giá</th>
@@ -1196,9 +1230,24 @@ export default function InvoiceList() {
                                                                 </td>
                                                                 <td className="px-3 py-2">
                                                                     <p className="font-medium text-slate-900">{item.productName}</p>
-                                                                    <span className="font-mono text-xs text-slate-500 tabular-nums">
-                                                                        Mã SP: {item.productCode}
-                                                                    </span>
+                                                                    <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-slate-500">
+                                                                        <span className="font-mono tabular-nums">
+                                                                            Mã: {item.productCode}
+                                                                        </span>
+                                                                        {item.partTypeName && (
+                                                                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[11px]">
+                                                                                {item.partTypeName}
+                                                                                {item.partType === 'WARRANTY' && item.warrantyCoveragePercent !== undefined
+                                                                                    ? ` (${item.warrantyCoveragePercent}%)`
+                                                                                    : ''}
+                                                                            </span>
+                                                                        )}
+                                                                        {item.serialNumbers && item.serialNumbers.length > 0 && (
+                                                                            <span className="font-mono text-[11px] text-slate-600">
+                                                                                SN: {item.serialNumbers.join(', ')}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
                                                                 </td>
                                                                 <td className="px-3 py-2 text-right font-semibold text-slate-900 font-mono tabular-nums">
                                                                     {item.quantity}
@@ -1221,10 +1270,14 @@ export default function InvoiceList() {
                                                             <td className="px-3 py-2 text-center text-xs text-slate-500 tabular-nums">1</td>
                                                             <td className="px-3 py-2">
                                                                 <p className="font-medium text-slate-900">
-                                                                    Giá trị đơn hàng {detailInvoice.orderCode}
+                                                                    {detailInvoice.sourceType === 'WARRANTY'
+                                                                        ? `Giá trị phiếu bảo hành ${detailInvoice.orderCode}`
+                                                                        : `Giá trị đơn hàng ${detailInvoice.orderCode}`}
                                                                 </p>
                                                                 <span className="text-xs text-slate-500">
-                                                                    Hóa đơn tổng hợp theo mã đơn hàng
+                                                                    {detailInvoice.sourceType === 'WARRANTY'
+                                                                        ? 'Hóa đơn tổng hợp theo phiếu bảo hành'
+                                                                        : 'Hóa đơn tổng hợp theo mã đơn hàng'}
                                                                 </span>
                                                             </td>
                                                             <td className="px-3 py-2 text-right font-semibold font-mono tabular-nums">1</td>
@@ -1311,10 +1364,14 @@ export default function InvoiceList() {
                                             <h2 className="text-base font-semibold text-slate-900 uppercase tracking-tight">
                                                 {detailInvoice.invoiceType === 'VAT_COMPANY'
                                                     ? 'HÓA ĐƠN GIÁ TRỊ GIA TĂNG'
+                                                    : detailInvoice.sourceType === 'WARRANTY'
+                                                    ? 'HÓA ĐƠN DỊCH VỤ & BẢO HÀNH'
                                                     : 'HÓA ĐƠN BÁN HÀNG'}
                                             </h2>
                                             <p className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
-                                                Bản thể hiện của hóa đơn điện tử · Mã đơn hàng: {detailInvoice.orderCode}
+                                                Bản thể hiện của hóa đơn điện tử ·{' '}
+                                                {detailInvoice.sourceType === 'WARRANTY' ? 'Mã phiếu BH' : 'Mã đơn hàng'}:{' '}
+                                                {detailInvoice.orderCode}
                                             </p>
                                         </div>
 

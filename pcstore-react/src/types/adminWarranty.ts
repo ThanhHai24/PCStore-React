@@ -59,7 +59,7 @@ export interface PageResponse<T> {
 }
 
 // Product Warranty Item (Bảo hành sản phẩm / Serial đã kích hoạt)
-export type ProductWarrantyStatus = 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED';
+export type ProductWarrantyStatus = 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED' | 'VOIDED' | 'NO_WARRANTY';
 
 export interface ProductWarrantyItem {
   id: number;
@@ -88,6 +88,8 @@ export interface ProductWarrantyItem {
   remainingDays: number;
   note?: string;
   requestsCount?: number;
+  retiredByExchange?: boolean;
+  currentActiveSerialNumber?: string | null;
 }
 
 export interface ProductWarrantyFilterParams {
@@ -102,15 +104,22 @@ export interface ProductWarrantyFilterParams {
 // Warranty Request & Technical Handling (Phiếu tiếp nhận & Xử lý kỹ thuật)
 export type WarrantyRequestStatus = 0 | 1 | 2 | 3 | 'PENDING' | 'IN_PROGRESS' | 'REJECTED' | 'COMPLETED';
 export type WarrantyPartStatus = 0 | 1 | 2 | 3 | 4 | 'PENDING' | 'RESERVED' | 'INSTALLED' | 'RETURNED' | 'CANCELLED';
+export type WarrantyFaultType = 'MANUFACTURER' | 'USER' | 'OTHER' | 'USER_DAMAGE' | 'SOFTWARE';
+export type WarrantyResolutionType = 'REPAIR' | 'PART_REPLACEMENT' | 'EXCHANGE_1_1' | 'REPAIRED' | 'PARTS_REPLACED' | 'NEW_EXCHANGE';
 
 export interface WarrantyRequestPartItem {
   id: number;
   warrantyRequestId: number;
-  productId: number;
+  type?: 'WARRANTY' | 'REPAIR' | 'UPGRADE' | number;
+  typeName?: string;
+  productId: number | null;
   productName?: string;
   productCode?: string;
   quantity: number;
+  originalPrice?: number;
+  warrantyCoveragePercent?: number;
   unitCost: number;
+  totalAmount?: number;
   status: WarrantyPartStatus;
   productSerialIds?: number[];
   serialNumbers?: string[];
@@ -137,12 +146,22 @@ export interface WarrantyRequestItem {
   intakeAccessories?: string; // Phụ kiện nhận kèm (sạc, cáp, hộp...)
   deviceCondition?: string; // Tình trạng ngoại quan
   inspectionNotes?: string | null; // Ghi chú giám định kỹ thuật
-  faultType?: 'MANUFACTURER' | 'USER_DAMAGE' | 'SOFTWARE' | 'OTHER'; // Phân loại lỗi
+  faultType?: WarrantyFaultType | string | null; // Phân loại lỗi
+  resolutionType?: WarrantyResolutionType | string | null; // Phương án xử lý
+  defectiveSerialId?: number | null;
+  defectiveSerialNumber?: string | null;
+  replacementSerialId?: number | null;
+  replacementSerialNumber?: string | null;
+  exchangedAt?: string | null;
   solution?: string | null; // Biện pháp xử lý
   status: WarrantyRequestStatus;
+  totalCost?: number;
   completedAt?: string | null;
   createdDate: string;
   lastModifiedDate?: string;
+  invoiceId?: number | null;
+  invoiceCode?: string | null;
+  invoiceDate?: string | null;
   parts: WarrantyRequestPartItem[];
 }
 
@@ -177,10 +196,20 @@ export interface TechnicalHandlingUpdateInput {
   technicianId?: number;
   technicianName?: string;
   inspectionNotes?: string;
-  faultType?: 'MANUFACTURER' | 'USER_DAMAGE' | 'SOFTWARE' | 'OTHER';
+  faultType?: WarrantyFaultType | string;
+  resolutionType?: WarrantyResolutionType | string;
+  autoCreateExchangePart?: boolean;
   solution?: string;
   status: WarrantyRequestStatus;
-  resolutionType?: 'REPAIRED' | 'PARTS_REPLACED' | 'NEW_EXCHANGE' | 'REJECTED';
+}
+
+export interface WarrantyExchangeInput {
+  technicianId?: number;
+  faultType: 'MANUFACTURER' | string;
+  replacementSerialNumber?: string;
+  replacementSerialId?: number;
+  inspectionNotes?: string;
+  solution?: string;
 }
 
 // Spare Parts Item
@@ -188,7 +217,9 @@ export interface SparePartItem {
   id: number;
   warrantyRequestId: number;
   requestCode: string;
-  productId: number;
+  type?: 'WARRANTY' | 'REPAIR' | 'UPGRADE' | number;
+  typeName?: string;
+  productId: number | null;
   productName: string;
   productCode: string;
   productCategory?: string;
@@ -209,7 +240,18 @@ export interface WarrantyTimelineEvent {
   title: string;
   description: string;
   actor: string;
-  type: 'SALE' | 'WARRANTY_ACTIVE' | 'INTAKE' | 'INSPECTION' | 'PARTS' | 'REPAIR' | 'COMPLETE' | 'REJECT';
+  type:
+    | 'SALE'
+    | 'WARRANTY_ACTIVE'
+    | 'INTAKE'
+    | 'INSPECTION'
+    | 'PARTS'
+    | 'REPAIR'
+    | 'COMPLETE'
+    | 'REJECT'
+    | 'REJECTED'
+    | 'EXPIRED'
+    | 'VOIDED';
   badgeColor?: string;
   metadata?: Record<string, any>;
 }
@@ -221,9 +263,9 @@ export interface WarrantyHistoryRecord {
   customerName: string;
   customerPhone: string;
   orderCode: string;
-  purchaseDate: string;
-  warrantyStartDate: string;
-  warrantyEndDate: string;
+  purchaseDate?: string | null;
+  warrantyStartDate?: string | null;
+  warrantyEndDate?: string | null;
   policyName: string;
   status: ProductWarrantyStatus;
   totalRequests: number;

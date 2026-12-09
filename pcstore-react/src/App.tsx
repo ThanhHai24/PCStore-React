@@ -56,6 +56,7 @@ import InventoryExportReportPage from './pages/admin/reports/inventory/exportRep
 import PurchasingBehaviorReportPage from './pages/admin/analytics/customers/purchasingBehaviorReport';
 import SpendingMetricsReportPage from './pages/admin/analytics/customers/spendingMetricsReport';
 import ShoppingHabitsReportPage from './pages/admin/analytics/customers/shoppingHabitsReport';
+import DataMiningDashboard from './pages/admin/mining/dataMiningDashboard';
 import SystemLogList from './pages/admin/systemLog/list';
 import InvoiceList from './pages/admin/invoice/list';
 import PaymentManagementList from './pages/admin/payment/list';
@@ -221,6 +222,9 @@ function App() {
               <Route path="analytics/customers/purchasing-behavior" element={<PurchasingBehaviorReportPage />} />
               <Route path="analytics/customers/spending-metrics" element={<SpendingMetricsReportPage />} />
               <Route path="analytics/customers/shopping-habits" element={<ShoppingHabitsReportPage />} />
+              <Route path="data-mining" element={<DataMiningDashboard />} />
+              <Route path="mining" element={<DataMiningDashboard />} />
+              <Route path="analytics/mining" element={<DataMiningDashboard />} />
             </Route>
           </Routes>
         </CartProvider>

@@ -1,11 +1,13 @@
 import { adminAnalyticsService } from './adminAnalyticsService';
 import { adminOrderService } from './adminOrderService';
+import { adminWarrantyService } from './adminWarrantyService';
 import { systemLogService } from './systemLogService';
 import { escapeHtml } from '../utils/sanitize';
 import type {
     AdminInvoice,
     CreateInvoicePayload,
     InvoiceFilterParams,
+    InvoiceLineItem,
     InvoicePaymentMethod,
     InvoiceStats,
     InvoiceStatus,
@@ -13,6 +15,7 @@ import type {
 } from '../types/adminInvoice';
 import type { TaxInvoiceDetailDto } from '../types/adminAnalytics';
 import type { OrderResponse } from '../types/adminOrder';
+import type { WarrantyRequestItem } from '../types/adminWarranty';
 
 const MANUAL_INVOICES_KEY = 'pcstore_admin_invoices_manual_v1';
 const INVOICE_OVERRIDES_KEY = 'pcstore_admin_invoices_overrides_v1';
@@ -330,13 +333,78 @@ function normalizeInvoiceStatus(raw?: string | null): InvoiceStatus {
     return 'PAID';
 }
 
+function isWarrantyInvoiceRef(inv: {
+    sourceType?: string | null;
+    warrantyRequestId?: number | null;
+    orderCode?: string | null;
+}): boolean {
+    return (
+        inv.sourceType === 'WARRANTY' ||
+        Boolean(inv.warrantyRequestId) ||
+        (inv.orderCode || '').startsWith('WR-')
+    );
+}
+
+function mapWarrantyRequestToLineItems(req: WarrantyRequestItem): InvoiceLineItem[] {
+    const validParts = (req.parts || []).filter(
+        (p) => p.status !== 'CANCELLED' && p.status !== 4 && p.status !== 'RETURNED' && p.status !== 3
+    );
+
+    if (validParts.length === 0) {
+        const amount = Number(req.totalCost) || 0;
+        return [
+            {
+                id: `WR-SVC-${req.id}`,
+                productCode: req.productCode || 'BH-DICHVU',
+                productName: `Dịch vụ bảo hành / kiểm tra thiết bị: ${req.productName || req.requestCode}`,
+                quantity: 1,
+                unitPrice: amount,
+                discountAmount: 0,
+                subtotal: amount,
+                partType: 'WARRANTY',
+                partTypeName: 'Bảo hành miễn phí',
+                serialNumbers: req.serialNumber ? [req.serialNumber] : [],
+            },
+        ];
+    }
+
+    return validParts.map((p) => {
+        const isRepair = p.type === 'REPAIR' || p.type === 1;
+        const isUpgrade = p.type === 'UPGRADE' || p.type === 2;
+        const partType = isRepair ? 'REPAIR' : isUpgrade ? 'UPGRADE' : 'WARRANTY';
+        const qty = Number(p.quantity) || 1;
+        const unitCost = Number(p.unitCost) || 0;
+        const grossUnit = isRepair ? unitCost : Math.max(Number(p.originalPrice) || 0, unitCost);
+        const discountPerUnit = Math.max(0, grossUnit - unitCost);
+
+        return {
+            id: p.id,
+            productCode: p.productCode || (isRepair ? 'DV-SUACHUA' : 'LK-BH'),
+            productName: p.productName || (isRepair ? 'Dịch vụ sửa chữa' : 'Linh kiện bảo hành'),
+            quantity: qty,
+            unitPrice: grossUnit,
+            discountAmount: discountPerUnit * qty,
+            subtotal: unitCost * qty,
+            partType,
+            partTypeName:
+                p.typeName ||
+                (isRepair ? 'Sửa chữa tính phí' : isUpgrade ? 'Nâng cấp mua mới' : 'Bảo hành'),
+            serialNumbers: p.serialNumbers,
+            warrantyCoveragePercent: p.warrantyCoveragePercent,
+        };
+    });
+}
+
 function mapTaxDtoToAdminInvoice(dto: TaxInvoiceDetailDto, override?: InvoiceOverride): AdminInvoice {
+    const isWarranty = isWarrantyInvoiceRef(dto);
     const id = `BE-${dto.invoiceId}`;
     const status: InvoiceStatus = override?.status || normalizeInvoiceStatus(dto.status);
     const taxAmount = override?.taxAmount !== undefined ? override.taxAmount : dto.vatAmount || 0;
     const taxRate =
         override?.taxRate !== undefined
             ? override.taxRate
+            : (dto.amount || 0) === 0
+            ? 0
             : dto.amount > 0 && taxAmount > 0
             ? Math.round((taxAmount / dto.amount) * 100)
             : 8;
@@ -346,6 +414,9 @@ function mapTaxDtoToAdminInvoice(dto: TaxInvoiceDetailDto, override?: InvoiceOve
         invoiceId: dto.invoiceId,
         invoiceCode: dto.invoiceCode,
         orderCode: dto.orderCode,
+        orderId: dto.orderId ?? undefined,
+        sourceType: isWarranty ? 'WARRANTY' : 'ORDER',
+        warrantyRequestId: dto.warrantyRequestId ?? undefined,
         invoiceDate: dto.invoiceDate || new Date().toISOString(),
         customerName: dto.customerName || 'Khách lẻ',
         customerPhone: dto.customerPhone || '—',
@@ -539,18 +610,37 @@ export const adminInvoiceService = {
     },
 
     /**
-     * Nạp chi tiết danh sách sản phẩm từ API Đơn hàng nếu hóa đơn từ BE chưa có line items
+     * Nạp chi tiết danh sách sản phẩm / linh kiện từ API Đơn hàng hoặc Phiếu bảo hành
      */
     async hydrateInvoiceWithOrder(invoice: AdminInvoice): Promise<AdminInvoice> {
         if (invoice.items && invoice.items.length > 0) {
             return invoice;
         }
-        if (!invoice.orderCode) return invoice;
+        if (!invoice.orderCode && !invoice.warrantyRequestId) return invoice;
+
+        if (isWarrantyInvoiceRef(invoice)) {
+            try {
+                const req: WarrantyRequestItem = invoice.warrantyRequestId
+                    ? await adminWarrantyService.getRequestById(invoice.warrantyRequestId)
+                    : await adminWarrantyService.getRequestByCode(invoice.orderCode);
+                return {
+                    ...invoice,
+                    sourceType: 'WARRANTY',
+                    warrantyRequestId: req.id,
+                    customerEmail: invoice.customerEmail || req.customerEmail || undefined,
+                    note: invoice.note || req.solution || req.inspectionNotes || undefined,
+                    items: mapWarrantyRequestToLineItems(req),
+                };
+            } catch {
+                return invoice;
+            }
+        }
 
         try {
             const order: OrderResponse = await adminOrderService.getOrderByCode(invoice.orderCode);
             return {
                 ...invoice,
+                sourceType: invoice.sourceType || 'ORDER',
                 orderId: order.id,
                 customerEmail: invoice.customerEmail || order.customerEmail || undefined,
                 customerAddress: invoice.customerAddress || order.address || undefined,
@@ -568,6 +658,49 @@ export const adminInvoiceService = {
         } catch {
             return invoice;
         }
+    },
+
+    buildInvoiceFromWarrantyRequest(req: WarrantyRequestItem): AdminInvoice {
+        const items = mapWarrantyRequestToLineItems(req);
+        const totalAmount = items.reduce((sum, it) => sum + it.unitPrice * it.quantity, 0);
+        const finalAmount = items.reduce((sum, it) => sum + it.subtotal, 0);
+        const discountAmount = Math.max(0, totalAmount - finalAmount);
+        const status: InvoiceStatus =
+            req.status === 'REJECTED' || req.status === 2
+                ? 'CANCELED'
+                : req.status === 'COMPLETED' || req.status === 3
+                ? 'PAID'
+                : 'PENDING';
+
+        return {
+            id: req.invoiceId ? `BE-${req.invoiceId}` : `WR-${req.id}`,
+            invoiceId: req.invoiceId ?? undefined,
+            invoiceCode: req.invoiceCode || `HD-${req.requestCode}`,
+            orderCode: req.requestCode,
+            sourceType: 'WARRANTY',
+            warrantyRequestId: req.id,
+            invoiceDate: req.invoiceDate || req.completedAt || req.createdDate || new Date().toISOString(),
+            customerName: req.customerName || 'Khách hàng',
+            customerPhone: req.customerPhone || '—',
+            customerEmail: req.customerEmail || undefined,
+            invoiceType: 'RETAIL',
+            paymentMethod: 'CASH',
+            totalAmount,
+            discountAmount,
+            taxRate: 0,
+            taxAmount: 0,
+            amount: req.totalCost ?? finalAmount,
+            status,
+            eInvoiceStatus:
+                status === 'PAID' ? 'ISSUED' : status === 'CANCELED' ? 'CANCELLED' : 'DRAFT',
+            note: req.solution || req.inspectionNotes || `Phiếu bảo hành ${req.requestCode}`,
+            items,
+            source: req.invoiceId ? 'BACKEND' : 'MANUAL',
+        };
+    },
+
+    printWarrantyInvoice(req: WarrantyRequestItem): void {
+        this.printInvoice(this.buildInvoiceFromWarrantyRequest(req));
     },
 
     /**
@@ -711,6 +844,7 @@ export const adminInvoiceService = {
         let pendingCount = 0;
         let canceledCount = 0;
         let vatInvoiceCount = 0;
+        let warrantyInvoiceCount = 0;
         let totalPaidAmount = 0;
         let totalPendingAmount = 0;
         let totalTaxAmount = 0;
@@ -722,6 +856,9 @@ export const adminInvoiceService = {
             }
             if (inv.invoiceType === 'VAT_COMPANY') {
                 vatInvoiceCount++;
+            }
+            if (isWarrantyInvoiceRef(inv)) {
+                warrantyInvoiceCount++;
             }
             if (inv.status === 'PAID') {
                 paidCount++;
@@ -743,6 +880,7 @@ export const adminInvoiceService = {
             pendingCount,
             canceledCount,
             vatInvoiceCount,
+            warrantyInvoiceCount,
             totalPaidAmount,
             totalPendingAmount,
             totalTaxAmount,
@@ -830,6 +968,8 @@ export const adminInvoiceService = {
         if (!win) return;
         win.opener = null;
 
+        const isWarranty = isWarrantyInvoiceRef(invoice);
+
         const formattedDate = new Date(invoice.invoiceDate).toLocaleDateString('vi-VN', {
             day: '2-digit',
             month: '2-digit',
@@ -839,28 +979,41 @@ export const adminInvoiceService = {
         const itemsHtml =
             invoice.items && invoice.items.length > 0
                 ? invoice.items
-                      .map(
-                          (item, index) => `
+                      .map((item, index) => {
+                          const metaParts: string[] = [];
+                          if (item.partTypeName) metaParts.push(item.partTypeName);
+                          if (item.partType === 'WARRANTY' && item.warrantyCoveragePercent !== undefined) {
+                              metaParts.push(`BH ${item.warrantyCoveragePercent}%`);
+                          }
+                          if (item.serialNumbers && item.serialNumbers.length > 0) {
+                              metaParts.push(`SN: ${item.serialNumbers.join(', ')}`);
+                          }
+                          const extraMeta =
+                              metaParts.length > 0
+                                  ? `<div style="font-size:11px;color:#4b5563;">${escapeHtml(metaParts.join(' · '))}</div>`
+                                  : '';
+                          return `
                 <tr>
                     <td style="text-align:center;">${index + 1}</td>
                     <td>
                         <div style="font-weight:600;color:#111827;">${escapeHtml(item.productName)}</div>
-                        <div style="font-size:11px;color:#6b7280;font-family:monospace;">Mã SP: ${escapeHtml(item.productCode)}</div>
+                        <div style="font-size:11px;color:#6b7280;font-family:monospace;">Mã: ${escapeHtml(item.productCode)}</div>
+                        ${extraMeta}
                     </td>
-                    <td style="text-align:center;">Chiếc</td>
+                    <td style="text-align:center;">${item.partType === 'REPAIR' ? 'Lần' : 'Chiếc'}</td>
                     <td style="text-align:center;font-weight:600;">${item.quantity}</td>
                     <td style="text-align:right;">${escapeHtml(formatVND(item.unitPrice))}</td>
                     <td style="text-align:right;">${item.discountAmount > 0 ? '-' + escapeHtml(formatVND(item.discountAmount)) : '0 ₫'}</td>
                     <td style="text-align:right;font-weight:700;">${escapeHtml(formatVND(item.subtotal))}</td>
-                </tr>`
-                      )
+                </tr>`;
+                      })
                       .join('')
                 : `
                 <tr>
                     <td style="text-align:center;">1</td>
                     <td>
-                        <div style="font-weight:600;">Thanh toán đơn hàng ${escapeHtml(invoice.orderCode)}</div>
-                        <div style="font-size:11px;color:#6b7280;">Linh kiện máy tính & thiết bị PCStore</div>
+                        <div style="font-weight:600;">${isWarranty ? 'Thanh toán phiếu bảo hành' : 'Thanh toán đơn hàng'} ${escapeHtml(invoice.orderCode)}</div>
+                        <div style="font-size:11px;color:#6b7280;">${isWarranty ? 'Dịch vụ bảo hành & sửa chữa PCStore' : 'Linh kiện máy tính & thiết bị PCStore'}</div>
                     </td>
                     <td style="text-align:center;">Gói</td>
                     <td style="text-align:center;font-weight:600;">1</td>
@@ -923,7 +1076,7 @@ export const adminInvoiceService = {
         <div style="text-align:right;">
             <div style="font-size:11px;color:#6b7280;">Mẫu số: <strong>1C26TPC</strong></div>
             <div style="font-size:12px;">Số HĐ: <strong style="color:#1d4ed8;font-family:monospace;">${escapeHtml(invoice.invoiceCode)}</strong></div>
-            <div style="font-size:11px;color:#6b7280;margin-bottom:6px;">Đơn hàng: ${escapeHtml(invoice.orderCode)}</div>
+            <div style="font-size:11px;color:#6b7280;margin-bottom:6px;">${isWarranty ? 'Phiếu BH' : 'Đơn hàng'}: ${escapeHtml(invoice.orderCode)}</div>
             <span class="status-stamp ${
                 invoice.status === 'PAID'
                     ? 'stamp-paid'
@@ -941,7 +1094,13 @@ export const adminInvoiceService = {
     </div>
 
     <div class="inv-title">
-        <h1>${invoice.invoiceType === 'VAT_COMPANY' ? 'HÓA ĐƠN GIÁ TRỊ GIA TĂNG' : 'HÓA ĐƠN BÁN HÀNG'}</h1>
+        <h1>${
+            invoice.invoiceType === 'VAT_COMPANY'
+                ? 'HÓA ĐƠN GIÁ TRỊ GIA TĂNG'
+                : isWarranty
+                ? 'HÓA ĐƠN DỊCH VỤ & BẢO HÀNH'
+                : 'HÓA ĐƠN BÁN HÀNG'
+        }</h1>
         <p>Ngày lập: ${formattedDate}</p>
     </div>
 

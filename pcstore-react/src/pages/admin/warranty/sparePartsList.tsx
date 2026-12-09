@@ -63,6 +63,14 @@ export default function SparePartsList() {
     const [newStatus, setNewStatus] = useState<string>('INSTALLED');
     const [isUpdating, setIsUpdating] = useState<boolean>(false);
 
+    // Assign Serial Modal (Warehouse -> Technical / 1:1 Exchange)
+    const [isAssignModalOpen, setIsAssignModalOpen] = useState<boolean>(false);
+    const [assignPart, setAssignPart] = useState<SparePartItem | null>(null);
+    const [availableSerials, setAvailableSerials] = useState<Array<{ id: number; serialNumber: string; status?: string }>>([]);
+    const [loadingSerials, setLoadingSerials] = useState<boolean>(false);
+    const [serialInputText, setSerialInputText] = useState<string>('');
+    const [isAssigning, setIsAssigning] = useState<boolean>(false);
+
     // Fetch spare parts (server-side pagination & filtering)
     const fetchParts = useCallback(async () => {
         setLoading(true);
@@ -107,6 +115,94 @@ export default function SparePartsList() {
         setSelectedPart(part);
         setNewStatus(String(part.status));
         setIsStatusModalOpen(true);
+    };
+
+    // Open Assign Serial Modal
+    const handleOpenAssignSerials = async (part: SparePartItem) => {
+        setAssignPart(part);
+        setSerialInputText((part.serialNumbers || []).join('\n'));
+        setAvailableSerials([]);
+        setIsAssignModalOpen(true);
+        if (!part.productId) return;
+        setLoadingSerials(true);
+        try {
+            const list = await adminWarrantyService.getAvailableInStockSerials(part.productId);
+            setAvailableSerials(list);
+        } catch (err: any) {
+            addToast({
+                type: 'warning',
+                title: 'Không tải được serial sẵn kho',
+                message: err?.message || 'Bạn vẫn có thể nhập serial thủ công',
+            });
+        } finally {
+            setLoadingSerials(false);
+        }
+    };
+
+    const handleAppendSerial = (serial: string) => {
+        const clean = serial.trim();
+        if (!clean) return;
+        const current = serialInputText
+            .split(/[\n,;]+/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+        if (current.includes(clean)) return;
+        if (assignPart && current.length >= assignPart.quantity) {
+            addToast({
+                type: 'warning',
+                title: 'Đủ số lượng',
+                message: `Linh kiện này chỉ cần gán tối đa ${assignPart.quantity} serial`,
+            });
+            return;
+        }
+        setSerialInputText([...current, clean].join('\n'));
+    };
+
+    const handleConfirmAssignSerials = async () => {
+        if (!assignPart) return;
+        const serialNumbers = Array.from(
+            new Set(
+                serialInputText
+                    .split(/[\n,;]+/)
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+            ),
+        );
+        if (serialNumbers.length === 0) {
+            addToast({ type: 'warning', title: 'Thiếu serial', message: 'Vui lòng nhập hoặc chọn ít nhất 1 serial' });
+            return;
+        }
+        if (serialNumbers.length !== assignPart.quantity) {
+            addToast({
+                type: 'warning',
+                title: 'Số lượng chưa khớp',
+                message: `Cần gán đúng ${assignPart.quantity} serial (hiện có ${serialNumbers.length})`,
+            });
+            return;
+        }
+        setIsAssigning(true);
+        try {
+            await adminWarrantyService.assignSerialsToPart(
+                assignPart.warrantyRequestId,
+                assignPart.id,
+                serialNumbers,
+            );
+            addToast({
+                type: 'success',
+                title: 'Đã gán Serial xuất kho',
+                message: `Đã gán ${serialNumbers.length} serial cho phiếu ${assignPart.requestCode}`,
+            });
+            setIsAssignModalOpen(false);
+            await fetchParts();
+        } catch (error: any) {
+            addToast({
+                type: 'error',
+                title: 'Lỗi gán serial',
+                message: error.message || 'Không thể gán serial cho linh kiện',
+            });
+        } finally {
+            setIsAssigning(false);
+        }
     };
 
     // Update Status
@@ -283,20 +379,37 @@ export default function SparePartsList() {
             key: 'actions',
             header: 'Thao tác',
             align: 'right',
-            render: (item) => (
-                <AdminActionDropdown
-                    actions={[
-                        {
-                            key: 'change-status',
-                            label: 'Đổi trạng thái linh kiện',
-                            icon: RefreshCw,
-                            variant: 'primary',
-                            highlight: true,
-                            onClick: () => handleOpenStatus(item),
-                        },
-                    ]}
-                />
-            ),
+            render: (item) => {
+                const canAssignSerial =
+                    item.productId != null &&
+                    (item.status === 'PENDING' || item.status === 'RESERVED' || item.status === 0 || item.status === 1);
+                return (
+                    <AdminActionDropdown
+                        actions={[
+                            ...(canAssignSerial
+                                ? [
+                                      {
+                                          key: 'assign-serials',
+                                          label: 'Gán Serial xuất kho',
+                                          icon: Barcode,
+                                          variant: 'primary' as const,
+                                          highlight: true,
+                                          onClick: () => handleOpenAssignSerials(item),
+                                      },
+                                  ]
+                                : []),
+                            {
+                                key: 'change-status',
+                                label: 'Đổi trạng thái linh kiện',
+                                icon: RefreshCw,
+                                variant: 'primary',
+                                highlight: !canAssignSerial,
+                                onClick: () => handleOpenStatus(item),
+                            },
+                        ]}
+                    />
+                );
+            },
         },
     ];
 
@@ -496,6 +609,65 @@ export default function SparePartsList() {
                                 ]}
                             />
                         </div>
+                    </div>
+                </div>
+            </AdminModal>
+
+            {/* Assign Serial Modal */}
+            <AdminModal
+                isOpen={isAssignModalOpen}
+                onClose={() => !isAssigning && setIsAssignModalOpen(false)}
+                title="Gán Serial xuất kho bảo hành / đổi 1:1"
+                description={
+                    assignPart
+                        ? `Phiếu ${assignPart.requestCode} — ${assignPart.productName} (Cần ${assignPart.quantity} serial)`
+                        : undefined
+                }
+                size="md"
+                footer={
+                    <AdminModalFooter
+                        cancelText="Hủy"
+                        onCancel={() => setIsAssignModalOpen(false)}
+                        onSubmit={handleConfirmAssignSerials}
+                        submitText={isAssigning ? 'Đang gán...' : 'Xác nhận xuất kho'}
+                        isSubmitting={isAssigning}
+                    />
+                }
+            >
+                <div className="space-y-4">
+                    <div>
+                        <AdminLabel>Chọn nhanh Serial IN_STOCK trong kho</AdminLabel>
+                        {loadingSerials ? (
+                            <p className="text-xs text-slate-500 py-2">Đang tải danh sách serial sẵn kho...</p>
+                        ) : availableSerials.length > 0 ? (
+                            <AdminSelect
+                                value=""
+                                onChange={(e) => handleAppendSerial(e.target.value)}
+                                options={[
+                                    { label: `-- Chọn serial sẵn kho (${availableSerials.length}) --`, value: '' },
+                                    ...availableSerials.map((s) => ({
+                                        label: s.serialNumber,
+                                        value: s.serialNumber,
+                                    })),
+                                ]}
+                            />
+                        ) : (
+                            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
+                                Không tìm thấy serial IN_STOCK khả dụng hoặc chưa có tồn kho cho sản phẩm này.
+                            </p>
+                        )}
+                    </div>
+                    <div>
+                        <AdminLabel required>
+                            Danh sách Serial gán (mỗi serial 1 dòng hoặc phân tách dấu phẩy — cần đúng {assignPart?.quantity ?? 1} serial)
+                        </AdminLabel>
+                        <textarea
+                            rows={4}
+                            value={serialInputText}
+                            onChange={(e) => setSerialInputText(e.target.value)}
+                            placeholder="VD: SN-NEW-001"
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:border-blue-500 focus:outline-none"
+                        />
                     </div>
                 </div>
             </AdminModal>

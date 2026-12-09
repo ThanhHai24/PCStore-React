@@ -447,12 +447,22 @@ export const supplierReturnService = {
     if (supplierId && supplierId !== 'ALL' && Number(supplierId) > 0) {
       return this.getAvailableSerialsForSupplier(Number(supplierId));
     }
-    const res = await this.getPendingReturnSerials({
-      page: 0,
-      size: 100,
-      supplierId,
-      status: 'PENDING_RETURN',
-    });
-    return res.items;
+    const [pendingRes, defectiveRes] = await Promise.all([
+      this.getPendingReturnSerials({ page: 0, size: 100, supplierId, status: 'PENDING_RETURN' }),
+      this.getPendingReturnSerials({ page: 0, size: 100, supplierId, status: 'DEFECTIVE' }).catch(() => ({
+        items: [],
+        totalElements: 0,
+        totalPages: 1,
+      })),
+    ]);
+    const seen = new Set<number>();
+    const merged: DefectiveSerialCandidate[] = [];
+    for (const item of [...defectiveRes.items, ...pendingRes.items]) {
+      if (!seen.has(item.serialId)) {
+        seen.add(item.serialId);
+        merged.push(item);
+      }
+    }
+    return merged;
   },
 };

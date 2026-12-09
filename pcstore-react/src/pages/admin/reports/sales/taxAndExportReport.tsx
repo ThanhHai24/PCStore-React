@@ -405,7 +405,7 @@ export default function TaxAndExportReportPage() {
             <thead className="bg-slate-50 text-slate-500 text-[11px] font-semibold border-b border-slate-200">
               <tr>
                 <th className="py-2.5 px-4 whitespace-nowrap">Hóa đơn &amp; Ngày lập</th>
-                <th className="py-2.5 px-4 whitespace-nowrap">Mã đơn hàng</th>
+                <th className="py-2.5 px-4 whitespace-nowrap">Mã đơn / Phiếu BH</th>
                 <th className="py-2.5 px-4 whitespace-nowrap">Khách hàng</th>
                 <th className="py-2.5 px-4 text-right whitespace-nowrap">Tổng tiền</th>
                 <th className="py-2.5 px-4 text-right whitespace-nowrap">Chiết khấu</th>
@@ -426,7 +426,14 @@ export default function TaxAndExportReportPage() {
                       </div>
                     </td>
                     <td className="py-3 px-4 font-medium text-slate-900 whitespace-nowrap">
-                      {inv.orderCode}
+                      <span>{inv.orderCode}</span>
+                      {(inv.sourceType === 'WARRANTY' ||
+                        Boolean(inv.warrantyRequestId) ||
+                        (inv.orderCode || '').startsWith('WR-')) && (
+                        <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-medium">
+                          BH
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <div className="font-medium text-slate-900 max-w-[180px] truncate" title={inv.customerName}>

@@ -62,9 +62,11 @@ export interface CustomerWarrantyLookupResponse {
   totalRequests?: number;
   policies?: BackendWarrantyPolicyItem[];
   timeline?: BackendWarrantyTimelineItem[];
+  retiredByExchange?: boolean;
+  currentActiveSerialNumber?: string | null;
 }
 
-export type WarrantyLookupStatus = ProductWarrantyStatus | 'VOIDED';
+export type WarrantyLookupStatus = ProductWarrantyStatus;
 
 export interface WarrantyPolicyDetail {
   warrantyId?: number;
@@ -115,6 +117,8 @@ export interface WarrantyLookupResult {
   // Service history
   totalRequests: number;
   timeline: WarrantyTimelineEvent[];
+  retiredByExchange: boolean;
+  currentActiveSerialNumber?: string;
 }
 
 export type WarrantyLookupErrorKind = 'VALIDATION' | 'NOT_FOUND' | 'SERVER' | 'NETWORK';
@@ -134,14 +138,19 @@ export class WarrantyLookupError extends Error {
 function normalizeWarrantyStatus(
   rawStatus?: string | null,
   active?: boolean,
-  remainingDays?: number
+  remainingDays?: number,
+  hasWarrantyDates = true
 ): WarrantyLookupStatus {
   const upper = (rawStatus || '').trim().toUpperCase();
+  if (upper === 'NO_WARRANTY' || upper === 'UNACTIVATED' || upper === 'NONE') {
+    return 'NO_WARRANTY';
+  }
   if (upper === 'VOIDED' || upper === 'VOID') return 'VOIDED';
   if (upper === 'EXPIRED') return 'EXPIRED';
   if (upper === 'EXPIRING_SOON') return 'EXPIRING_SOON';
   if (upper === 'ACTIVE') return 'ACTIVE';
 
+  if (!hasWarrantyDates && active === false) return 'NO_WARRANTY';
   if (active === false) return 'VOIDED';
   if (typeof remainingDays === 'number') {
     if (remainingDays <= 0) return 'EXPIRED';
@@ -181,6 +190,16 @@ function computeDateMetrics(
     remainingDays = Math.max(0, Math.ceil(remainingMs / (1000 * 60 * 60 * 24)));
   }
 
+  if (durationDays <= 0 && !hasValidRange) {
+    return {
+      durationDays: 0,
+      durationMonths: 0,
+      remainingDays: 0,
+      usedDays: 0,
+      progressPercent: 0,
+    };
+  }
+
   const safeTotal = Math.max(1, durationDays || remainingDays || 1);
   const usedDays = Math.max(0, Math.min(safeTotal, safeTotal - remainingDays));
   const progressPercent = Math.min(100, Math.max(0, Math.round((remainingDays / safeTotal) * 100)));
@@ -205,14 +224,17 @@ function mapTimelineType(rawType?: string | null): WarrantyTimelineEvent['type']
     upper === 'PARTS' ||
     upper === 'REPAIR' ||
     upper === 'COMPLETE' ||
-    upper === 'REJECT'
+    upper === 'REJECT' ||
+    upper === 'REJECTED' ||
+    upper === 'EXPIRED' ||
+    upper === 'VOIDED'
   ) {
     return upper;
   }
   if (upper === 'REQUEST_CREATE' || upper === 'REQUEST_CREATED') return 'INTAKE';
   if (upper === 'DIAGNOSIS') return 'INSPECTION';
   if (upper === 'PART_REPLACE' || upper === 'SERIAL_REPLACED') return 'PARTS';
-  if (upper === 'VOID' || upper === 'VOIDED') return 'REJECT';
+  if (upper === 'VOID') return 'VOIDED';
   return 'WARRANTY_ACTIVE';
 }
 
@@ -311,15 +333,22 @@ export const warrantyLookupService = {
       data.remainingDays
     );
 
+    const hasWarrantyDates = Boolean(data.warrantyStartDate || data.warrantyEndDate);
     const warrantyStatus = normalizeWarrantyStatus(
       data.status,
       data.active,
-      metrics.remainingDays
+      metrics.remainingDays,
+      hasWarrantyDates
     );
 
     const policies: WarrantyPolicyDetail[] = (data.policies || []).map((p) => {
       const pMetrics = computeDateMetrics(p.startDate, p.endDate, p.durationDays, p.remainingDays);
-      const pStatus = normalizeWarrantyStatus(p.status, p.active, pMetrics.remainingDays);
+      const pStatus = normalizeWarrantyStatus(
+        p.status,
+        p.active,
+        pMetrics.remainingDays,
+        Boolean(p.startDate || p.endDate)
+      );
       return {
         warrantyId: p.warrantyId,
         policyId: p.policyId,
@@ -339,9 +368,11 @@ export const warrantyLookupService = {
     const policyName =
       data.policyName?.trim() ||
       primaryPolicy?.policyName ||
-      (metrics.durationMonths > 0
-        ? `Bảo hành chính hãng ${metrics.durationMonths} tháng`
-        : 'Bảo hành chính hãng');
+      (warrantyStatus === 'NO_WARRANTY'
+        ? 'Không có bảo hành được kích hoạt'
+        : metrics.durationMonths > 0
+          ? `Bảo hành chính hãng ${metrics.durationMonths} tháng`
+          : 'Bảo hành chính hãng');
     const policyDescription = primaryPolicy?.policyDescription;
 
     const timeline: WarrantyTimelineEvent[] = (data.timeline || []).map((ev, idx) => ({
@@ -388,6 +419,8 @@ export const warrantyLookupService = {
       maskedCustomerPhone: data.maskedCustomerPhone?.trim() || undefined,
       totalRequests: data.totalRequests ?? 0,
       timeline,
+      retiredByExchange: Boolean(data.retiredByExchange),
+      currentActiveSerialNumber: data.currentActiveSerialNumber?.trim() || undefined,
     };
   },
 

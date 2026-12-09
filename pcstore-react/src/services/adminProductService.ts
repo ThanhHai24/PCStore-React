@@ -53,7 +53,8 @@ export const adminProductService = {
       query.set('status', String(params.status));
     }
     if (params.productType !== undefined && params.productType !== '' && params.productType !== 'ALL') {
-      query.set('productType', String(params.productType));
+      const normalizedType = String(params.productType).toUpperCase() === 'PC' ? 'PC' : 'OTHER';
+      query.set('productType', normalizedType);
     }
     if (params.brandId !== undefined && params.brandId !== '' && params.brandId !== 'ALL') {
       query.set('brandId', String(params.brandId));
@@ -100,12 +101,18 @@ export const adminProductService = {
   },
 
   async createProduct(data: ProductCreateRequest): Promise<ProductResponse> {
+    const payload = {
+      ...data,
+      productType: data.productType
+        ? (String(data.productType).toUpperCase() === 'PC' ? 'PC' : 'OTHER')
+        : undefined,
+    };
     const response = await fetchWithAuth(API_ENDPOINTS.ADMIN.PRODUCTS, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(data),
+      body: JSON.stringify(payload),
     });
 
     return handleResponse<ProductResponse>(response);

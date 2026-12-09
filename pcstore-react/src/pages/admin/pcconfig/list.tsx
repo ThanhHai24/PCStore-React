@@ -1156,7 +1156,6 @@ export default function PCConfigList() {
                 code: editForm.sku.trim().toUpperCase(),
                 slug: editForm.slug.trim() || generateSlug(editForm.name),
                 price: Number(editForm.price) || 0,
-                productType: 'PC',
                 status: editForm.status,
                 imageUrl: combinedImageUrl,
                 brandId: brandIdNum,

@@ -4,12 +4,13 @@ import type { ProductSerialStatus } from './adminGoodsReceipt';
  * Trạng thái của Phiếu hoàn trả hàng tới Nhà Cung Cấp
  */
 export type SupplierReturnStatus =
-  | 'WAITING_PACK'       // Giai đoạn 1: Chờ đóng gói hoàn hàng
-  | 'WAITING_HANDOVER'   // Giai đoạn 2: Chờ bàn giao ĐVVC (kho đã đóng gói xong)
-  | 'HANDED_OVER'       // Giai đoạn 2->3: Đã bàn giao tới ĐVVC / Đang vận chuyển
-  | 'DELIVERED_SUPPLIER'// Giai đoạn 3->4: Đã giao tới Nhà cung cấp (Chờ đối soát)
-  | 'COMPLETED'         // Giai đoạn 4: Đã trả về NCC thành công (Hoàn tất quy trình)
-  | 'CANCELLED';        // Hủy đơn hoàn hàng
+  | 'WAITING_PACK'          // Giai đoạn 1: Chờ đóng gói hoàn hàng (BE: PENDING)
+  | 'WAITING_HANDOVER'      // Giai đoạn 2: Chờ bàn giao ĐVVC (kho đã đóng gói xong)
+  | 'HANDED_OVER'           // Giai đoạn 2->3: Đã bàn giao tới ĐVVC / Đang vận chuyển (BE: DELIVERING)
+  | 'DELIVERED_SUPPLIER'    // Giai đoạn 3->4: Đã giao tới Nhà cung cấp (Chờ đối soát)
+  | 'COMPLETED'             // Giai đoạn 4: Đã trả về NCC thành công (BE: COMPLETED)
+  | 'RETURNED_TO_WAREHOUSE' // Giao trả NCC thất bại, hàng đã hoàn về kho (BE: RETURNED - terminal)
+  | 'CANCELLED';            // Hủy đơn hoàn hàng (BE: CANCELLED)
 
 /**
  * Hình thức xử lý hoàn hàng / bồi hoàn mong muốn

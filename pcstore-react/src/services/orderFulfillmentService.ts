@@ -555,13 +555,19 @@ export const orderFulfillmentService = {
     }
   ): Promise<OrderFulfillmentRecord> {
     // 1. Tạo hoặc cập nhật vận đơn thật trên Backend (/api/deliveries)
+    // Khi tạo vận đơn mới, BE OrderDeliveryHandler tự động chuyển đơn sang DELIVERING & serial sang DELIVERING
     const existingDelivery = await deliveryService.getDeliveryByResource('ORDER', orderId);
+    let updatedOrder: OrderResponse;
     if (existingDelivery) {
       await deliveryService.updateDeliveryMetadata(existingDelivery.id, {
         carrierName: payload.carrierName,
         trackingCode: payload.trackingNumber,
         shippingFee: payload.shippingFee ?? 0,
       });
+      updatedOrder = await adminOrderService.getOrderById(orderId);
+      if (updatedOrder.status !== 'DELIVERING') {
+        updatedOrder = await adminOrderService.handoverToCarrier(orderId);
+      }
     } else {
       await deliveryService.createDelivery({
         resourceType: 'ORDER',
@@ -570,10 +576,8 @@ export const orderFulfillmentService = {
         trackingCode: payload.trackingNumber,
         shippingFee: payload.shippingFee ?? 0,
       });
+      updatedOrder = await adminOrderService.getOrderById(orderId);
     }
-
-    // 2. Đồng bộ trạng thái bàn giao trên đơn hàng (POST /api/orders/{id}/handover)
-    const updatedOrder = await adminOrderService.handoverToCarrier(orderId);
     const baseRecord = this.ensureFulfillmentRecord(updatedOrder);
     const now = new Date().toISOString();
 

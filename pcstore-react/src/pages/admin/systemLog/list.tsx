@@ -105,6 +105,7 @@ const MODULE_LABELS: Record<SystemLogModule, string> = {
 const ROLE_LABELS: Record<string, string> = {
     ADMIN: 'Quản trị viên',
     MANAGER: 'Quản lý',
+    CUSTOMER: 'Khách hàng',
     STAFF_SALES: 'NV Bán hàng',
     STAFF_WAREHOUSE: 'Thủ kho',
     STAFF_TECH: 'Kỹ thuật viên',
@@ -327,50 +328,33 @@ export default function SystemLogList() {
     };
 
     const handleConfirmDeleteSingle = () => {
-        if (!logToDelete) return;
-        systemLogService.deleteLog(logToDelete.id);
-        if (detailLog?.id === logToDelete.id) {
-            setIsDetailModalOpen(false);
-            setDetailLog(null);
-        }
         setIsDeleteSingleModalOpen(false);
         setLogToDelete(null);
-        loadLogs();
         addToast({
-            type: 'success',
-            title: 'Đã xóa bản ghi',
-            message: `Đã xóa nhật ký "${logToDelete.id}" khỏi hệ thống.`,
+            type: 'warning',
+            title: 'Nhật ký chỉ đọc',
+            message: 'Nhật ký kiểm toán trên máy chủ là bất biến (read-only) và không thể xóa từ giao diện.',
         });
     };
 
     // Batch delete
     const handleConfirmBatchDelete = () => {
-        if (selectedLogIds.length === 0) return;
-        const count = systemLogService.deleteLogs(selectedLogIds);
         setSelectedLogIds([]);
         setIsBatchDeleteModalOpen(false);
-        loadLogs();
         addToast({
-            type: 'success',
-            title: 'Xóa hàng loạt thành công',
-            message: `Đã xóa ${count} bản ghi nhật ký được chọn.`,
+            type: 'warning',
+            title: 'Nhật ký chỉ đọc',
+            message: 'Nhật ký kiểm toán trên máy chủ là bất biến (read-only) và không thể xóa hàng loạt.',
         });
     };
 
     // Purge logs
     const handleConfirmPurge = () => {
-        const olderDays = purgeOlderThanDays ? parseInt(purgeOlderThanDays, 10) : undefined;
-        const deletedCount = systemLogService.purgeLogs({
-            olderThanDays: olderDays,
-            level: purgeLevel === 'ALL' ? undefined : purgeLevel,
-        });
-
         setIsPurgeModalOpen(false);
-        loadLogs();
         addToast({
-            type: 'success',
-            title: 'Dọn dẹp thành công',
-            message: `Đã dọn dẹp ${deletedCount} bản ghi nhật ký.`,
+            type: 'warning',
+            title: 'Nhật ký chỉ đọc',
+            message: 'Hệ thống backend quản lý lưu trữ nhật ký tự động và không hỗ trợ dọn dẹp từ client.',
         });
     };
 
@@ -1175,11 +1159,10 @@ export default function SystemLogList() {
                                     { label: 'Tất cả vai trò', value: '' },
                                     { label: 'Quản trị viên (ADMIN)', value: 'ADMIN' },
                                     { label: 'Quản lý (MANAGER)', value: 'MANAGER' },
+                                    { label: 'Khách hàng (CUSTOMER)', value: 'CUSTOMER' },
                                     { label: 'NV Bán hàng (STAFF_SALES)', value: 'STAFF_SALES' },
                                     { label: 'Thủ kho (STAFF_WAREHOUSE)', value: 'STAFF_WAREHOUSE' },
                                     { label: 'Kỹ thuật viên (STAFF_TECH)', value: 'STAFF_TECH' },
-                                    { label: 'Hệ thống (SYSTEM)', value: 'SYSTEM' },
-                                    { label: 'Khách (GUEST)', value: 'GUEST' },
                                 ]}
                             />
                         </div>

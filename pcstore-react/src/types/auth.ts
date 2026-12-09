@@ -5,7 +5,7 @@ export interface User {
   fullName: string;
   phone?: string | null;
   avatar?: string | null;
-  role: 'CUSTOMER' | 'ADMIN' | 'STAFF' | 'MANAGER' | 'STAFF_WAREHOUSE' | 'STAFF_SALES' | 'STAFF_TECH' | string;
+  role: 'CUSTOMER' | 'ADMIN' | 'MANAGER' | 'STAFF_WAREHOUSE' | 'STAFF_SALES' | 'STAFF_TECH' | string;
   status?: 'ACTIVE' | 'INACTIVE' | 'BANNED' | string;
   createdAt?: string;
   updatedAt?: string;
@@ -22,6 +22,9 @@ export interface RegisterPayload {
   email: string;
   password: string;
   fullName: string;
+  phoneNumber?: string;
+  address?: string;
+  /** @deprecated Use phoneNumber instead */
   phone?: string;
 }
 
@@ -53,5 +56,8 @@ export interface AuthResponse {
 export const AUTH_ROLES = {
   CUSTOMER: 'CUSTOMER',
   ADMIN: 'ADMIN',
-  STAFF: 'STAFF',
+  MANAGER: 'MANAGER',
+  STAFF_WAREHOUSE: 'STAFF_WAREHOUSE',
+  STAFF_SALES: 'STAFF_SALES',
+  STAFF_TECH: 'STAFF_TECH',
 } as const;

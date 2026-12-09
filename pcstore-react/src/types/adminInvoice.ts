@@ -3,11 +3,12 @@ export type InvoiceStatus = 'PENDING' | 'PAID' | 'CANCELED';
 export type InvoiceType = 'RETAIL' | 'VAT_COMPANY';
 
 export type InvoicePaymentMethod =
-    | 'VNPAY'
+    | 'ZALOPAY'
+    | 'COD'
     | 'BANK_TRANSFER'
     | 'CASH'
     | 'CARD'
-    | 'COD';
+    | 'VNPAY';
 
 export type EInvoiceSyncStatus = 'ISSUED' | 'DRAFT' | 'CANCELLED';
 

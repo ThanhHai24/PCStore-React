@@ -42,6 +42,8 @@ export interface CustomerWarrantyLookupResponse {
   replacementSerial?: boolean;
   originalSerialNumber?: string | null;
   replacedInRequestCode?: string | null;
+  retiredByExchange?: boolean;
+  currentActiveSerialNumber?: string | null;
   productId?: number;
   productName?: string | null;
   productCode?: string | null;
@@ -138,7 +140,7 @@ function normalizeWarrantyStatus(
 ): WarrantyLookupStatus {
   const upper = (rawStatus || '').trim().toUpperCase();
   if (upper === 'VOIDED' || upper === 'VOID') return 'VOIDED';
-  if (upper === 'EXPIRED') return 'EXPIRED';
+  if (upper === 'EXPIRED' || upper === 'NO_WARRANTY') return 'EXPIRED';
   if (upper === 'EXPIRING_SOON') return 'EXPIRING_SOON';
   if (upper === 'ACTIVE') return 'ACTIVE';
 
@@ -400,7 +402,29 @@ export const warrantyLookupService = {
     page?: number;
     size?: number;
   } = {}): Promise<{
-    content: Record<string, unknown>[];
+    content: Array<{
+      warrantyId: number;
+      orderId: number;
+      orderCode: string;
+      purchaseDate?: string | null;
+      serialNumber: string;
+      currentSerialNumber?: string | null;
+      productId: number;
+      productName: string;
+      productCode: string;
+      productImageUrl?: string | null;
+      brandName?: string | null;
+      categoryName?: string | null;
+      policyId: number;
+      policyName: string;
+      durationDays: number;
+      startDate: string;
+      endDate: string;
+      active: boolean;
+      status: string;
+      remainingDays: number;
+      requestsCount: number;
+    }>;
     totalElements: number;
     totalPages: number;
     pageNumber: number;
@@ -421,6 +445,45 @@ export const warrantyLookupService = {
       const errData = await res.json().catch(() => null);
       throw new Error(
         errData?.detail || errData?.message || `Không thể tải danh sách bảo hành (${res.status})`
+      );
+    }
+    return res.json();
+  },
+
+  /**
+   * Tra cứu bảo hành đã kích hoạt theo đơn hàng (GET /api/warranties?orderId=...)
+   */
+  async getWarrantiesByOrder(orderId: number | string): Promise<Array<Record<string, unknown>>> {
+    const res = await fetchWithAuth(API_ENDPOINTS.WARRANTIES.BY_ORDER(orderId), {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      throw new Error(
+        errData?.detail || errData?.message || `Không thể tải bảo hành của đơn #${orderId} (${res.status})`
+      );
+    }
+    return res.json();
+  },
+
+  /**
+   * Gửi yêu cầu tiếp nhận bảo hành (POST /api/warranty-requests)
+   */
+  async createWarrantyRequest(payload: {
+    warrantyId: number;
+    customerId: number;
+    issueDescription: string;
+  }): Promise<Record<string, unknown>> {
+    const res = await fetchWithAuth(API_ENDPOINTS.WARRANTIES.REQUESTS, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      throw new Error(
+        errData?.detail || errData?.message || `Không thể tạo yêu cầu bảo hành (${res.status})`
       );
     }
     return res.json();

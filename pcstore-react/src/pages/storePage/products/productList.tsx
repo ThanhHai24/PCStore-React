@@ -239,7 +239,9 @@ export const StoreProductList: React.FC = () => {
 
     const activeBrands =
       brandsRes.status === 'fulfilled' && brandsRes.value?.content
-        ? brandsRes.value.content.filter((b) => b.status !== 0 && !b.isDeleted)
+        ? brandsRes.value.content.filter(
+            (b) => b.status !== 0 && String(b.status).toUpperCase() !== 'INACTIVE' && !b.isDeleted
+          )
         : [];
 
     const totalActive =

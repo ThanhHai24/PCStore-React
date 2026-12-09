@@ -57,17 +57,31 @@ interface BackendAvailableSerialResponse {
   receiptDate?: string | null;
 }
 
-function mapBackendStatusToUI(status: BackendPurchaseReturnResponse['status']): SupplierReturnStatus {
+// Track packed state for PENDING orders in-session so UI doesn't immediately revert to WAITING_PACK on reload
+const packedOrdersSessionMap = new Map<
+  string,
+  { warehouseStaff: string; warehouseNotes?: string; packedAt: string }
+>();
+
+function mapBackendStatusToUI(
+  status: BackendPurchaseReturnResponse['status'],
+  orderId?: string | number
+): SupplierReturnStatus {
   const s = String(status).toUpperCase();
   if (s === '1' || s === 'DELIVERING') return 'HANDED_OVER';
   if (s === '2' || s === 'COMPLETED') return 'COMPLETED';
   if (s === '3' || s === 'CANCELLED') return 'CANCELLED';
-  if (s === '4' || s === 'RETURNED') return 'DELIVERED_SUPPLIER';
+  // BE RETURNED(4) = giao thất bại, hoàn hàng về lại kho (trạng thái kết thúc)
+  if (s === '4' || s === 'RETURNED') return 'RETURNED_TO_WAREHOUSE';
+  if (orderId !== undefined && packedOrdersSessionMap.has(String(orderId))) {
+    return 'WAITING_HANDOVER';
+  }
   return 'WAITING_PACK';
 }
 
 function mapBackendToUI(raw: BackendPurchaseReturnResponse): SupplierReturnOrder {
-  const uiStatus = mapBackendStatusToUI(raw.status);
+  const uiStatus = mapBackendStatusToUI(raw.status, raw.id);
+  const packedMeta = packedOrdersSessionMap.get(String(raw.id));
   const items: SupplierReturnItem[] = (raw.items || []).map((it) => ({
     id: String(it.id),
     serialId: it.productSerialId,
@@ -79,6 +93,7 @@ function mapBackendToUI(raw: BackendPurchaseReturnResponse): SupplierReturnOrder
     defectReason: raw.reason || 'Lỗi kỹ thuật / hoàn trả NCC',
     goodsReceiptCode: it.receiptCode || undefined,
     isPacked: uiStatus !== 'WAITING_PACK',
+    packedAt: packedMeta?.packedAt,
   }));
 
   return {
@@ -93,6 +108,7 @@ function mapBackendToUI(raw: BackendPurchaseReturnResponse): SupplierReturnOrder
     resolution: 'REPLACE',
     returnReasonGeneral: raw.reason || '',
     managerNotes: raw.description || undefined,
+    warehouseNotes: packedMeta?.warehouseNotes,
     items,
     totalQuantity: raw.totalItems ?? items.length,
     totalEstimatedValue: raw.totalAmount ?? items.reduce((sum, i) => sum + i.productPrice, 0),
@@ -122,9 +138,30 @@ export const supplierReturnService = {
   /**
    * Lấy danh sách phiếu hoàn hàng từ Backend GET /api/purchase-returns kèm thông tin vận đơn /api/deliveries
    */
-  async getOrders(): Promise<SupplierReturnOrder[]> {
+  async getOrders(params?: {
+    keyword?: string;
+    status?: string;
+    supplierId?: number | string;
+    fromDate?: string;
+    toDate?: string;
+    page?: number;
+    size?: number;
+    sort?: string;
+  }): Promise<SupplierReturnOrder[]> {
+    const query = new URLSearchParams();
+    query.set('page', String(params?.page ?? 0));
+    query.set('size', String(params?.size ?? 100));
+    query.set('sort', params?.sort || 'createdDate,DESC');
+    if (params?.keyword?.trim()) query.set('keyword', params.keyword.trim());
+    if (params?.status && params.status !== 'ALL') query.set('status', params.status);
+    if (params?.supplierId !== undefined && params.supplierId !== '' && params.supplierId !== 'ALL') {
+      query.set('supplierId', String(params.supplierId));
+    }
+    if (params?.fromDate) query.set('fromDate', params.fromDate);
+    if (params?.toDate) query.set('toDate', params.toDate);
+
     const [res, deliveryPage] = await Promise.all([
-      fetchWithAuth(`${API_ENDPOINTS.ADMIN.PURCHASE_RETURNS}?page=0&size=100&sort=createdDate,DESC`),
+      fetchWithAuth(`${API_ENDPOINTS.ADMIN.PURCHASE_RETURNS}?${query.toString()}`),
       deliveryService
         .getDeliveries({ resourceType: 'PURCHASE_RETURN', page: 0, size: 100 })
         .catch(() => null),
@@ -164,6 +201,92 @@ export const supplierReturnService = {
     }
     const raw: BackendPurchaseReturnResponse = await res.json();
     return mapBackendToUI(raw);
+  },
+
+  /**
+   * Tra cứu nhanh phiếu hoàn trả theo mã code (GET /api/purchase-returns/by-code/{code})
+   */
+  async getOrderByCode(code: string): Promise<SupplierReturnOrder> {
+    const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.PURCHASE_RETURN_BY_CODE(code));
+    if (!res.ok) {
+      throw new Error(await parseErrorMessage(res, `Không tìm thấy phiếu hoàn trả ${code}`));
+    }
+    const raw: BackendPurchaseReturnResponse = await res.json();
+    return mapBackendToUI(raw);
+  },
+
+  /**
+   * Cập nhật phiếu hoàn trả khi ở trạng thái PENDING (PUT /api/purchase-returns/{id})
+   */
+  async updateOrder(
+    id: string | number,
+    payload: {
+      code?: string;
+      name?: string;
+      supplierId?: number;
+      reason?: string;
+      description?: string;
+      returnDate?: string;
+      serialNumbers?: string[];
+      productSerialIds?: number[];
+    }
+  ): Promise<SupplierReturnOrder> {
+    const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.PURCHASE_RETURN_DETAIL(id), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      throw new Error(await parseErrorMessage(res, `Không thể cập nhật phiếu hoàn trả #${id}`));
+    }
+    return mapBackendToUI(await res.json());
+  },
+
+  /**
+   * Hủy phiếu hoàn trả (PATCH /api/purchase-returns/{id}/status -> CANCELLED)
+   */
+  async cancelOrder(id: string | number, note?: string): Promise<SupplierReturnOrder> {
+    const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.PURCHASE_RETURN_STATUS(id), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'CANCELLED', note: note?.trim() || undefined }),
+    });
+    if (!res.ok) {
+      throw new Error(await parseErrorMessage(res, `Không thể hủy phiếu hoàn trả #${id}`));
+    }
+    return mapBackendToUI(await res.json());
+  },
+
+  /**
+   * Xóa phiếu hoàn trả ở trạng thái PENDING (DELETE /api/purchase-returns/{id})
+   */
+  async deleteOrder(id: string | number): Promise<void> {
+    const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.PURCHASE_RETURN_DETAIL(id), {
+      method: 'DELETE',
+    });
+    if (!res.ok) {
+      throw new Error(await parseErrorMessage(res, `Không thể xóa phiếu hoàn trả #${id}`));
+    }
+  },
+
+  /**
+   * Kiểm tra nhanh tính hợp lệ serial khi quét barcode (GET /api/purchase-returns/validate-serial)
+   */
+  async validateSerial(
+    supplierId: number | string,
+    serialNumber: string
+  ): Promise<BackendAvailableSerialResponse> {
+    const query = new URLSearchParams({
+      supplierId: String(supplierId),
+      serialNumber: serialNumber.trim(),
+    });
+    const res = await fetchWithAuth(
+      `${API_ENDPOINTS.ADMIN.PURCHASE_RETURN_VALIDATE_SERIAL}?${query.toString()}`
+    );
+    if (!res.ok) {
+      throw new Error(await parseErrorMessage(res, `Serial "${serialNumber}" không hợp lệ để hoàn trả`));
+    }
+    return res.json();
   },
 
   /**
@@ -208,23 +331,24 @@ export const supplierReturnService = {
   },
 
   /**
-   * GIAI ĐOẠN 2: Xác nhận đóng gói (chuyển sang sẵn sàng bàn giao ĐVVC)
+   * GIAI ĐOẠN 2: Xác nhận đóng gói (lưu trạng thái đã đóng gói trong phiên chờ bàn giao ĐVVC; BE chỉ có trạng thái PENDING -> DELIVERING)
    */
   async confirmPacking(
     orderId: string,
     input: { warehouseStaff: string; warehouseNotes?: string; packedItemIds: string[] }
   ): Promise<SupplierReturnOrder> {
+    packedOrdersSessionMap.set(String(orderId), {
+      warehouseStaff: input.warehouseStaff,
+      warehouseNotes: input.warehouseNotes,
+      packedAt: new Date().toISOString(),
+    });
     const order = await this.getOrderById(orderId);
-    if (order.status === 'WAITING_PACK') {
-      return {
-        ...order,
-        status: 'WAITING_HANDOVER',
-        warehouseStaff: input.warehouseStaff,
-        warehouseNotes: input.warehouseNotes,
-        items: order.items.map((it) => ({ ...it, isPacked: true })),
-      };
-    }
-    return order;
+    return {
+      ...order,
+      status: order.status === 'WAITING_PACK' ? 'WAITING_HANDOVER' : order.status,
+      warehouseNotes: input.warehouseNotes,
+      items: order.items.map((it) => ({ ...it, isPacked: true })),
+    };
   },
 
   /**
@@ -307,16 +431,29 @@ export const supplierReturnService = {
   },
 
   /**
-   * GIAI ĐOẠN 4: Xác nhận hoàn tất (PATCH /api/purchase-returns/{id}/status -> COMPLETED)
+   * GIAI ĐOẠN 4: Xác nhận hoàn tất
+   * Nếu có vận đơn: cập nhật vận đơn -> DELIVERED (BE tự chuyển phiếu sang COMPLETED, tránh 409 Conflict).
+   * Nếu chưa có vận đơn: gọi PATCH /api/purchase-returns/{id}/status -> COMPLETED kèm note.
    */
   async completeOrder(
     orderId: string,
-    _input: { managerName: string; supplierFeedbackNote: string }
+    input: { managerName: string; supplierFeedbackNote: string }
   ): Promise<SupplierReturnOrder> {
+    const existing = await deliveryService.getDeliveryByResource('PURCHASE_RETURN', Number(orderId));
+    if (existing) {
+      if (existing.status !== 'DELIVERED') {
+        await deliveryService.updateDeliveryStatus(existing.id, 'DELIVERED');
+      }
+      return this.getOrderById(orderId);
+    }
+
     const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.PURCHASE_RETURN_STATUS(orderId), {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'COMPLETED' }),
+      body: JSON.stringify({
+        status: 'COMPLETED',
+        note: input.supplierFeedbackNote?.trim() || undefined,
+      }),
     });
     if (!res.ok) {
       throw new Error(await parseErrorMessage(res, 'Không thể hoàn tất phiếu hoàn trả'));

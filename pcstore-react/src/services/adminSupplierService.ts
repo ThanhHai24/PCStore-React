@@ -123,7 +123,7 @@ export const adminSupplierService = {
    * Lấy thông tin nhà cung cấp theo Mã
    */
   async getSupplierByCode(code: string): Promise<SupplierResponse> {
-    const response = await fetchWithAuth(API_ENDPOINTS.ADMIN.SUPPLIER_BY_CODE(encodeURIComponent(code)), {
+    const response = await fetchWithAuth(API_ENDPOINTS.ADMIN.SUPPLIER_BY_CODE(code), {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',

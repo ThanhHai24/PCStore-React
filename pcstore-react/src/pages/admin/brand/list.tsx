@@ -109,14 +109,16 @@ export const mapBackendBrandToItem = (b: BrandResponse): BrandItem => {
         }
     }
 
+    const isActive = b.status === 'ACTIVE' || b.status === 1;
+
     return {
         id: String(b.id),
         numericId: b.id,
         name: b.name,
         slug: b.slug,
         description: b.description || 'Chưa có thông tin mô tả chi tiết cho thương hiệu này.',
-        status: b.status === 1 ? 'ACTIVE' : 'HIDDEN',
-        statusNumber: b.status,
+        status: isActive ? 'ACTIVE' : 'HIDDEN',
+        statusNumber: isActive ? 1 : 0,
         productsCount: 0,
         categoriesCount: 0,
         categoryNames: [],
@@ -125,7 +127,7 @@ export const mapBackendBrandToItem = (b: BrandResponse): BrandItem => {
         createdBy: b.createdBy,
         lastModifiedDate: formattedModifiedDate,
         lastModifiedBy: b.lastModifiedBy,
-        isDeleted: b.isDeleted,
+        isDeleted: false,
     };
 };
 
@@ -229,11 +231,11 @@ export default function BrandList() {
         try {
             const catMap = await loadCategoryMap();
 
-            let statusParam: number | string | undefined = undefined;
+            let statusParam: 'ACTIVE' | 'INACTIVE' | undefined = undefined;
             if (filters.status === 'ACTIVE') {
-                statusParam = 1;
+                statusParam = 'ACTIVE';
             } else if (filters.status === 'HIDDEN') {
-                statusParam = 0;
+                statusParam = 'INACTIVE';
             }
 
             const pageIndex = Math.max(0, currentPage - 1);
@@ -428,11 +430,12 @@ export default function BrandList() {
 
         setIsTogglingStatus(true);
         const target = statusTargetBrand;
-        const willBeActive = target.statusNumber !== 1;
+        const willBeActive = target.status !== 'ACTIVE';
         const nextStatusNumber = willBeActive ? 1 : 0;
+        const nextBackendStatus: 'ACTIVE' | 'INACTIVE' = willBeActive ? 'ACTIVE' : 'INACTIVE';
 
         try {
-            await adminBrandService.updateBrandStatus(target.numericId, nextStatusNumber);
+            await adminBrandService.updateBrandStatus(target.numericId, nextBackendStatus);
 
             if (willBeActive) {
                 toast.success(`Thương hiệu "${target.name}" đã được kích hoạt hiển thị trên hệ thống.`, 'Kích hoạt thương hiệu');
@@ -552,7 +555,7 @@ export default function BrandList() {
                 name: editForm.name.trim(),
                 slug: editForm.slug.trim() || generateSlug(editForm.name),
                 description: editForm.description.trim() || undefined,
-                status: editForm.status === 'ACTIVE' ? 1 : 0,
+                status: editForm.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE',
             };
 
             const updated = await adminBrandService.updateBrand(editForm.numericId, payload);
@@ -561,6 +564,7 @@ export default function BrandList() {
             setIsEditModalOpen(false);
             loadBrands(true);
             if (selectedBrand?.id === editForm.id) {
+                const updatedIsActive = updated.status === 'ACTIVE' || updated.status === 1;
                 setSelectedBrand((prev) =>
                     prev
                         ? {
@@ -568,8 +572,8 @@ export default function BrandList() {
                             name: updated.name,
                             slug: updated.slug,
                             description: updated.description || '',
-                            status: updated.status === 1 ? 'ACTIVE' : 'HIDDEN',
-                            statusNumber: updated.status,
+                            status: updatedIsActive ? 'ACTIVE' : 'HIDDEN',
+                            statusNumber: updatedIsActive ? 1 : 0,
                         }
                         : null
                 );

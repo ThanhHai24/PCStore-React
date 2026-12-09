@@ -148,6 +148,42 @@ export const adminUserService = {
   },
 
   /**
+   * Đếm tổng số người dùng (GET /api/admin/users/count)
+   */
+  async countUsers(params?: { role?: string; status?: string }): Promise<number> {
+    const query = new URLSearchParams();
+    if (params?.role && params.role !== 'ALL') query.set('role', params.role);
+    if (params?.status && params.status !== 'ALL') query.set('status', params.status);
+    const qs = query.toString();
+    const response = await fetchWithAuth(`${API_ENDPOINTS.ADMIN.USER_COUNT}${qs ? `?${qs}` : ''}`, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    return handleResponse<number>(response);
+  },
+
+  /**
+   * Thống kê số lượng người dùng theo vai trò (GET /api/admin/users/count-by-role)
+   */
+  async countUsersByRole(params?: {
+    role?: string;
+    status?: string;
+  }): Promise<Array<{ role: string; count: number }>> {
+    const query = new URLSearchParams();
+    if (params?.role && params.role !== 'ALL') query.set('role', params.role);
+    if (params?.status && params.status !== 'ALL') query.set('status', params.status);
+    const qs = query.toString();
+    const response = await fetchWithAuth(
+      `${API_ENDPOINTS.ADMIN.USER_COUNT_BY_ROLE}${qs ? `?${qs}` : ''}`,
+      {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+    return handleResponse<Array<{ role: string; count: number }>>(response);
+  },
+
+  /**
    * Xóa mềm người dùng
    */
   async deleteUser(id: string | number): Promise<void> {

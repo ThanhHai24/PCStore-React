@@ -20,9 +20,7 @@ export const PRICE_RANGES: PriceRangeOption[] = [
 export const PRODUCT_TYPE_OPTIONS = [
   { value: 'ALL', label: 'Tất cả loại' },
   { value: 'PC', label: 'PC lắp ráp' },
-  { value: 'LAPTOP', label: 'Laptop' },
-  { value: 'COMPONENT', label: 'Linh kiện PC' },
-  { value: 'OTHER', label: 'Khác' },
+  { value: 'OTHER', label: 'Linh kiện & Thiết bị khác' },
 ] as const;
 
 export type SortOption = 'newest' | 'price_asc' | 'price_desc' | 'name_asc' | 'name_desc';

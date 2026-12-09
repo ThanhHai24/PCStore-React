@@ -1,5 +1,6 @@
 import { API_ENDPOINTS } from '../config/api';
 import { fetchWithAuth } from './apiClient';
+import { deliveryService } from './deliveryService';
 import type {
   OrderCreateRequest,
   OrderResponse,
@@ -163,9 +164,22 @@ export const orderService = {
   },
 
   /**
-   * Giai đoạn 4: Khách hàng xác nhận nhận hàng thành công (chuyển trạng thái COMPLETED & serial thành SOLD)
+   * Giai đoạn 4: Khách hàng xác nhận nhận hàng thành công (chuyển trạng thái COMPLETED & serial thành SOLD).
+   * Nếu đơn đã có vận đơn trên /api/deliveries, cập nhật vận đơn -> DELIVERED (tránh 400 từ /complete).
    */
   async confirmDelivery(id: number | string): Promise<OrderResponse> {
+    try {
+      const existingDelivery = await deliveryService.getDeliveryByResource('ORDER', id);
+      if (existingDelivery) {
+        if (existingDelivery.status !== 'DELIVERED') {
+          await deliveryService.updateDeliveryStatus(existingDelivery.id, 'DELIVERED');
+        }
+        return this.getOrderById(id);
+      }
+    } catch {
+      // Nếu không có quyền hoặc không tìm thấy vận đơn, fallback gọi POST /api/orders/{id}/complete
+    }
+
     const response = await fetchWithAuth(`${API_ENDPOINTS.ADMIN.ORDERS}/${id}/complete`, {
       method: 'POST',
       headers: {

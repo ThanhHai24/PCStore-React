@@ -101,6 +101,20 @@ export const adminCategoryService = {
   },
 
   /**
+   * Lấy thông tin chi tiết một danh mục theo Slug (GET /api/admin/categories/by-slug/{slug})
+   */
+  async getCategoryBySlug(slug: string): Promise<CategoryResponse> {
+    const response = await fetchWithAuth(API_ENDPOINTS.ADMIN.CATEGORY_BY_SLUG(slug), {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+
+    return handleResponse<CategoryResponse>(response);
+  },
+
+  /**
    * Lấy toàn bộ cây phân cấp danh mục
    */
   async getCategoryTree(): Promise<CategoryTreeResponse[]> {
@@ -175,11 +189,11 @@ export const adminCategoryService = {
   },
 
   /**
-   * Lấy danh sách sản phẩm thuộc một danh mục cụ thể
+   * Lấy danh sách sản phẩm thuộc một danh mục cụ thể (Admin scope: bao gồm cả sản phẩm INACTIVE)
    */
   async getProductsByCategory(categoryId: string | number, page: number = 0, size: number = 10): Promise<any> {
-    const url = `${API_ENDPOINTS.PRODUCTS.LIST}?categoryId=${categoryId}&page=${page}&size=${size}`;
-    const response = await fetch(url, {
+    const url = `${API_ENDPOINTS.ADMIN.PRODUCTS}?categoryId=${categoryId}&page=${page}&size=${size}`;
+    const response = await fetchWithAuth(url, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',

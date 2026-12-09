@@ -82,12 +82,26 @@ export const authService = {
    * Register a new user
    */
   async register(payload: RegisterPayload): Promise<AuthResponse> {
+    const requestBody: Record<string, unknown> = {
+      username: payload.username,
+      email: payload.email,
+      password: payload.password,
+      fullName: payload.fullName,
+    };
+    const phoneNumber = (payload.phoneNumber ?? payload.phone)?.trim();
+    if (phoneNumber) {
+      requestBody.phoneNumber = phoneNumber;
+    }
+    if (payload.address?.trim()) {
+      requestBody.address = payload.address.trim();
+    }
+
     const response = await fetch(API_ENDPOINTS.AUTH.REGISTER, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(requestBody),
     });
 
     const data = await response.json().catch(() => null);

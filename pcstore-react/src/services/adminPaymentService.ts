@@ -93,12 +93,19 @@ export const adminPaymentService = {
     async getTransactions(params: PaymentFilterParams = {}): Promise<PaymentTransaction[]> {
         const orders = await fetchAllOrdersFromBackend();
 
-        const paymentLists = await Promise.all(
-            orders.map(async (order) => {
-                const payments = await paymentService.getPaymentsByOrder(order.id);
-                return { order, payments };
-            })
-        );
+        // Giới hạn đồng thời (batch = 10) để tránh bắn hàng trăm request song song tới BE
+        const BATCH_SIZE = 10;
+        const paymentLists: Array<{ order: OrderResponse; payments: BackendPaymentResponse[] }> = [];
+        for (let i = 0; i < orders.length; i += BATCH_SIZE) {
+            const batch = orders.slice(i, i + BATCH_SIZE);
+            const batchResults = await Promise.all(
+                batch.map(async (order) => {
+                    const payments = await paymentService.getPaymentsByOrder(order.id).catch(() => []);
+                    return { order, payments };
+                })
+            );
+            paymentLists.push(...batchResults);
+        }
 
         let result: PaymentTransaction[] = [];
 

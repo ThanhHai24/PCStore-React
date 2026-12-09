@@ -163,6 +163,16 @@ export const RETURN_STATUS_CONFIG: Record<
         description: 'NCC xác nhận đối soát xong, Quản lý xác nhận chuyển trạng thái sản phẩm thành Đã trả về NCC và đóng quy trình',
         nextActor: 'Hoàn tất',
     },
+    RETURNED_TO_WAREHOUSE: {
+        stageNumber: 4,
+        stageName: 'Hoàn về kho',
+        label: 'Giao thất bại / Hoàn kho',
+        badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
+        dotColor: 'bg-orange-500',
+        icon: RotateCcw,
+        description: 'Giao trả tới NCC thất bại, kiện hàng đã hoàn về lại kho (serial quay về trạng thái lỗi DEFECTIVE)',
+        nextActor: '---',
+    },
     CANCELLED: {
         stageNumber: 1,
         stageName: 'Đã hủy',

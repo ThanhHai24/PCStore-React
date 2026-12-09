@@ -67,10 +67,19 @@ export interface RecommendedProduct extends Product {
 }
 
 export interface RecommendationModelInfoResponse {
-  totalProducts?: number;
+  modelName?: string;
+  indexedProducts?: number;
+  inStockProducts?: number;
   vocabularySize?: number;
   coPurchasePairs?: number;
-  lastRefreshedAt?: string | null;
+  activeProductClusters?: number;
+  activeMiningRules?: number;
+  miningRuleOrigin?: string | null;
+  adaptiveMiningAlpha?: number;
+  excludeSeedOrders?: boolean;
+  warmUsers?: number;
+  lastBuiltAt?: string | null;
+  buildTimeMs?: number;
   [key: string]: unknown;
 }
 
@@ -121,9 +130,6 @@ function normalizeBackendRecommendation(raw: BackendRecommendedProductResponse):
 export function mapRecommendationToProduct(dto: ProductRecommendationDto): RecommendedProduct {
   const priceNum = dto.price != null ? Number(dto.price) : 0;
   const priceStr = priceNum > 0 ? `${priceNum.toLocaleString('vi-VN')}đ` : 'Liên hệ';
-  const marketPriceNum = priceNum > 0 ? Math.round(priceNum * 1.15) : undefined;
-  const marketPriceStr = marketPriceNum ? `${marketPriceNum.toLocaleString('vi-VN')}đ` : undefined;
-  const discountStr = priceNum > 0 ? '-13%' : undefined;
 
   const firstUrl = dto.imageUrl?.split(/[;,\n]/)[0]?.trim();
   const image =
@@ -138,8 +144,8 @@ export function mapRecommendationToProduct(dto: ProductRecommendationDto): Recom
     thumbnails: [image],
     price: priceStr,
     numericPrice: priceNum,
-    marketPrice: marketPriceStr,
-    discountPercent: discountStr,
+    marketPrice: undefined,
+    discountPercent: undefined,
     badge: dto.fallback ? undefined : 'GỢI Ý',
     inStock: dto.inStock ?? true,
     stockQuantity: typeof dto.availableStock === 'number' ? dto.availableStock : undefined,
@@ -214,16 +220,70 @@ export const recommendationService = {
   },
 
   /**
-   * GET /api/recommendations/for-you
+   * GET /api/recommendations/for-cart (khách hàng đã đăng nhập)
    */
-  async getPersonalizedRecommendations(
-    limit: number = 12
-  ): Promise<PersonalizedRecommendationResponse> {
-    const safeLimit = Math.min(24, Math.max(1, limit));
-    const response = await fetch(API_ENDPOINTS.RECOMMENDATIONS.PERSONALIZED(safeLimit), {
+  async getCartRecommendations(limit: number = 8): Promise<ProductRecommendationDto[]> {
+    const safeLimit = Math.min(20, Math.max(1, limit));
+    const response = await fetchWithAuth(API_ENDPOINTS.RECOMMENDATIONS.FOR_CART(safeLimit), {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) {
+      throw new Error(`Không thể tải gợi ý cho giỏ hàng (${response.status})`);
+    }
+    const data = await response.json();
+    const list: BackendRecommendedProductResponse[] = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.products)
+      ? data.products
+      : [];
+    return list.map(normalizeBackendRecommendation);
+  },
+
+  /**
+   * GET /api/recommendations/for-items (giỏ hàng khách vãng lai / Build PC)
+   */
+  async getItemsRecommendations(
+    productIds: Array<string | number>,
+    limit: number = 8
+  ): Promise<ProductRecommendationDto[]> {
+    if (!productIds || productIds.length === 0) return [];
+    const safeLimit = Math.min(20, Math.max(1, limit));
+    const response = await fetch(API_ENDPOINTS.RECOMMENDATIONS.FOR_ITEMS(productIds, safeLimit), {
       method: 'GET',
       headers: getOptionalAuthHeaders(),
     });
+    if (!response.ok) {
+      throw new Error(`Không thể tải gợi ý theo danh sách sản phẩm (${response.status})`);
+    }
+    const data = await response.json();
+    const list: BackendRecommendedProductResponse[] = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.products)
+      ? data.products
+      : [];
+    return list.map(normalizeBackendRecommendation);
+  },
+
+  /**
+   * GET /api/recommendations/for-you
+   */
+  async getPersonalizedRecommendations(
+    limit: number = 12,
+    recentIds?: Array<string | number>
+  ): Promise<PersonalizedRecommendationResponse> {
+    const safeLimit = Math.min(24, Math.max(1, limit));
+    const url = API_ENDPOINTS.RECOMMENDATIONS.PERSONALIZED(safeLimit, recentIds);
+    const hasToken = Boolean(localStorage.getItem('pcstore_token'));
+    const response = hasToken
+      ? await fetchWithAuth(url, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+        })
+      : await fetch(url, {
+          method: 'GET',
+          headers: getOptionalAuthHeaders(),
+        });
 
     if (!response.ok) {
       throw new Error(`Không thể tải gợi ý cá nhân hóa (${response.status})`);

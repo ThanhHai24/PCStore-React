@@ -1,4 +1,5 @@
-export type ProductType = 'COMPONENT' | 'LAPTOP' | 'PC' | 'OTHER';
+export type BackendProductType = 'PC' | 'OTHER';
+export type ProductType = BackendProductType | 'COMPONENT' | 'LAPTOP';
 export type BackendProductStatus = 'INACTIVE' | 'ACTIVE' | 'OUT_OF_STOCK';
 
 export interface ProductResponse {
@@ -26,7 +27,7 @@ export interface ProductResponse {
 
 export interface BuildingPcItemRequest {
   productId: number;
-  quantity?: number;
+  quantity: number;
 }
 
 export interface BuildingPcItemResponse {
@@ -73,7 +74,6 @@ export interface ProductUpdateRequest {
   slug?: string;
   description?: string;
   specification?: string;
-  productType?: ProductType;
   status?: BackendProductStatus;
   imageUrl?: string;
   brandId?: number | null;

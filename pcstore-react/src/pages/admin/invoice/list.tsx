@@ -81,6 +81,11 @@ const PAYMENT_METHOD_META: Record<
     InvoicePaymentMethod,
     { label: string; color: string; icon: React.ElementType }
 > = {
+    ZALOPAY: {
+        label: 'ZaloPay',
+        color: 'bg-sky-50 text-sky-700 border-sky-200',
+        icon: CreditCard,
+    },
     VNPAY: {
         label: 'VNPAY QR',
         color: 'bg-blue-50 text-blue-700 border-blue-200',

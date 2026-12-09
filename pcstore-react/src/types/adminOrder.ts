@@ -76,6 +76,7 @@ export interface OrderCreateRequest {
   code?: string;
   userId?: number;
   type?: OrderType;
+  paymentMethod?: 'COD' | 'ZALOPAY';
   recipientName?: string;
   recipientPhone?: string;
   address?: string;

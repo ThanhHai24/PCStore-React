@@ -138,7 +138,8 @@ export async function getProducts(params: GetProductsParams = {}): Promise<PageR
     query.set('status', String(params.status));
   }
   if (params.productType && params.productType !== 'ALL') {
-    query.set('productType', String(params.productType));
+    const normalizedType = String(params.productType).toUpperCase() === 'PC' ? 'PC' : 'OTHER';
+    query.set('productType', normalizedType);
   }
   if (params.brandId !== undefined && params.brandId !== '' && params.brandId !== 'ALL') {
     query.set('brandId', String(params.brandId));

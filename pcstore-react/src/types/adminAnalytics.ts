@@ -2,11 +2,13 @@ export type GroupByTime = 'AUTO' | 'HOUR' | 'DAY' | 'WEEK' | 'MONTH' | 'YEAR';
 
 export interface PageResponse<T> {
   content: T[];
-  pageNo: number;
+  pageNumber: number;
   pageSize: number;
   totalElements: number;
   totalPages: number;
+  first?: boolean;
   last: boolean;
+  empty?: boolean;
 }
 
 export type ComparePeriod = 'NONE' | 'PREVIOUS_PERIOD' | 'SAME_PERIOD_LAST_YEAR';
@@ -222,6 +224,9 @@ export interface TaxInvoiceDetailDto {
   invoiceId: number;
   invoiceCode: string;
   invoiceDate?: string;
+  sourceType?: 'ORDER' | 'WARRANTY' | string;
+  orderId?: number | null;
+  warrantyRequestId?: number | null;
   orderCode: string;
   customerName: string;
   customerPhone?: string;

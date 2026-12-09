@@ -49,9 +49,6 @@ async function parseErrorMessage(res: Response, fallback: string): Promise<strin
 export function mapFavoriteToProduct(fav: FavoriteResponse): Product {
   const priceNum = fav.price != null ? Number(fav.price) : 0;
   const priceStr = priceNum > 0 ? `${priceNum.toLocaleString('vi-VN')}đ` : 'Liên hệ';
-  const marketPriceNum = priceNum > 0 ? Math.round(priceNum * 1.15) : undefined;
-  const marketPriceStr = marketPriceNum ? `${marketPriceNum.toLocaleString('vi-VN')}đ` : undefined;
-  const discountStr = priceNum > 0 ? '-13%' : undefined;
 
   const firstUrl = fav.imageUrl?.split(';')[0]?.trim();
   const image =
@@ -66,11 +63,11 @@ export function mapFavoriteToProduct(fav: FavoriteResponse): Product {
     thumbnails: [image],
     price: priceStr,
     numericPrice: priceNum,
-    marketPrice: marketPriceStr,
-    discountPercent: discountStr,
+    marketPrice: undefined,
+    discountPercent: undefined,
     inStock: fav.status !== 'OUT_OF_STOCK' && fav.status !== 'INACTIVE',
     warrantyInfo: 'Bảo hành chính hãng',
-    rating: 5,
+    rating: 0,
     reviewCount: 0,
     viewCount: 0,
     commentCount: 0,

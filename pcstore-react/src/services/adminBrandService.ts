@@ -55,7 +55,13 @@ export const adminBrandService = {
       query.set('keyword', params.keyword.trim());
     }
     if (params.status !== undefined && params.status !== '' && params.status !== 'ALL') {
-      query.set('status', String(params.status));
+      const normalizedStatus =
+        params.status === 1 || params.status === '1'
+          ? 'ACTIVE'
+          : params.status === 0 || params.status === '0'
+            ? 'INACTIVE'
+            : String(params.status);
+      query.set('status', normalizedStatus);
     }
     if (params.page !== undefined) {
       query.set('page', String(params.page));
@@ -155,10 +161,12 @@ export const adminBrandService = {
   },
 
   /**
-   * Chuyển trạng thái thương hiệu (ACTIVE: 1, INACTIVE: 0)
+   * Chuyển trạng thái thương hiệu ('ACTIVE' | 'INACTIVE')
    */
-  async updateBrandStatus(id: string | number, status: number): Promise<BrandResponse> {
-    const payload: BrandStatusUpdateRequest = { status };
+  async updateBrandStatus(id: string | number, status: 'ACTIVE' | 'INACTIVE' | number): Promise<BrandResponse> {
+    const normalizedStatus: 'ACTIVE' | 'INACTIVE' =
+      status === 1 || status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE';
+    const payload: BrandStatusUpdateRequest = { status: normalizedStatus };
     const response = await fetchWithAuth(API_ENDPOINTS.ADMIN.BRAND_STATUS(id), {
       method: 'PATCH',
       headers: {
@@ -185,11 +193,11 @@ export const adminBrandService = {
   },
 
   /**
-   * Lấy danh sách sản phẩm thuộc một thương hiệu cụ thể
+   * Lấy danh sách sản phẩm thuộc một thương hiệu cụ thể (Admin scope: bao gồm cả sản phẩm INACTIVE)
    */
   async getProductsByBrand(brandId: string | number, page: number = 0, size: number = 10): Promise<any> {
-    const url = `${API_ENDPOINTS.PRODUCTS.LIST}?brandId=${brandId}&page=${page}&size=${size}`;
-    const response = await fetch(url, {
+    const url = `${API_ENDPOINTS.ADMIN.PRODUCTS}?brandId=${brandId}&page=${page}&size=${size}`;
+    const response = await fetchWithAuth(url, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',

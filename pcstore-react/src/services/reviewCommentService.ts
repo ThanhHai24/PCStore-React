@@ -665,6 +665,15 @@ export const reviewCommentService = {
     };
   },
 
+  async getCommentById(
+    productId: number | string,
+    commentId: number | string
+  ): Promise<CommentItem> {
+    const res = await fetchReadApi(API_ENDPOINTS.PRODUCTS.COMMENT_DETAIL(productId, commentId));
+    const dto = await handleApiResponse<CommentResponse>(res, 'comment');
+    return mapCommentResponseToItem(dto, []);
+  },
+
   async getCommentReplies(
     productId: number | string,
     parentId: number | string,

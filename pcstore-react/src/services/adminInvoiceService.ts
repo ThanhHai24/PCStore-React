@@ -465,17 +465,7 @@ export const adminInvoiceService = {
             fromBackend = false;
         }
 
-        let merged: AdminInvoice[] = [];
-        if (backendInvoices.length > 0) {
-            merged = [...manualInvoices, ...backendInvoices];
-        } else {
-            // Apply overrides to seed invoices so user edits persist smoothly even without BE records
-            const hydratedSeed = SEED_INVOICES.map((s) => {
-                const ov = overrides[s.id];
-                return ov ? { ...s, ...ov } : s;
-            });
-            merged = [...manualInvoices, ...hydratedSeed];
-        }
+        const merged: AdminInvoice[] = [...manualInvoices, ...backendInvoices];
 
         // Apply filters
         let result = [...merged];

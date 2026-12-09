@@ -160,7 +160,7 @@ function escapeCsvCell(value: string | number | null | undefined): string {
     return `"${str.replace(/"/g, '""')}"`;
 }
 
-// Status styling & config (khớp với PurchaseOrderStatus của BE: DRAFT, APPROVED, RECEIVED, CANCELLED)
+// Status styling & config (khớp với PurchaseOrderStatus của BE: DRAFT, PENDING, APPROVED, RECEIVED, CANCELLED)
 export const STATUS_CONFIG: Record<
     PurchaseOrderStatus,
     {
@@ -180,7 +180,16 @@ export const STATUS_CONFIG: Record<
         borderColor: 'border-slate-300',
         dotColor: 'bg-slate-400',
         icon: Clock,
-        description: 'Đơn đang soạn thảo, có thể chỉnh sửa các mặt hàng, xác nhận duyệt hoặc xóa mềm',
+        description: 'Đơn đang soạn thảo, có thể chỉnh sửa các mặt hàng, gửi duyệt hoặc xóa mềm',
+    },
+    PENDING: {
+        label: 'Chờ duyệt',
+        color: 'text-amber-700',
+        bgColor: 'bg-amber-50',
+        borderColor: 'border-amber-200',
+        dotColor: 'bg-amber-500',
+        icon: Clock,
+        description: 'Đơn đã gửi trình duyệt, chờ quản lý phê duyệt hoặc hủy',
     },
     APPROVED: {
         label: 'Đã duyệt',
@@ -790,18 +799,19 @@ export default function PurchaseOrderList() {
 
             const created = await adminPurchaseOrderService.createOrder(payload);
 
-            // Nếu chọn tạo & duyệt ngay: gọi PATCH /status sang APPROVED (BE không có PENDING)
+            // Nếu chọn tạo & duyệt ngay: đi đúng luồng BE DRAFT -> PENDING -> APPROVED
             if (shouldApprove && created?.id) {
                 try {
+                    await adminPurchaseOrderService.updateOrderStatus(created.id, 'PENDING');
                     await adminPurchaseOrderService.updateOrderStatus(created.id, 'APPROVED');
                     toast.success(`Đã tạo và phê duyệt đơn nhập "${trimmedCode}" thành công!`, 'Thành công');
                 } catch (approveErr: any) {
                     console.error('Approve newly created PO error:', approveErr);
                     toast.warning(
-                        `Đã tạo đơn nháp "${trimmedCode}", nhưng chưa thể duyệt ngay: ${
+                        `Đã tạo đơn nhập "${trimmedCode}", nhưng chưa thể duyệt ngay: ${
                             approveErr?.message || 'Vui lòng kiểm tra và duyệt lại trong danh sách.'
                         }`,
-                        'Đã lưu dưới dạng nháp'
+                        'Chưa thể duyệt ngay'
                     );
                 }
             } else {
@@ -858,7 +868,7 @@ export default function PurchaseOrderList() {
     };
 
     /**
-     * Mở modal xác nhận đổi trạng thái (theo luồng BE: DRAFT -> APPROVED -> RECEIVED hoặc APPROVED -> CANCELLED)
+     * Mở modal xác nhận đổi trạng thái (theo luồng BE: DRAFT -> PENDING -> APPROVED -> RECEIVED hoặc hủy từ DRAFT/PENDING/APPROVED)
      */
     const handlePromptStatusChange = (
         order: PurchaseOrderItemUI,
@@ -867,7 +877,19 @@ export default function PurchaseOrderList() {
     ) => {
         e?.stopPropagation();
 
-        if (targetStatus === 'APPROVED') {
+        if (targetStatus === 'PENDING') {
+            if (order.items.length === 0) {
+                toast.error('Đơn nhập phải có ít nhất 1 mặt hàng trước khi gửi duyệt.', 'Không thể gửi duyệt');
+                return;
+            }
+            setStatusActionTarget({
+                order,
+                targetStatus: 'PENDING',
+                title: 'Gửi duyệt đơn nhập hàng',
+                message: `Chuyển đơn nhập "${order.code}" sang trạng thái Chờ duyệt (PENDING)?`,
+                variant: 'success',
+            });
+        } else if (targetStatus === 'APPROVED') {
             if (order.items.length === 0) {
                 toast.error('Đơn nhập phải có ít nhất 1 mặt hàng trước khi xác nhận duyệt.', 'Không thể duyệt');
                 return;
@@ -890,8 +912,8 @@ export default function PurchaseOrderList() {
                 variant: 'success',
             });
         } else if (targetStatus === 'CANCELLED') {
-            if (order.status !== 'APPROVED') {
-                toast.warning('Chỉ đơn ở trạng thái Đã duyệt (APPROVED) mới có thể hủy. Với đơn nháp, vui lòng dùng thao tác Xóa đơn nháp.', 'Không thể hủy');
+            if (!['DRAFT', 'PENDING', 'APPROVED'].includes(order.status)) {
+                toast.warning('Chỉ đơn ở trạng thái Nháp, Chờ duyệt hoặc Đã duyệt (chưa nhập kho) mới có thể hủy.', 'Không thể hủy');
                 return;
             }
             setStatusActionTarget({
@@ -912,6 +934,16 @@ export default function PurchaseOrderList() {
 
         setIsUpdatingStatus(true);
         try {
+            // BE bắt buộc DRAFT -> PENDING -> APPROVED (không nhảy cóc DRAFT -> APPROVED)
+            if (
+                statusActionTarget.order.status === 'DRAFT' &&
+                statusActionTarget.targetStatus === 'APPROVED'
+            ) {
+                await adminPurchaseOrderService.updateOrderStatus(
+                    statusActionTarget.order.numericId,
+                    'PENDING'
+                );
+            }
             const updated = await adminPurchaseOrderService.updateOrderStatus(
                 statusActionTarget.order.numericId,
                 statusActionTarget.targetStatus
@@ -1310,7 +1342,9 @@ export default function PurchaseOrderList() {
                     order.totalItems > 0 &&
                     order.totalQuantityOrder > 0 &&
                     order.totalQuantityReceived >= order.totalQuantityOrder;
-                const canCancelApproved = isApproved && order.totalQuantityReceived === 0;
+                const canCancelOrder =
+                    (isDraft || order.status === 'PENDING' || isApproved) &&
+                    order.totalQuantityReceived === 0;
 
                 return (
                     <AdminActionDropdown
@@ -1330,12 +1364,21 @@ export default function PurchaseOrderList() {
                         ]}
                         moreActions={[
                             {
+                                key: 'submit-po',
+                                label: 'Gửi duyệt đơn nhập',
+                                description: 'Chuyển đơn nháp sang Chờ duyệt (PENDING)',
+                                icon: Clock,
+                                variant: 'primary',
+                                hidden: !canChangePOStatus || !isDraft,
+                                onClick: (e) => handlePromptStatusChange(order, 'PENDING', e),
+                            },
+                            {
                                 key: 'approve-po',
                                 label: 'Phê duyệt đơn nhập',
-                                description: 'Xác nhận đơn nháp sang Đã duyệt',
+                                description: 'Xác nhận chuyển sang Đã duyệt (APPROVED)',
                                 icon: Check,
                                 variant: 'success',
-                                hidden: !canChangePOStatus || !isDraft,
+                                hidden: !canChangePOStatus || (!isDraft && order.status !== 'PENDING'),
                                 onClick: (e) => handlePromptStatusChange(order, 'APPROVED', e),
                             },
                             {
@@ -1362,10 +1405,10 @@ export default function PurchaseOrderList() {
                             {
                                 key: 'cancel-po',
                                 label: 'Hủy đơn đặt hàng',
-                                description: 'Chỉ hủy đơn đã duyệt khi chưa phát sinh phiếu nhập',
+                                description: 'Hủy đơn khi chưa phát sinh phiếu nhập kho',
                                 icon: Ban,
                                 variant: 'danger',
-                                hidden: !canChangePOStatus || !canCancelApproved,
+                                hidden: !canChangePOStatus || !canCancelOrder,
                                 dividerBefore: true,
                                 onClick: (e) => handlePromptStatusChange(order, 'CANCELLED', e),
                             },
@@ -1390,6 +1433,7 @@ export default function PurchaseOrderList() {
                 icon: Clock,
                 options: [
                     { label: 'Đơn nháp (DRAFT)', value: 'DRAFT' },
+                    { label: 'Chờ duyệt (PENDING)', value: 'PENDING' },
                     { label: 'Đã duyệt (APPROVED)', value: 'APPROVED' },
                     { label: 'Đã nhận đủ (RECEIVED)', value: 'RECEIVED' },
                     { label: 'Đã hủy (CANCELLED)', value: 'CANCELLED' },

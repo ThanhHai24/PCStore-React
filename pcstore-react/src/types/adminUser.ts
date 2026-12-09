@@ -5,7 +5,6 @@ export type BackendRole =
   | 'STAFF_WAREHOUSE'
   | 'STAFF_SALES'
   | 'STAFF_TECH'
-  | 'STAFF'
   | string;
 
 export type BackendStatus = 'ACTIVE' | 'INACTIVE' | 'BANNED' | string;
@@ -20,6 +19,7 @@ export interface BackendUserResponse {
   citizenIdentificationCard?: string | null;
   role: BackendRole;
   status: BackendStatus;
+  emailVerified?: boolean;
   createdDate?: string | null;
   createdBy?: number | null;
   lastModifiedDate?: string | null;

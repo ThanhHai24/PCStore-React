@@ -474,14 +474,14 @@ export default function TaxAndExportReportPage() {
         {invoicesPage && invoicesPage.totalPages > 1 && (
           <div className="px-5 py-3 border-t border-slate-200 flex items-center justify-between text-xs tabular-nums">
             <span className="text-slate-500">
-              Trang <strong className="font-medium text-slate-900">{invoicesPage.pageNo + 1}</strong> /{' '}
+              Trang <strong className="font-medium text-slate-900">{(invoicesPage.pageNumber ?? 0) + 1}</strong> /{' '}
               {invoicesPage.totalPages}
             </span>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
-                disabled={invoicesPage.pageNo === 0}
+                disabled={(invoicesPage.pageNumber ?? 0) === 0}
                 className="p-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
                 aria-label="Trang trước"
               >

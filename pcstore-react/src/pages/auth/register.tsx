@@ -65,7 +65,7 @@ export const Register: React.FC = () => {
                 fullName: fullName.trim(),
                 username: username.trim(),
                 email: email.trim(),
-                phone: phone.trim() || undefined,
+                phoneNumber: phone.trim() || undefined,
                 password,
             });
             navigate('/account');

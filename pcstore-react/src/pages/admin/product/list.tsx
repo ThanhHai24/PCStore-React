@@ -701,10 +701,8 @@ export default function ProductList() {
             placeholder: 'Tất cả loại',
             options: [
                 { label: 'Tất cả loại', value: '' },
-                { label: 'Linh kiện (COMPONENT)', value: 'COMPONENT' },
-                { label: 'Laptop (LAPTOP)', value: 'LAPTOP' },
                 { label: 'Máy bộ / Desktop (PC)', value: 'PC' },
-                { label: 'Khác (OTHER)', value: 'OTHER' },
+                { label: 'Linh kiện / Khác (OTHER)', value: 'OTHER' },
             ],
         },
         {
@@ -1060,7 +1058,6 @@ export default function ProductList() {
                 code: editForm.sku.trim().toUpperCase(),
                 slug: editForm.slug.trim() || generateSlug(editForm.name),
                 price: Number(editForm.price) || 0,
-                productType: editForm.productType,
                 status: editForm.status,
                 imageUrl: combinedImageUrl,
                 brandId: brandIdNum,

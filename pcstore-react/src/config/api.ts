@@ -40,6 +40,8 @@ export const API_ENDPOINTS = {
   },
   ADMIN: {
     USERS: `${API_BASE_URL}/api/admin/users`,
+    USER_COUNT: `${API_BASE_URL}/api/admin/users/count`,
+    USER_COUNT_BY_ROLE: `${API_BASE_URL}/api/admin/users/count-by-role`,
     USER_DETAIL: (id: string | number) => `${API_BASE_URL}/api/admin/users/${id}`,
     USER_STATUS: (id: string | number) => `${API_BASE_URL}/api/admin/users/${id}/status`,
     CATEGORIES: `${API_BASE_URL}/api/admin/categories`,
@@ -70,6 +72,8 @@ export const API_ENDPOINTS = {
     PURCHASE_ORDER_RECEIPT_ITEMS: (id: string | number) => `${API_BASE_URL}/api/goods-receipts/purchase-orders/${id}/order-items`,
     PURCHASE_RETURNS: `${API_BASE_URL}/api/purchase-returns`,
     PURCHASE_RETURN_DETAIL: (id: string | number) => `${API_BASE_URL}/api/purchase-returns/${id}`,
+    PURCHASE_RETURN_BY_CODE: (code: string) =>
+      `${API_BASE_URL}/api/purchase-returns/by-code/${encodeURIComponent(code)}`,
     PURCHASE_RETURN_STATUS: (id: string | number) => `${API_BASE_URL}/api/purchase-returns/${id}/status`,
     PURCHASE_RETURN_AVAILABLE_SERIALS: `${API_BASE_URL}/api/purchase-returns/available-serials`,
     PURCHASE_RETURN_VALIDATE_SERIAL: `${API_BASE_URL}/api/purchase-returns/validate-serial`,
@@ -95,7 +99,10 @@ export const API_ENDPOINTS = {
     WARRANTY_HISTORY: (serial: string) => `${API_BASE_URL}/api/admin/warranties/history/${encodeURIComponent(serial)}`,
     WARRANTY_REQUESTS: `${API_BASE_URL}/api/admin/warranty-requests`,
     WARRANTY_REQUEST_DETAIL: (id: string | number) => `${API_BASE_URL}/api/admin/warranty-requests/${id}`,
+    WARRANTY_REQUEST_BY_CODE: (requestCode: string) =>
+      `${API_BASE_URL}/api/admin/warranty-requests/by-code/${encodeURIComponent(requestCode)}`,
     WARRANTY_REQUEST_TECHNICAL: (id: string | number) => `${API_BASE_URL}/api/admin/warranty-requests/${id}/technical`,
+    WARRANTY_REQUEST_EXCHANGE: (id: string | number) => `${API_BASE_URL}/api/admin/warranty-requests/${id}/exchange`,
     WARRANTY_REQUEST_PARTS: (id: string | number) => `${API_BASE_URL}/api/admin/warranty-requests/${id}/parts`,
     WARRANTY_REQUEST_PART_ASSIGN_SERIALS: (requestId: string | number, partId: string | number) =>
       `${API_BASE_URL}/api/admin/warranty-requests/${requestId}/parts/${partId}/assign-serials`,
@@ -198,8 +205,22 @@ export const API_ENDPOINTS = {
       `${API_BASE_URL}/api/recommendations/similar/${productId}?limit=${limit}`,
     FREQUENTLY_BOUGHT_TOGETHER: (productId: string | number, limit: number = 8) =>
       `${API_BASE_URL}/api/recommendations/bought-together/${productId}?limit=${limit}`,
-    PERSONALIZED: (limit: number = 8) =>
-      `${API_BASE_URL}/api/recommendations/for-you?limit=${limit}`,
+    FOR_CART: (limit: number = 8) =>
+      `${API_BASE_URL}/api/recommendations/for-cart?limit=${limit}`,
+    FOR_ITEMS: (productIds: Array<string | number>, limit: number = 8) => {
+      const params = new URLSearchParams();
+      productIds.forEach((id) => params.append('productIds', String(id)));
+      params.set('limit', String(limit));
+      return `${API_BASE_URL}/api/recommendations/for-items?${params.toString()}`;
+    },
+    PERSONALIZED: (limit: number = 8, recentIds?: Array<string | number>) => {
+      const params = new URLSearchParams();
+      params.set('limit', String(limit));
+      if (recentIds && recentIds.length > 0) {
+        recentIds.slice(0, 10).forEach((id) => params.append('recentIds', String(id)));
+      }
+      return `${API_BASE_URL}/api/recommendations/for-you?${params.toString()}`;
+    },
     TRENDING: (categoryId?: string | number, limit: number = 12) => {
       const params = new URLSearchParams();
       if (categoryId !== undefined && categoryId !== '') params.set('categoryId', String(categoryId));
@@ -208,6 +229,16 @@ export const API_ENDPOINTS = {
     },
     ADMIN_STATUS: `${API_BASE_URL}/api/admin/recommendations/status`,
     ADMIN_REFRESH: `${API_BASE_URL}/api/admin/recommendations/refresh`,
+  },
+  MINING: {
+    RUN: `${API_BASE_URL}/api/admin/mining/run`,
+    RUNS: `${API_BASE_URL}/api/admin/mining/runs`,
+    ACTIVATE_RUN: (id: string | number) => `${API_BASE_URL}/api/admin/mining/runs/${id}/activate`,
+    PRODUCT_CLUSTERS: `${API_BASE_URL}/api/admin/mining/product-clusters`,
+    PRODUCT_CLUSTER_ITEMS: `${API_BASE_URL}/api/admin/mining/product-clusters/items`,
+    ASSOCIATION_RULES: `${API_BASE_URL}/api/admin/mining/association-rules`,
+    SEQUENTIAL_PATTERNS: `${API_BASE_URL}/api/admin/mining/sequential-patterns`,
+    CUSTOMER_CLUSTERS_SUMMARY: `${API_BASE_URL}/api/admin/mining/clusters/summary`,
   },
   FAVORITES: {
     LIST: `${API_BASE_URL}/api/favorites`,

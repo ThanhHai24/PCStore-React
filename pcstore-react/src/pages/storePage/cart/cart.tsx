@@ -403,6 +403,7 @@ export const Cart: React.FC = () => {
 
             const orderPayload: OrderCreateRequest = {
                 type: 'ONLINE',
+                paymentMethod: paymentMethod === 'zalopay' ? 'ZALOPAY' : 'COD',
                 recipientName: trimmedName,
                 recipientPhone: cleanPhone,
                 address: fullShippingAddress,
@@ -429,13 +430,7 @@ export const Cart: React.FC = () => {
                 }
                 setOrderSuccessModal(true);
             } else {
-                // Đăng ký COD qua POST /api/payments/cod
-                try {
-                    await paymentService.createCodPayment(createdOrder.id);
-                } catch (codErr) {
-                    console.warn('Đăng ký bản ghi COD cảnh báo:', codErr);
-                }
-
+                // BE đã tự động khởi tạo bản ghi thanh toán COD khi tạo đơn với paymentMethod = 'COD'
                 // Xóa sạch giỏ hàng sau khi đặt thành công
                 clearCart();
 

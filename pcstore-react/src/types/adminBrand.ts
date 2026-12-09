@@ -1,11 +1,11 @@
-export type BackendBrandStatus = 0 | 1;
+export type BackendBrandStatus = 'ACTIVE' | 'INACTIVE' | 0 | 1;
 
 export interface BrandResponse {
   id: number;
   name: string;
   slug: string;
   description?: string | null;
-  status: number; // 0 = INACTIVE, 1 = ACTIVE
+  status: 'ACTIVE' | 'INACTIVE' | number;
   isDeleted?: boolean | number;
   createdDate?: string | null;
   createdBy?: number | null;
@@ -28,23 +28,23 @@ export interface BrandCreateRequest {
   name: string;
   slug?: string;
   description?: string;
-  status?: number; // 0 = INACTIVE, 1 = ACTIVE
+  status?: BackendBrandStatus;
 }
 
 export interface BrandUpdateRequest {
   name: string;
   slug?: string;
   description?: string;
-  status?: number;
+  status?: BackendBrandStatus;
 }
 
 export interface BrandStatusUpdateRequest {
-  status: number;
+  status: BackendBrandStatus;
 }
 
 export interface GetBrandsParams {
   keyword?: string;
-  status?: number | string; // 0, 1, or 'ALL'
+  status?: BackendBrandStatus | string; // 'ACTIVE', 'INACTIVE', or 'ALL'
   page?: number; // 0-based
   size?: number;
   sort?: string[];

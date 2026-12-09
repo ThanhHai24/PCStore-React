@@ -260,10 +260,16 @@ export default function ProductSerialList() {
             setError(null);
 
             try {
-                // Call GET /api/product-serials as primary source of truth,
-                // and fetch public products + optional goods receipts metadata in parallel.
+                // Call GET /api/product-serials with server-side filters (keyword/status/productId)
+                // so searching/filtering covers the full DB rather than only the first 500 rows.
                 const [serialRes, prodRes, grRes] = await Promise.all([
-                    adminGoodsReceiptService.getAllSerials({ size: 500 }),
+                    adminGoodsReceiptService.getAllSerials({
+                        keyword: searchQuery.trim() || undefined,
+                        status: (statusFilter && statusFilter !== 'ALL' ? statusFilter : undefined) as any,
+                        productId: productFilter && productFilter !== 'ALL' ? Number(productFilter) : undefined,
+                        page: 0,
+                        size: 500,
+                    }),
                     productService.getProducts({ size: 200 }).catch(() => ({ content: [] as ProductResponse[] })),
                     adminGoodsReceiptService.getAllReceipts({ size: 100 }).catch(() => ({ content: [] as GoodsReceiptResponse[] })),
                 ]);
@@ -319,7 +325,7 @@ export default function ProductSerialList() {
                 setIsRefreshing(false);
             }
         },
-        [toast]
+        [toast, searchQuery, statusFilter, productFilter]
     );
 
     useEffect(() => {

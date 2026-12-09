@@ -300,11 +300,58 @@ export const adminWarrantyService = {
     return await res.json();
   },
 
+  async getRequestByCode(requestCode: string): Promise<WarrantyRequestItem> {
+    const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.WARRANTY_REQUEST_BY_CODE(requestCode));
+    if (!res.ok) {
+      return handleApiError(res, `Không tìm thấy phiếu yêu cầu ${requestCode}`);
+    }
+    return await res.json();
+  },
+
+  /**
+   * Đổi mới 1:1 tại quầy (POST /api/admin/warranty-requests/{id}/exchange)
+   */
+  async exchangeWarrantyRequest(
+    requestId: number,
+    payload: {
+      technicianId?: number;
+      faultType?: string;
+      replacementSerialNumber?: string;
+      replacementSerialId?: number;
+      inspectionNotes?: string;
+      solution?: string;
+    }
+  ): Promise<WarrantyRequestItem> {
+    const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.WARRANTY_REQUEST_EXCHANGE(requestId), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      return handleApiError(res, `Không thể thực hiện đổi mới 1:1 cho phiếu #${requestId}`);
+    }
+    return await res.json();
+  },
+
   async createRequest(input: WarrantyRequestCreateInput): Promise<WarrantyRequestItem> {
+    const payload = {
+      warrantyId: input.warrantyId,
+      customerId: input.customerId,
+      issueDescription: input.issueDescription,
+      parts: input.parts?.map((p) => ({
+        type: p.type,
+        productId: p.productId,
+        quantity: p.quantity,
+        warrantyCoveragePercent: p.warrantyCoveragePercent,
+        unitCost: p.unitCost,
+        productSerialIds: p.productSerialIds,
+        serialNumbers: p.serialNumbers,
+      })),
+    };
     const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.WARRANTY_REQUESTS, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) {
       return handleApiError(res, 'Không thể tạo phiếu tiếp nhận bảo hành');
@@ -313,17 +360,24 @@ export const adminWarrantyService = {
   },
 
   async updateTechnicalHandling(input: TechnicalHandlingUpdateInput): Promise<WarrantyRequestItem> {
+    const body: Record<string, unknown> = {
+      technicianId: input.technicianId,
+      technicianName: input.technicianName,
+      inspectionNotes: input.inspectionNotes,
+      faultType: input.faultType,
+      solution: input.solution,
+      status: input.status,
+    };
+    if (input.resolutionType && String(input.resolutionType).toUpperCase() !== 'REJECTED') {
+      body.resolutionType = input.resolutionType;
+    }
+    if (input.autoCreateExchangePart !== undefined) {
+      body.autoCreateExchangePart = input.autoCreateExchangePart;
+    }
     const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.WARRANTY_REQUEST_TECHNICAL(input.requestId), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        technicianId: input.technicianId,
-        technicianName: input.technicianName,
-        inspectionNotes: input.inspectionNotes,
-        faultType: input.faultType,
-        solution: input.solution,
-        status: input.status,
-      }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) {
       return handleApiError(res, `Không thể cập nhật xử lý kỹ thuật cho phiếu #${input.requestId}`);
@@ -333,14 +387,24 @@ export const adminWarrantyService = {
 
   async addPartToRequest(
     requestId: number,
-    partData: { productId: number; productName?: string; quantity: number; unitCost: number; serials?: string[] }
+    partData: {
+      type?: string;
+      productId: number;
+      productName?: string;
+      quantity: number;
+      warrantyCoveragePercent?: number;
+      unitCost: number;
+      serials?: string[];
+    }
   ): Promise<WarrantyRequestItem> {
     const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.WARRANTY_REQUEST_PARTS(requestId), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        type: partData.type,
         productId: partData.productId,
         quantity: partData.quantity,
+        warrantyCoveragePercent: partData.warrantyCoveragePercent,
         unitCost: partData.unitCost,
       }),
     });

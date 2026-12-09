@@ -189,7 +189,7 @@ function mapBackendLogToItem(raw: BackendSystemLogResponse): SystemLogItem {
         userAgent: raw.userAgent || '---',
         endpoint: raw.requestUri || undefined,
         httpMethod: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(httpMethod || '') ? httpMethod : undefined,
-        statusCode: isFailed ? 400 : 200,
+        statusCode: undefined,
         responsePayload: parsedDetail,
         errorMessage: isFailed ? raw.description || 'Thao tác thất bại trên hệ thống' : undefined,
     };
@@ -200,28 +200,11 @@ class SystemLogService {
     private latestSummary: BackendSystemLogSummaryResponse | null = null;
 
     constructor() {
-        this.loadLocalCache();
-    }
-
-    private loadLocalCache(): void {
+        // Dọn cache localStorage cũ nếu tồn tại (BE SystemLog là read-only audit log)
         try {
-            const raw = localStorage.getItem(STORAGE_KEY);
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed)) {
-                    this.logs = parsed;
-                }
-            }
+            localStorage.removeItem(STORAGE_KEY);
         } catch {
-            this.logs = [];
-        }
-    }
-
-    private saveLocalCache(): void {
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(this.logs.slice(0, 200)));
-        } catch {
-            // ignore storage errors
+            // ignore
         }
     }
 
@@ -260,13 +243,23 @@ class SystemLogService {
     }
 
     /**
-     * GET /api/admin/system-logs
+     * GET /api/admin/system-logs (có hỗ trợ phân trang server-side)
      */
-    public async getLogs(params: SystemLogFilterParams = {}): Promise<SystemLogItem[]> {
+    public async getLogsPage(
+        params: SystemLogFilterParams & { page?: number; size?: number; sort?: string } = {}
+    ): Promise<{
+        content: SystemLogItem[];
+        pageNumber: number;
+        pageSize: number;
+        totalElements: number;
+        totalPages: number;
+        first: boolean;
+        last: boolean;
+    }> {
         const query = new URLSearchParams();
-        query.set('page', '0');
-        query.set('size', '200');
-        query.set('sort', 'createdDate,DESC');
+        query.set('page', String(params.page ?? 0));
+        query.set('size', String(params.size ?? 200));
+        query.set('sort', params.sort || 'createdDate,DESC');
 
         if (params.keyword?.trim()) query.set('keyword', params.keyword.trim());
 
@@ -284,7 +277,16 @@ class SystemLogService {
             }
         }
 
-        if (params.role && params.role !== 'ALL') {
+        const validBackendRoles = new Set([
+            'ADMIN',
+            'MANAGER',
+            'CUSTOMER',
+            'STAFF_WAREHOUSE',
+            'STAFF_SALES',
+            'STAFF_TECH',
+        ]);
+        const isBackendRole = Boolean(params.role && validBackendRoles.has(params.role));
+        if (params.role && params.role !== 'ALL' && isBackendRole) {
             query.set('userRole', params.role);
         }
 
@@ -292,37 +294,47 @@ class SystemLogService {
         if (fromDate) query.set('fromDate', fromDate);
         if (toDate) query.set('toDate', toDate);
 
+        const res = await fetchWithAuth(`${API_ENDPOINTS.ADMIN.SYSTEM_LOGS}?${query.toString()}`);
+        if (!res.ok) {
+            throw new Error(`Không thể tải nhật ký hệ thống (HTTP ${res.status})`);
+        }
+        const pageData = await res.json();
+        const content: BackendSystemLogResponse[] = Array.isArray(pageData?.content) ? pageData.content : [];
+        let result = content.map(mapBackendLogToItem);
+
+        this.logs = result;
+
+        if (params.module && params.module !== 'ALL' && !beModule) {
+            result = result.filter((item) => item.module === params.module);
+        }
+        if (params.role && params.role !== 'ALL' && !isBackendRole) {
+            result = result.filter((item) => item.actor.role === params.role);
+        }
+        if (params.httpMethod && params.httpMethod !== 'ALL') {
+            result = result.filter((item) => item.httpMethod === params.httpMethod);
+        }
+
+        return {
+            content: result,
+            pageNumber: Number(pageData?.pageNumber ?? params.page ?? 0),
+            pageSize: Number(pageData?.pageSize ?? params.size ?? 200),
+            totalElements: Number(pageData?.totalElements ?? result.length),
+            totalPages: Number(pageData?.totalPages ?? 1),
+            first: Boolean(pageData?.first ?? true),
+            last: Boolean(pageData?.last ?? true),
+        };
+    }
+
+    /**
+     * GET /api/admin/system-logs
+     */
+    public async getLogs(params: SystemLogFilterParams = {}): Promise<SystemLogItem[]> {
         try {
-            const res = await fetchWithAuth(`${API_ENDPOINTS.ADMIN.SYSTEM_LOGS}?${query.toString()}`);
-            if (!res.ok) {
-                throw new Error(`HTTP ${res.status}`);
-            }
-            const pageData = await res.json();
-            const content: BackendSystemLogResponse[] = Array.isArray(pageData?.content) ? pageData.content : [];
-            let result = content.map(mapBackendLogToItem);
-
-            // Cache latest fetched logs for stats fallback
-            this.logs = result;
-
-            // Secondary client filters not natively exposed as query params on BE
-            if (params.module && params.module !== 'ALL' && !beModule) {
-                result = result.filter((item) => item.module === params.module);
-            }
-            if (params.httpMethod && params.httpMethod !== 'ALL') {
-                result = result.filter((item) => item.httpMethod === params.httpMethod);
-            }
-            if (params.statusCode && params.statusCode !== 'ALL') {
-                if (params.statusCode === '2xx') {
-                    result = result.filter((item) => item.statusCode && item.statusCode >= 200 && item.statusCode < 300);
-                } else if (params.statusCode === '4xx' || params.statusCode === '5xx') {
-                    result = result.filter((item) => item.statusCode && item.statusCode >= 400);
-                }
-            }
-
-            return result;
+            const page = await this.getLogsPage({ ...params, page: 0, size: 200 });
+            return page.content;
         } catch (err) {
-            console.warn('Không thể tải nhật ký từ BE (/api/admin/system-logs), sử dụng bộ nhớ tạm:', err);
-            return this.filterLocalLogs(params);
+            console.error('Không thể tải nhật ký từ BE (/api/admin/system-logs):', err);
+            return [];
         }
     }
 
@@ -460,60 +472,30 @@ class SystemLogService {
         };
     }
 
-    public deleteLog(id: string): boolean {
-        const idx = this.logs.findIndex((l) => l.id === id);
-        if (idx !== -1) {
-            this.logs.splice(idx, 1);
-            this.saveLocalCache();
-            return true;
-        }
+    // BE SystemLogController là chỉ đọc (immutable audit log) — không hỗ trợ xóa/ghi đè từ client
+    public deleteLog(_id: string): boolean {
         return false;
     }
 
-    public deleteLogs(ids: (string | number)[]): number {
-        const idSet = new Set(ids.map(String));
-        const initialCount = this.logs.length;
-        this.logs = this.logs.filter((item) => !idSet.has(item.id));
-        this.saveLocalCache();
-        return initialCount - this.logs.length;
+    public deleteLogs(_ids: (string | number)[]): number {
+        return 0;
     }
 
     public clearAllLogs(): void {
-        this.logs = [];
-        this.saveLocalCache();
+        // no-op: BE audit log is read-only
     }
 
-    public purgeLogs(options: { olderThanDays?: number; level?: string } = {}): number {
-        const initialCount = this.logs.length;
-        const now = new Date();
-
-        this.logs = this.logs.filter((item) => {
-            if (options.level && options.level !== 'ALL' && item.level === options.level) {
-                return false;
-            }
-            if (options.olderThanDays && options.olderThanDays > 0) {
-                const itemDate = new Date(item.timestamp);
-                const diffDays = (now.getTime() - itemDate.getTime()) / (1000 * 3600 * 24);
-                if (diffDays >= options.olderThanDays) {
-                    return false;
-                }
-            }
-            return true;
-        });
-
-        this.saveLocalCache();
-        return initialCount - this.logs.length;
+    public purgeLogs(_options: { olderThanDays?: number; level?: string } = {}): number {
+        return 0;
     }
 
     public addLog(log: Omit<SystemLogItem, 'id' | 'timestamp'> & { id?: string; timestamp?: string }): SystemLogItem {
-        const newLog: SystemLogItem = {
-            id: log.id || `LOCAL-${Date.now()}`,
+        // BE tự động ghi audit log qua @LogActivity; không lưu bản ghi giả vào localStorage
+        return {
+            id: log.id || `CLIENT-${Date.now()}`,
             timestamp: log.timestamp || new Date().toISOString(),
             ...log,
         };
-        this.logs.unshift(newLog);
-        this.saveLocalCache();
-        return newLog;
     }
 
     public exportToCsv(logsToExport: SystemLogItem[]): void {

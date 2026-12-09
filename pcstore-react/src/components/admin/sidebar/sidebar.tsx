@@ -50,6 +50,7 @@ import {
     Download,
     Warehouse,
     MessageSquare,
+    Cpu,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -200,6 +201,7 @@ const navItems: NavItem[] = [
             { path: '/admin/analytics/customers/purchasing-behavior', label: 'Dữ liệu hành vi mua sắm', icon: Activity },
             { path: '/admin/analytics/customers/spending-metrics', label: 'Chỉ số khách hàng', icon: UserCheck },
             { path: '/admin/analytics/customers/shopping-habits', label: 'Thói quen mua sắm', icon: Sparkles },
+            { path: '/admin/analytics/customers/mining', label: 'Khai phá dữ liệu (SPMF)', icon: Cpu },
         ]
     }
 ];

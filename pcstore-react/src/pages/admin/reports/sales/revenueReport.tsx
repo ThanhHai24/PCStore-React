@@ -1,29 +1,18 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
-    DollarSign,
-    TrendingUp,
-    TrendingDown,
-    Calendar,
-    Filter,
     RotateCcw,
     Download,
-    CheckCircle2,
-    XCircle,
     BarChart3,
-    LineChart as LineChartIcon,
     Layers,
     Award,
-    Package,
-    Tag,
     Clock,
     FileSpreadsheet,
     Eye,
-    Sparkles,
-    Info,
-    ArrowUpRight,
-    ShoppingBag,
     Cpu,
     Printer,
+    RefreshCw,
+    CreditCard,
+    Loader2,
 } from 'lucide-react';
 import {
     ResponsiveContainer,
@@ -40,51 +29,96 @@ import {
     Legend,
 } from 'recharts';
 import { DataTable, type Column } from '../../../../components/admin/common/table';
-import { AdminModal, AdminModalFooter, AdminButton } from '../../../../components/admin/common/modal';
+import { AdminModal, AdminModalFooter } from '../../../../components/admin/common/modal';
 import { useToast } from '../../../../components/admin/common/toast';
 import { SelectDropdown } from '../../../../components/admin/common/selectDropdown';
 import { adminAnalyticsService } from '../../../../services/adminAnalyticsService';
+import { adminCategoryService } from '../../../../services/adminCategoryService';
+import { adminBrandService } from '../../../../services/adminBrandService';
 import type {
     GroupByTime,
+    ComparePeriod,
     TimeSeriesPointDto,
     PeriodComparisonDto,
     BrandBreakdownDto,
     CategoryBreakdownDto,
+    PaymentMethodBreakdownDto,
     ProductMatrixDto,
     DashboardKpiResponse,
 } from '../../../../types/adminAnalytics';
-import {
-    PC_CATEGORIES,
-    PC_CLASSIFICATIONS,
-    PC_BRANDS,
-    PC_PRODUCTS,
-    getPeriodKeyAndLabel,
-    type PeriodGrouping,
-    type ReportDimensionTab,
-    type AggregatedRevenueRow,
-    type RevenueTransactionRecord,
-} from '../../../../data/mockRevenueData';
+import type { CategoryResponse } from '../../../../types/adminCategory';
+import type { BrandResponse } from '../../../../types/adminBrand';
 import { formatVND, formatCompactVND, formatNumber } from '../../../../utils/format';
 import { formatDateVN as formatDateVNUtil } from '../../../../utils/date';
 
 const formatDateVN = (isoDate: string): string => formatDateVNUtil(isoDate, '');
 
 type ChartMode = 'COMPOSED' | 'BAR' | 'AREA';
+type PeriodGrouping = 'DAY' | 'MONTH' | 'QUARTER' | 'YEAR';
+type ReportDimensionTab = 'TIME' | 'CATEGORY' | 'BRAND' | 'PAYMENT_METHOD' | 'PRODUCT';
+
+interface AggregatedRevenueRow {
+    id: string;
+    name: string;
+    subLabel?: string;
+    badgeText?: string;
+    completedOrders: number | null;
+    unitsSold: number | null;
+    netRevenue: number;
+    cogs: number | null;
+    grossProfit: number | null;
+    grossMarginPercent: number | null;
+    sharePercent: number;
+    currentStock?: number;
+    warrantyCount?: number;
+    sortOrder?: string | number;
+}
+
+interface TimeSeriesChartPoint {
+    key: string;
+    periodLabel: string;
+    sortKey: string;
+    netRevenue: number;
+    cogs: number;
+    grossProfit: number;
+    grossMarginPercent: number;
+    completedOrders: number;
+}
+
+function getQuarterKeyAndLabel(timeBucket: string): { key: string; label: string; sortKey: string } {
+    const match = /^(\d{4})-(\d{2})/.exec(timeBucket);
+    if (!match) {
+        return { key: timeBucket, label: timeBucket, sortKey: timeBucket };
+    }
+    const year = match[1];
+    const month = Number(match[2]);
+    const quarter = Math.ceil(month / 3);
+    const key = `${year}-Q${quarter}`;
+    return { key, label: `Quý ${quarter}/${year}`, sortKey: key };
+}
 
 export default function RevenueReportPage() {
     const { toast } = useToast();
 
+    const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+    const currentYear = useMemo(() => new Date().getFullYear(), []);
+    const startOfYearStr = `${currentYear}-01-01`;
+
     // ==================== 1. FILTER BAR STATES ====================
-    const [fromDate, setFromDate] = useState<string>('2026-01-01');
-    const [toDate, setToDate] = useState<string>('2026-11-12');
+    const [fromDate, setFromDate] = useState<string>(startOfYearStr);
+    const [toDate, setToDate] = useState<string>(todayStr);
     const [periodGroup, setPeriodGroup] = useState<PeriodGrouping>('MONTH');
+    const [compareWith, setCompareWith] = useState<ComparePeriod>('PREVIOUS_PERIOD');
     const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-    const [selectedClassification, setSelectedClassification] = useState<string>('ALL');
     const [selectedBrand, setSelectedBrand] = useState<string>('ALL');
     const [selectedProduct, setSelectedProduct] = useState<string>('ALL');
 
     // Quick preset date ranges
-    const [activeDatePreset, setActiveDatePreset] = useState<string>('YEAR_2026');
+    const [activeDatePreset, setActiveDatePreset] = useState<string>('THIS_YEAR');
+
+    // Filter options from Backend
+    const [categories, setCategories] = useState<CategoryResponse[]>([]);
+    const [brands, setBrands] = useState<BrandResponse[]>([]);
 
     // ==================== 2. CHART & TABLE STATES ====================
     const [chartMode, setChartMode] = useState<ChartMode>('COMPOSED');
@@ -98,397 +132,453 @@ export default function RevenueReportPage() {
 
     // Backend Analytics Live API States
     const [backendKpi, setBackendKpi] = useState<DashboardKpiResponse | null>(null);
-    const [backendTrend, setBackendTrend] = useState<TimeSeriesPointDto[] | null>(null);
+    const [backendTrend, setBackendTrend] = useState<TimeSeriesPointDto[]>([]);
     const [backendComparison, setBackendComparison] = useState<PeriodComparisonDto | null>(null);
-    const [backendBrandList, setBackendBrandList] = useState<BrandBreakdownDto[] | null>(null);
-    const [backendMatrix, setBackendMatrix] = useState<ProductMatrixDto[] | null>(null);
-    const [isApiLoading, setIsApiLoading] = useState<boolean>(false);
+    const [backendCategoryList, setBackendCategoryList] = useState<CategoryBreakdownDto[]>([]);
+    const [backendBrandList, setBackendBrandList] = useState<BrandBreakdownDto[]>([]);
+    const [backendPaymentMethods, setBackendPaymentMethods] = useState<PaymentMethodBreakdownDto[]>([]);
+    const [backendMatrix, setBackendMatrix] = useState<ProductMatrixDto[]>([]);
+    const [isApiLoading, setIsApiLoading] = useState<boolean>(true);
 
+    // Load real Category & Brand options for filter dropdowns once on mount
     useEffect(() => {
         let isMounted = true;
-        const fetchBackendAnalytics = async () => {
-            setIsApiLoading(true);
-            try {
-                const backendGroupBy: GroupByTime =
-                    periodGroup === 'QUARTER' ? 'MONTH' : (periodGroup as GroupByTime);
-                const filter = {
-                    startDate: fromDate,
-                    endDate: toDate,
-                    groupBy: backendGroupBy,
-                };
-                const [kpiRes, trendRes, compRes, brandRes, matrixRes] = await Promise.allSettled([
-                    adminAnalyticsService.getDashboardKpis(filter),
-                    adminAnalyticsService.getRevenueTrend(filter),
-                    adminAnalyticsService.compareRevenue({ ...filter, compareWith: 'PREVIOUS_PERIOD' }),
-                    adminAnalyticsService.getRevenueByBrand(filter),
-                    adminAnalyticsService.getProductPerformanceMatrix(filter),
-                ]);
-
-                if (isMounted) {
-                    if (kpiRes.status === 'fulfilled') setBackendKpi(kpiRes.value);
-                    if (trendRes.status === 'fulfilled' && trendRes.value.length > 0) setBackendTrend(trendRes.value);
-                    if (compRes.status === 'fulfilled') setBackendComparison(compRes.value);
-                    if (brandRes.status === 'fulfilled' && brandRes.value.length > 0) setBackendBrandList(brandRes.value);
-                    if (matrixRes.status === 'fulfilled' && matrixRes.value.length > 0) setBackendMatrix(matrixRes.value);
-                }
-            } catch {
-                // Keep fallback data active if BE is not answering
-            } finally {
-                if (isMounted) setIsApiLoading(false);
+        const loadFilterOptions = async () => {
+            const [catRes, brandRes] = await Promise.allSettled([
+                adminCategoryService.getAllCategories({ size: 200 }),
+                adminBrandService.getAllBrands({ size: 200 }),
+            ]);
+            if (!isMounted) return;
+            if (catRes.status === 'fulfilled') {
+                setCategories(catRes.value.content || []);
+            }
+            if (brandRes.status === 'fulfilled') {
+                setBrands(brandRes.value.content || []);
             }
         };
-
-        fetchBackendAnalytics();
+        loadFilterOptions();
         return () => {
             isMounted = false;
         };
-    }, [fromDate, toDate, periodGroup]);
+    }, []);
 
-    // Danh sách sản phẩm trong dropdown được lọc thông minh theo Danh mục / Phân loại / Thương hiệu đang chọn
-    const availableProductsForFilter = useMemo(() => {
-        return PC_PRODUCTS.filter((p) => {
-            if (selectedCategory !== 'ALL' && p.categoryId !== selectedCategory) return false;
-            if (selectedClassification !== 'ALL' && p.classificationId !== selectedClassification) return false;
-            if (selectedBrand !== 'ALL' && p.brandId !== selectedBrand) return false;
-            return true;
-        });
-    }, [selectedCategory, selectedClassification, selectedBrand]);
+    // Fetch all live analytics endpoints immediately on mount & whenever filters change
+    const fetchBackendAnalytics = useCallback(async () => {
+        setIsApiLoading(true);
+        try {
+            const backendGroupBy: GroupByTime =
+                periodGroup === 'QUARTER' ? 'MONTH' : (periodGroup as GroupByTime);
+            const categoryId = selectedCategory !== 'ALL' ? Number(selectedCategory) : undefined;
+            const brandId = selectedBrand !== 'ALL' ? Number(selectedBrand) : undefined;
 
-    // Áp dụng chọn nhanh khoảng thời gian
+            const filter = {
+                startDate: fromDate,
+                endDate: toDate,
+                groupBy: backendGroupBy,
+                categoryId: Number.isFinite(categoryId) ? categoryId : undefined,
+                brandId: Number.isFinite(brandId) ? brandId : undefined,
+            };
+
+            const [kpiRes, trendRes, compRes, catRes, brandRes, payRes, matrixRes] =
+                await Promise.allSettled([
+                    adminAnalyticsService.getDashboardKpis(filter),
+                    adminAnalyticsService.getRevenueTrend(filter),
+                    adminAnalyticsService.compareRevenue({ ...filter, compareWith }),
+                    adminAnalyticsService.getRevenueByCategory(filter),
+                    adminAnalyticsService.getRevenueByBrand(filter, 50),
+                    adminAnalyticsService.getRevenueByPaymentMethod(filter),
+                    adminAnalyticsService.getProductPerformanceMatrix(filter),
+                ]);
+
+            if (kpiRes.status === 'fulfilled') setBackendKpi(kpiRes.value);
+            else setBackendKpi(null);
+
+            if (trendRes.status === 'fulfilled') setBackendTrend(trendRes.value || []);
+            else setBackendTrend([]);
+
+            if (compRes.status === 'fulfilled') setBackendComparison(compRes.value);
+            else setBackendComparison(null);
+
+            if (catRes.status === 'fulfilled') setBackendCategoryList(catRes.value || []);
+            else setBackendCategoryList([]);
+
+            if (brandRes.status === 'fulfilled') setBackendBrandList(brandRes.value || []);
+            else setBackendBrandList([]);
+
+            if (payRes.status === 'fulfilled') setBackendPaymentMethods(payRes.value || []);
+            else setBackendPaymentMethods([]);
+
+            if (matrixRes.status === 'fulfilled') setBackendMatrix(matrixRes.value || []);
+            else setBackendMatrix([]);
+        } finally {
+            setIsApiLoading(false);
+        }
+    }, [fromDate, toDate, periodGroup, compareWith, selectedCategory, selectedBrand]);
+
+    useEffect(() => {
+        fetchBackendAnalytics();
+    }, [fetchBackendAnalytics]);
+
+    // Filter product matrix by selectedProduct (client-side SKU filter)
+    const filteredMatrix = useMemo(() => {
+        if (selectedProduct === 'ALL') return backendMatrix;
+        return backendMatrix.filter((m) => String(m.productId) === selectedProduct);
+    }, [backendMatrix, selectedProduct]);
+
+    // Quick preset date ranges (dynamic relative to today)
     const handleApplyDatePreset = (preset: string) => {
         setActiveDatePreset(preset);
         setCurrentPage(1);
+        const now = new Date();
+        const end = now.toISOString().slice(0, 10);
+        setToDate(end);
+
         if (preset === 'LAST_30_DAYS') {
-            setFromDate('2026-10-13');
-            setToDate('2026-11-12');
+            setFromDate(new Date(now.getTime() - 30 * 86400000).toISOString().slice(0, 10));
             setPeriodGroup('DAY');
         } else if (preset === 'THIS_QUARTER') {
-            setFromDate('2026-10-01');
-            setToDate('2026-11-12');
+            const qStartMonth = Math.floor(now.getMonth() / 3) * 3;
+            const qStart = new Date(now.getFullYear(), qStartMonth, 1);
+            const y = qStart.getFullYear();
+            const m = String(qStart.getMonth() + 1).padStart(2, '0');
+            setFromDate(`${y}-${m}-01`);
             setPeriodGroup('DAY');
         } else if (preset === 'LAST_6_MONTHS') {
-            setFromDate('2026-06-01');
-            setToDate('2026-11-12');
+            const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+            const y = sixMonthsAgo.getFullYear();
+            const m = String(sixMonthsAgo.getMonth() + 1).padStart(2, '0');
+            setFromDate(`${y}-${m}-01`);
             setPeriodGroup('MONTH');
-        } else if (preset === 'YEAR_2026') {
-            setFromDate('2026-01-01');
-            setToDate('2026-11-12');
+        } else if (preset === 'THIS_YEAR') {
+            setFromDate(`${now.getFullYear()}-01-01`);
             setPeriodGroup('MONTH');
         } else if (preset === 'ALL_TIME') {
-            setFromDate('2025-01-01');
-            setToDate('2026-11-12');
+            setFromDate(`${now.getFullYear() - 1}-01-01`);
             setPeriodGroup('QUARTER');
         }
     };
 
     const handleResetFilters = () => {
-        setFromDate('2026-01-01');
-        setToDate('2026-11-12');
+        setFromDate(startOfYearStr);
+        setToDate(todayStr);
         setPeriodGroup('MONTH');
+        setCompareWith('PREVIOUS_PERIOD');
         setSelectedCategory('ALL');
-        setSelectedClassification('ALL');
         setSelectedBrand('ALL');
         setSelectedProduct('ALL');
-        setActiveDatePreset('YEAR_2026');
+        setActiveDatePreset('THIS_YEAR');
         setTableSearchQuery('');
         setCurrentPage(1);
         toast.info('Đã đặt lại toàn bộ bộ lọc báo cáo doanh thu về mặc định.');
     };
 
-    // ==================== 3. FILTERED TRANSACTIONS (CURRENT & PREVIOUS PERIOD) ====================
-    // Lọc theo các chiều sản phẩm (Danh mục, Phân loại, Thương hiệu, Sản phẩm)
-    const dimensionFilteredRecords = useMemo<RevenueTransactionRecord[]>(() => {
-        return [];
-    }, []);
-
-    // Giao dịch trong khoảng thời gian đang chọn
-    const currentPeriodRecords = useMemo(() => {
-        return dimensionFilteredRecords.filter((tx) => {
-            if (fromDate && tx.date < fromDate) return false;
-            if (toDate && tx.date > toDate) return false;
-            return true;
-        });
-    }, [dimensionFilteredRecords, fromDate, toDate]);
-
-    // Giao dịch của kỳ liền trước (cùng độ dài ngày) để tính % tăng trưởng thực tế
-    const previousPeriodRecords = useMemo(() => {
-        const startMs = new Date(`${fromDate}T00:00:00`).getTime();
-        const endMs = new Date(`${toDate}T00:00:00`).getTime();
-        if (isNaN(startMs) || isNaN(endMs) || endMs < startMs) return [];
-
-        const durationMs = Math.max(86400000, endMs - startMs + 86400000);
-        const prevEndDate = new Date(startMs - 86400000).toISOString().slice(0, 10);
-        const prevStartDate = new Date(startMs - durationMs).toISOString().slice(0, 10);
-
-        return dimensionFilteredRecords.filter(
-            (tx) => tx.date >= prevStartDate && tx.date <= prevEndDate
-        );
-    }, [dimensionFilteredRecords, fromDate, toDate]);
-
-    // ==================== 4. KPI METRICS CALCULATION ====================
+    // ==================== 3. KPI METRICS CALCULATION ====================
     const kpiMetrics = useMemo(() => {
-        if (backendKpi && backendKpi.totalRevenue > 0) {
-            const netActualRevenue = backendKpi.totalRevenue;
-            const completedOrdersCount = Number(backendKpi.totalPaidInvoices);
-            const totalUnitsSold = Number(backendKpi.totalProductsSold);
-            const prevNetRevenue = backendComparison ? backendComparison.comparedRevenue : 0;
-            const growthDiff = backendComparison ? backendComparison.growthAmount : 0;
-            const growthPercent = backendComparison ? backendComparison.growthRatePercentage : 0;
-            const grossRevenue = netActualRevenue;
-            const cancelledReturnedAmount = 0;
-            const cancelledReturnedOrdersCount = 0;
-            const deductionRate = 0;
+        // Nếu người dùng chọn lọc 1 SKU cụ thể, tính KPI tổng hợp từ SKU đó
+        if (selectedProduct !== 'ALL') {
+            const selectedSku = backendMatrix.find((m) => String(m.productId) === selectedProduct);
+            const netActualRevenue = selectedSku?.revenue ?? 0;
+            const cogs = selectedSku?.cogs ?? 0;
+            const grossProfit = selectedSku?.grossProfit ?? Math.max(0, netActualRevenue - cogs);
+            const grossMarginPercentage =
+                selectedSku?.grossMarginPercentage ??
+                (netActualRevenue > 0 ? (grossProfit / netActualRevenue) * 100 : 0);
+            const totalUnitsSold = selectedSku?.quantitySold ?? 0;
+            const cogsRate = netActualRevenue > 0 ? (cogs / netActualRevenue) * 100 : 0;
 
             return {
-                grossRevenue,
-                cancelledReturnedAmount,
                 netActualRevenue,
-                completedOrdersCount,
-                cancelledReturnedOrdersCount,
-                totalOrdersCount: completedOrdersCount,
+                cogs,
+                cogsRate,
+                grossProfit,
+                grossMarginPercentage,
+                completedOrdersCount: 0,
+                processingOrderCount: backendKpi?.processingOrderCount ?? 0,
                 totalUnitsSold,
-                prevNetRevenue,
-                growthDiff,
-                growthPercent,
-                deductionRate,
+                avgOrderValue: 0,
+                prevNetRevenue: 0,
+                growthDiff: 0,
+                growthPercent: 0,
+                comparedPeriodLabel: 'Không áp dụng khi lọc 1 SKU',
             };
         }
 
-        let grossRevenue = 0;
-        let cancelledReturnedAmount = 0;
-        let netActualRevenue = 0;
-        let completedOrdersCount = 0;
-        let cancelledReturnedOrdersCount = 0;
-        let totalUnitsSold = 0;
+        const netActualRevenue = backendKpi?.totalRevenue ?? backendComparison?.currentRevenue ?? 0;
+        const grossProfit = backendKpi?.grossProfit ?? 0;
+        const cogs = Math.max(0, netActualRevenue - grossProfit);
+        const grossMarginPercentage =
+            backendKpi?.grossMarginPercentage ??
+            (netActualRevenue > 0 ? (grossProfit / netActualRevenue) * 100 : 0);
+        const cogsRate = netActualRevenue > 0 ? (cogs / netActualRevenue) * 100 : 0;
+        const completedOrdersCount = Number(backendKpi?.totalPaidInvoices ?? 0);
+        const processingOrderCount = Number(backendKpi?.processingOrderCount ?? 0);
+        const totalUnitsSold = Number(backendKpi?.totalProductsSold ?? 0);
+        const avgOrderValue =
+            completedOrdersCount > 0 ? netActualRevenue / completedOrdersCount : 0;
 
-        currentPeriodRecords.forEach((tx) => {
-            grossRevenue += tx.grossAmount;
-            if (tx.status === 'DELIVERED') {
-                // Chỉ tính đơn trạng thái "Đã đưa tới khách hàng" vào Doanh thu thuần thực tế
-                netActualRevenue += tx.netActualRevenue;
-                completedOrdersCount += 1;
-                totalUnitsSold += tx.quantity;
-            } else {
-                // Đơn hủy / hoàn trả bị loại trừ khỏi doanh thu thực
-                cancelledReturnedAmount += tx.deductionAmount;
-                cancelledReturnedOrdersCount += 1;
-            }
-        });
-
-        const prevNetRevenue = previousPeriodRecords.reduce(
-            (sum, tx) => sum + (tx.status === 'DELIVERED' ? tx.netActualRevenue : 0),
-            0
-        );
-
-        const growthPercent =
-            prevNetRevenue > 0
-                ? ((netActualRevenue - prevNetRevenue) / prevNetRevenue) * 100
-                : netActualRevenue > 0
-                  ? 100
-                  : 0;
-
-        const deductionRate = grossRevenue > 0 ? (cancelledReturnedAmount / grossRevenue) * 100 : 0;
+        const prevNetRevenue = backendComparison?.comparedRevenue ?? 0;
+        const growthDiff = backendComparison?.growthAmount ?? netActualRevenue - prevNetRevenue;
+        const growthPercent = backendComparison?.growthRatePercentage ?? 0;
+        const comparedPeriodLabel =
+            backendComparison?.comparedPeriodLabel ||
+            (compareWith === 'SAME_PERIOD_LAST_YEAR' ? 'Cùng kỳ năm trước' : 'Kỳ liền trước');
 
         return {
-            grossRevenue,
-            cancelledReturnedAmount,
             netActualRevenue,
+            cogs,
+            cogsRate,
+            grossProfit,
+            grossMarginPercentage,
             completedOrdersCount,
-            cancelledReturnedOrdersCount,
-            totalOrdersCount: currentPeriodRecords.length,
+            processingOrderCount,
             totalUnitsSold,
+            avgOrderValue,
             prevNetRevenue,
-            growthDiff: netActualRevenue - prevNetRevenue,
+            growthDiff,
             growthPercent,
-            deductionRate,
+            comparedPeriodLabel,
         };
-    }, [currentPeriodRecords, previousPeriodRecords]);
+    }, [backendKpi, backendComparison, backendMatrix, selectedProduct, compareWith]);
 
-    // ==================== 5. MAIN TIME-SERIES CHART DATA ====================
-    const timeSeriesChartData = useMemo(() => {
-        if (backendTrend && backendTrend.length > 0) {
-            return backendTrend.map((p) => ({
+    // ==================== 4. MAIN TIME-SERIES CHART DATA ====================
+    const timeSeriesChartData = useMemo<TimeSeriesChartPoint[]>(() => {
+        if (backendTrend.length === 0) return [];
+
+        if (periodGroup === 'QUARTER') {
+            const quarterMap = new Map<string, TimeSeriesChartPoint>();
+            backendTrend.forEach((p) => {
+                const { key, label, sortKey } = getQuarterKeyAndLabel(p.timeBucket);
+                const existing = quarterMap.get(key) || {
+                    key,
+                    periodLabel: label,
+                    sortKey,
+                    netRevenue: 0,
+                    cogs: 0,
+                    grossProfit: 0,
+                    grossMarginPercent: 0,
+                    completedOrders: 0,
+                };
+                const rev = Number(p.revenue || 0);
+                const cogsVal = Number(p.cogs || 0);
+                const gpVal =
+                    p.grossProfit !== undefined && p.grossProfit !== null
+                        ? Number(p.grossProfit)
+                        : Math.max(0, rev - cogsVal);
+
+                existing.netRevenue += rev;
+                existing.cogs += cogsVal;
+                existing.grossProfit += gpVal;
+                existing.completedOrders += Number(p.orderCount || 0);
+                existing.grossMarginPercent =
+                    existing.netRevenue > 0
+                        ? (existing.grossProfit / existing.netRevenue) * 100
+                        : 0;
+                quarterMap.set(key, existing);
+            });
+            return Array.from(quarterMap.values()).sort((a, b) =>
+                a.sortKey.localeCompare(b.sortKey)
+            );
+        }
+
+        return backendTrend.map((p) => {
+            const rev = Number(p.revenue || 0);
+            const cogsVal = Number(p.cogs || 0);
+            const gpVal =
+                p.grossProfit !== undefined && p.grossProfit !== null
+                    ? Number(p.grossProfit)
+                    : Math.max(0, rev - cogsVal);
+
+            return {
                 key: p.timeBucket,
                 periodLabel: p.label,
                 sortKey: p.timeBucket,
-                grossRevenue: p.revenue,
-                deductionRevenue: 0,
-                netRevenue: p.revenue,
-                completedOrders: p.orderCount,
-                unitsSold: p.orderCount,
-            }));
-        }
-
-        const map = new Map<
-            string,
-            {
-                key: string;
-                periodLabel: string;
-                sortKey: string;
-                grossRevenue: number;
-                deductionRevenue: number;
-                netRevenue: number;
-                completedOrders: number;
-                unitsSold: number;
-            }
-        >();
-
-        currentPeriodRecords.forEach((tx) => {
-            const { key, label, sortKey } = getPeriodKeyAndLabel(tx.date, periodGroup);
-            const existing = map.get(key) || {
-                key,
-                periodLabel: label,
-                sortKey,
-                grossRevenue: 0,
-                deductionRevenue: 0,
-                netRevenue: 0,
-                completedOrders: 0,
-                unitsSold: 0,
+                netRevenue: rev,
+                cogs: cogsVal,
+                grossProfit: gpVal,
+                grossMarginPercent: rev > 0 ? (gpVal / rev) * 100 : 0,
+                completedOrders: Number(p.orderCount || 0),
             };
-
-            existing.grossRevenue += tx.grossAmount;
-            if (tx.status === 'DELIVERED') {
-                existing.netRevenue += tx.netActualRevenue;
-                existing.completedOrders += 1;
-                existing.unitsSold += tx.quantity;
-            } else {
-                existing.deductionRevenue += tx.deductionAmount;
-            }
-
-            map.set(key, existing);
         });
+    }, [backendTrend, periodGroup]);
 
-        return Array.from(map.values()).sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-    }, [currentPeriodRecords, periodGroup]);
+    // Pre-aggregate matrix by Category name & Brand name so CATEGORY & BRAND tabs also show Units, COGS, Gross Profit
+    const matrixStatsByCategory = useMemo(() => {
+        const map = new Map<string, { units: number; cogs: number; grossProfit: number; skuCount: number }>();
+        filteredMatrix.forEach((m) => {
+            const key = (m.categoryName || '').trim().toLowerCase();
+            if (!key) return;
+            const prev = map.get(key) || { units: 0, cogs: 0, grossProfit: 0, skuCount: 0 };
+            prev.units += Number(m.quantitySold || 0);
+            prev.cogs += Number(m.cogs || 0);
+            prev.grossProfit += Number(m.grossProfit || 0);
+            prev.skuCount += 1;
+            map.set(key, prev);
+        });
+        return map;
+    }, [filteredMatrix]);
 
-    // ==================== 6. MULTI-DIMENSIONAL DATATABLE AGGREGATION ====================
+    const matrixStatsByBrand = useMemo(() => {
+        const map = new Map<string, { units: number; cogs: number; grossProfit: number; skuCount: number }>();
+        filteredMatrix.forEach((m) => {
+            const key = (m.brandName || '').trim().toLowerCase();
+            if (!key) return;
+            const prev = map.get(key) || { units: 0, cogs: 0, grossProfit: 0, skuCount: 0 };
+            prev.units += Number(m.quantitySold || 0);
+            prev.cogs += Number(m.cogs || 0);
+            prev.grossProfit += Number(m.grossProfit || 0);
+            prev.skuCount += 1;
+            map.set(key, prev);
+        });
+        return map;
+    }, [filteredMatrix]);
+
+    // ==================== 5. MULTI-DIMENSIONAL DATATABLE AGGREGATION ====================
     const aggregatedTableRows = useMemo<AggregatedRevenueRow[]>(() => {
-        const totalNetAll = kpiMetrics.netActualRevenue || 1;
+        const totalNetAll =
+            kpiMetrics.netActualRevenue ||
+            timeSeriesChartData.reduce((s, p) => s + p.netRevenue, 0) ||
+            1;
 
-        if (activeDimensionTab === 'BRAND' && backendBrandList && backendBrandList.length > 0) {
-            return backendBrandList.map((b) => ({
-                id: String(b.brandId || b.brandName),
-                name: b.brandName,
-                subLabel: `Thương hiệu chính hãng`,
-                badgeText: 'Thương hiệu',
-                completedOrders: 0,
-                cancelledReturnOrders: 0,
-                unitsSold: 0,
-                grossRevenue: b.revenue,
-                deductionRevenue: 0,
-                netRevenue: b.revenue,
-                sharePercent: b.percentage,
-                cancelledReturnedRate: 0,
-                sortOrder: b.revenue,
-            }));
+        if (activeDimensionTab === 'TIME') {
+            const periodLabelText =
+                periodGroup === 'DAY'
+                    ? 'Chu kỳ Ngày'
+                    : periodGroup === 'MONTH'
+                      ? 'Chu kỳ Tháng'
+                      : periodGroup === 'QUARTER'
+                        ? 'Chu kỳ Quý'
+                        : 'Chu kỳ Năm';
+
+            return [...timeSeriesChartData]
+                .sort((a, b) => b.sortKey.localeCompare(a.sortKey))
+                .map((p) => ({
+                    id: p.key,
+                    name: p.periodLabel,
+                    subLabel: `${periodLabelText} · ${p.key}`,
+                    badgeText: periodLabelText,
+                    completedOrders: p.completedOrders,
+                    unitsSold: null,
+                    netRevenue: p.netRevenue,
+                    cogs: p.cogs,
+                    grossProfit: p.grossProfit,
+                    grossMarginPercent: p.grossMarginPercent,
+                    sharePercent:
+                        totalNetAll > 0
+                            ? Number(((p.netRevenue / totalNetAll) * 100).toFixed(2))
+                            : 0,
+                    sortOrder: p.sortKey,
+                }));
         }
 
-        if (activeDimensionTab === 'PRODUCT' && backendMatrix && backendMatrix.length > 0) {
-            return backendMatrix.map((m) => ({
+        if (activeDimensionTab === 'CATEGORY') {
+            return [...backendCategoryList]
+                .sort((a, b) => b.value - a.value)
+                .map((c) => {
+                    const stats = matrixStatsByCategory.get(c.categoryName.trim().toLowerCase());
+                    const revenue = Number(c.value || 0);
+                    const cogs = stats ? stats.cogs : null;
+                    const grossProfit = stats ? stats.grossProfit : null;
+                    const margin =
+                        grossProfit !== null && revenue > 0 ? (grossProfit / revenue) * 100 : null;
+                    return {
+                        id: String(c.categoryId ?? c.categoryName),
+                        name: c.categoryName,
+                        subLabel: stats
+                            ? `${formatNumber(stats.skuCount)} SKU có phát sinh bán hàng`
+                            : 'Danh mục linh kiện',
+                        badgeText: 'Danh mục',
+                        completedOrders: null,
+                        unitsSold: stats ? stats.units : null,
+                        netRevenue: revenue,
+                        cogs,
+                        grossProfit,
+                        grossMarginPercent: margin,
+                        sharePercent: Number(c.percentage || 0),
+                        sortOrder: revenue,
+                    };
+                });
+        }
+
+        if (activeDimensionTab === 'BRAND') {
+            return [...backendBrandList]
+                .sort((a, b) => b.revenue - a.revenue)
+                .map((b) => {
+                    const stats = matrixStatsByBrand.get(b.brandName.trim().toLowerCase());
+                    const revenue = Number(b.revenue || 0);
+                    const cogs = stats ? stats.cogs : null;
+                    const grossProfit = stats ? stats.grossProfit : null;
+                    const margin =
+                        grossProfit !== null && revenue > 0 ? (grossProfit / revenue) * 100 : null;
+                    return {
+                        id: String(b.brandId ?? b.brandName),
+                        name: b.brandName,
+                        subLabel: stats
+                            ? `${formatNumber(stats.skuCount)} SKU có phát sinh bán hàng`
+                            : 'Thương hiệu chính hãng',
+                        badgeText: 'Thương hiệu',
+                        completedOrders: null,
+                        unitsSold: stats ? stats.units : null,
+                        netRevenue: revenue,
+                        cogs,
+                        grossProfit,
+                        grossMarginPercent: margin,
+                        sharePercent: Number(b.percentage || 0),
+                        sortOrder: revenue,
+                    };
+                });
+        }
+
+        if (activeDimensionTab === 'PAYMENT_METHOD') {
+            return [...backendPaymentMethods]
+                .sort((a, b) => b.amount - a.amount)
+                .map((pm) => ({
+                    id: String(pm.methodId ?? pm.methodName),
+                    name: pm.methodName,
+                    subLabel: 'Phương thức thanh toán ghi nhận doanh thu',
+                    badgeText: 'Thanh toán',
+                    completedOrders: null,
+                    unitsSold: null,
+                    netRevenue: Number(pm.amount || 0),
+                    cogs: null,
+                    grossProfit: null,
+                    grossMarginPercent: null,
+                    sharePercent: Number(pm.percentage || 0),
+                    sortOrder: Number(pm.amount || 0),
+                }));
+        }
+
+        // PRODUCT tab
+        return [...filteredMatrix]
+            .sort((a, b) => b.revenue - a.revenue)
+            .map((m) => ({
                 id: String(m.productId),
                 name: m.productName,
-                subLabel: `SKU: ${m.productCode}`,
+                subLabel: `SKU: ${m.productCode} · ${m.brandName} · ${m.categoryName} · Tồn: ${formatNumber(m.currentStock)} · BH: ${formatNumber(m.warrantyCount)}`,
                 badgeText: `${m.brandName} • ${m.categoryName}`,
-                completedOrders: 0,
-                cancelledReturnOrders: 0,
-                unitsSold: m.quantitySold,
-                grossRevenue: m.revenue,
-                deductionRevenue: 0,
-                netRevenue: m.revenue,
-                sharePercent: totalNetAll > 0 ? Number(((m.revenue / totalNetAll) * 100).toFixed(2)) : 0,
-                cancelledReturnedRate: 0,
-                sortOrder: m.revenue,
+                completedOrders: null,
+                unitsSold: Number(m.quantitySold || 0),
+                netRevenue: Number(m.revenue || 0),
+                cogs: Number(m.cogs || 0),
+                grossProfit: Number(m.grossProfit || 0),
+                grossMarginPercent: Number(m.grossMarginPercentage || 0),
+                sharePercent:
+                    totalNetAll > 0 ? Number(((m.revenue / totalNetAll) * 100).toFixed(2)) : 0,
+                currentStock: m.currentStock,
+                warrantyCount: m.warrantyCount,
+                sortOrder: Number(m.revenue || 0),
             }));
-        }
-
-        const map = new Map<string, AggregatedRevenueRow>();
-
-        currentPeriodRecords.forEach((tx) => {
-            let groupKey = '';
-            let displayName = '';
-            let subLabel: string | undefined;
-            let badgeText: string | undefined;
-            let sortOrder: string | number = '';
-
-            if (activeDimensionTab === 'TIME') {
-                const p = getPeriodKeyAndLabel(tx.date, periodGroup);
-                groupKey = p.key;
-                displayName = p.label;
-                subLabel = `Chu kỳ ${
-                    periodGroup === 'DAY'
-                        ? 'Ngày'
-                        : periodGroup === 'MONTH'
-                          ? 'Tháng'
-                          : periodGroup === 'QUARTER'
-                            ? 'Quý'
-                            : 'Năm'
-                }`;
-                sortOrder = p.sortKey;
-            } else if (activeDimensionTab === 'CATEGORY') {
-                groupKey = tx.categoryId;
-                displayName = tx.categoryName;
-                subLabel = `Mã danh mục: ${tx.categoryId}`;
-                badgeText = 'Danh mục phần cứng';
-            } else if (activeDimensionTab === 'CLASSIFICATION') {
-                groupKey = tx.classificationId;
-                displayName = tx.classificationName;
-                subLabel = `Mã phân loại: ${tx.classificationId}`;
-                badgeText = 'Phân khúc PC';
-            } else if (activeDimensionTab === 'BRAND') {
-                groupKey = tx.brandId;
-                displayName = tx.brandName;
-                subLabel = `Mã hãng: ${tx.brandId}`;
-                badgeText = 'Thương hiệu chính hãng';
-            } else {
-                // PRODUCT
-                groupKey = tx.productId;
-                displayName = tx.productName;
-                subLabel = `SKU: ${tx.productSku} • Đơn giá: ${formatVND(tx.unitPrice)}`;
-                badgeText = `${tx.brandName} • ${tx.categoryName}`;
-            }
-
-            const row = map.get(groupKey) || {
-                id: groupKey,
-                name: displayName,
-                subLabel,
-                badgeText,
-                completedOrders: 0,
-                cancelledReturnOrders: 0,
-                unitsSold: 0,
-                grossRevenue: 0,
-                deductionRevenue: 0,
-                netRevenue: 0,
-                sharePercent: 0,
-                sortOrder,
-            };
-
-            row.grossRevenue += tx.grossAmount;
-            if (tx.status === 'DELIVERED') {
-                row.completedOrders += 1;
-                row.unitsSold += tx.quantity;
-                row.netRevenue += tx.netActualRevenue;
-            } else {
-                row.cancelledReturnOrders += 1;
-                row.deductionRevenue += tx.deductionAmount;
-            }
-
-            map.set(groupKey, row);
-        });
-
-        const list = Array.from(map.values()).map((r) => ({
-            ...r,
-            sharePercent:
-                kpiMetrics.netActualRevenue > 0
-                    ? Number(((r.netRevenue / totalNetAll) * 100).toFixed(2))
-                    : 0,
-        }));
-
-        // Mặc định tab TIME sắp xếp theo thời gian mới nhất/cũ nhất, các tab khác theo Doanh thu thuần giảm dần
-        if (activeDimensionTab === 'TIME') {
-            return list.sort((a, b) => String(b.sortOrder).localeCompare(String(a.sortOrder)));
-        }
-        return list.sort((a, b) => b.netRevenue - a.netRevenue);
-    }, [currentPeriodRecords, activeDimensionTab, periodGroup, kpiMetrics.netActualRevenue]);
+    }, [
+        activeDimensionTab,
+        periodGroup,
+        timeSeriesChartData,
+        backendCategoryList,
+        backendBrandList,
+        backendPaymentMethods,
+        filteredMatrix,
+        matrixStatsByCategory,
+        matrixStatsByBrand,
+        kpiMetrics.netActualRevenue,
+    ]);
 
     // Lọc theo từ khóa tìm kiếm trên DataTable
     const searchedTableRows = useMemo(() => {
@@ -509,21 +599,27 @@ export default function RevenueReportPage() {
         return searchedTableRows.slice(start, start + pageSize);
     }, [searchedTableRows, currentPage, pageSize]);
 
-    // Các đơn hàng thuộc dòng đang mở Modal chi tiết (Drill-down)
-    const drilldownTransactions = useMemo<RevenueTransactionRecord[]>(() => {
+    // Drill-down matching SKUs from backendMatrix
+    const drilldownProducts = useMemo<ProductMatrixDto[]>(() => {
         if (!drilldownRow) return [];
-        return currentPeriodRecords.filter((tx) => {
-            if (activeDimensionTab === 'TIME') {
-                return getPeriodKeyAndLabel(tx.date, periodGroup).key === drilldownRow.id;
-            }
-            if (activeDimensionTab === 'CATEGORY') return tx.categoryId === drilldownRow.id;
-            if (activeDimensionTab === 'CLASSIFICATION') return tx.classificationId === drilldownRow.id;
-            if (activeDimensionTab === 'BRAND') return tx.brandId === drilldownRow.id;
-            return tx.productId === drilldownRow.id;
-        });
-    }, [drilldownRow, currentPeriodRecords, activeDimensionTab, periodGroup]);
+        const target = drilldownRow.name.trim().toLowerCase();
+        if (activeDimensionTab === 'CATEGORY') {
+            return filteredMatrix.filter(
+                (m) => (m.categoryName || '').trim().toLowerCase() === target
+            );
+        }
+        if (activeDimensionTab === 'BRAND') {
+            return filteredMatrix.filter(
+                (m) => (m.brandName || '').trim().toLowerCase() === target
+            );
+        }
+        if (activeDimensionTab === 'PRODUCT') {
+            return filteredMatrix.filter((m) => String(m.productId) === drilldownRow.id);
+        }
+        return [];
+    }, [drilldownRow, activeDimensionTab, filteredMatrix]);
 
-    // ==================== 7. EXPORT CSV / EXCEL ====================
+    // ==================== 6. EXPORT CSV / EXCEL ====================
     const handleExportCSV = () => {
         if (searchedTableRows.length === 0) {
             toast.warning('Không có dữ liệu thống kê để xuất báo cáo.');
@@ -535,35 +631,38 @@ export default function RevenueReportPage() {
                 ? 'Mốc thời gian'
                 : activeDimensionTab === 'CATEGORY'
                   ? 'Danh mục sản phẩm'
-                  : activeDimensionTab === 'CLASSIFICATION'
-                    ? 'Phân loại sản phẩm'
-                    : activeDimensionTab === 'BRAND'
-                      ? 'Thương hiệu'
+                  : activeDimensionTab === 'BRAND'
+                    ? 'Thương hiệu'
+                    : activeDimensionTab === 'PAYMENT_METHOD'
+                      ? 'Phương thức thanh toán'
                       : 'Sản phẩm (SKU)';
 
         const headers = [
             dimensionHeader,
             'Thông tin bổ sung',
-            'Số đơn hoàn tất (Đã đưa tới KH)',
+            'Số đơn hoàn tất',
             'Sản lượng bán (SP)',
-            'Doanh thu gộp (VNĐ)',
-            'Giảm trừ hoàn/hủy (VNĐ)',
-            'Doanh thu thuần thực tế (VNĐ)',
+            'Doanh thu thuần (VNĐ)',
+            'Giá vốn COGS (VNĐ)',
+            'Lợi nhuận gộp (VNĐ)',
+            'Biên LN (%)',
             'Tỷ trọng (%)',
         ];
 
         const rows = searchedTableRows.map((r) => [
             `"${r.name.replace(/"/g, '""')}"`,
             `"${(r.subLabel || '').replace(/"/g, '""')}"`,
-            r.completedOrders,
-            r.unitsSold,
-            r.grossRevenue,
-            r.deductionRevenue,
+            r.completedOrders ?? '',
+            r.unitsSold ?? '',
             r.netRevenue,
+            r.cogs ?? '',
+            r.grossProfit ?? '',
+            r.grossMarginPercent !== null ? `${r.grossMarginPercent.toFixed(1)}%` : '',
             `${r.sharePercent}%`,
         ]);
 
-        const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+        const csvContent =
+            '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -579,12 +678,12 @@ export default function RevenueReportPage() {
         );
     };
 
-    // ==================== 8. DATATABLE COLUMNS DEFINITION ====================
+    // ==================== 7. DATATABLE COLUMNS DEFINITION ====================
     const dimensionLabelMap: Record<ReportDimensionTab, string> = {
         TIME: 'Mốc thời gian',
         CATEGORY: 'Tên danh mục linh kiện',
-        CLASSIFICATION: 'Tên phân loại / phân khúc',
         BRAND: 'Thương hiệu (Hãng)',
+        PAYMENT_METHOD: 'Phương thức thanh toán',
         PRODUCT: 'Tên sản phẩm & Mã SKU',
     };
 
@@ -621,21 +720,14 @@ export default function RevenueReportPage() {
             },
             {
                 key: 'completedOrders',
-                header: 'Số đơn hoàn tất',
+                header: 'Số đơn',
                 align: 'right',
                 sortable: true,
-                sortValue: (item) => item.completedOrders,
+                sortValue: (item) => item.completedOrders ?? -1,
                 render: (item) => (
-                    <div className="text-right tabular-nums whitespace-nowrap">
-                        <div className="text-xs font-medium text-slate-900">
-                            {formatNumber(item.completedOrders)} đơn
-                        </div>
-                        {item.cancelledReturnOrders > 0 && (
-                            <div className="text-[11px] text-rose-600">
-                                {item.cancelledReturnOrders} hủy/hoàn
-                            </div>
-                        )}
-                    </div>
+                    <span className="font-mono text-xs font-medium text-slate-800 tabular-nums whitespace-nowrap">
+                        {item.completedOrders !== null ? `${formatNumber(item.completedOrders)} đơn` : '—'}
+                    </span>
                 ),
             },
             {
@@ -643,38 +735,10 @@ export default function RevenueReportPage() {
                 header: 'Sản lượng',
                 align: 'right',
                 sortable: true,
-                sortValue: (item) => item.unitsSold,
+                sortValue: (item) => item.unitsSold ?? -1,
                 render: (item) => (
                     <span className="font-mono text-xs font-medium text-slate-800 tabular-nums whitespace-nowrap">
-                        {formatNumber(item.unitsSold)} SP
-                    </span>
-                ),
-            },
-            {
-                key: 'grossRevenue',
-                header: 'Doanh thu gộp',
-                align: 'right',
-                sortable: true,
-                sortValue: (item) => item.grossRevenue,
-                render: (item) => (
-                    <span className="font-medium text-slate-700 font-mono text-xs tabular-nums whitespace-nowrap">
-                        {formatVND(item.grossRevenue)}
-                    </span>
-                ),
-            },
-            {
-                key: 'deductionRevenue',
-                header: 'Giảm trừ hoàn/hủy',
-                align: 'right',
-                sortable: true,
-                sortValue: (item) => item.deductionRevenue,
-                render: (item) => (
-                    <span
-                        className={`font-mono text-xs tabular-nums whitespace-nowrap ${
-                            item.deductionRevenue > 0 ? 'font-medium text-rose-600' : 'text-slate-400'
-                        }`}
-                    >
-                        {item.deductionRevenue > 0 ? `-${formatVND(item.deductionRevenue)}` : '0 ₫'}
+                        {item.unitsSold !== null ? `${formatNumber(item.unitsSold)} SP` : '—'}
                     </span>
                 ),
             },
@@ -689,6 +753,40 @@ export default function RevenueReportPage() {
                         {formatVND(item.netRevenue)}
                     </span>
                 ),
+            },
+            {
+                key: 'cogs',
+                header: 'Giá vốn (COGS)',
+                align: 'right',
+                sortable: true,
+                sortValue: (item) => item.cogs ?? -1,
+                render: (item) => (
+                    <span className="font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                        {item.cogs !== null ? formatVND(item.cogs) : '—'}
+                    </span>
+                ),
+            },
+            {
+                key: 'grossProfit',
+                header: 'Lợi nhuận gộp',
+                align: 'right',
+                sortable: true,
+                sortValue: (item) => item.grossProfit ?? -1,
+                render: (item) =>
+                    item.grossProfit !== null ? (
+                        <div className="text-right tabular-nums whitespace-nowrap">
+                            <div className="font-semibold text-emerald-700 font-mono text-xs">
+                                {formatVND(item.grossProfit)}
+                            </div>
+                            {item.grossMarginPercent !== null && (
+                                <div className="text-[11px] text-slate-500 font-mono">
+                                    Biên {item.grossMarginPercent.toFixed(1)}%
+                                </div>
+                            )}
+                        </div>
+                    ) : (
+                        <span className="font-mono text-xs text-slate-400">—</span>
+                    ),
             },
             {
                 key: 'sharePercent',
@@ -722,7 +820,7 @@ export default function RevenueReportPage() {
                             setDrilldownRow(item);
                         }}
                         className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-slate-100 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                        title="Xem danh sách đơn hàng cấu thành"
+                        title="Xem chi tiết số liệu cấu thành"
                     >
                         <Eye className="w-4 h-4" />
                     </button>
@@ -735,11 +833,17 @@ export default function RevenueReportPage() {
     // Dòng tổng cộng (Summary Row) dưới cùng của DataTable
     const tableSummaryRow = useMemo(() => {
         if (searchedTableRows.length === 0) return null;
-        const totCompleted = searchedTableRows.reduce((s, r) => s + r.completedOrders, 0);
-        const totUnits = searchedTableRows.reduce((s, r) => s + r.unitsSold, 0);
-        const totGross = searchedTableRows.reduce((s, r) => s + r.grossRevenue, 0);
-        const totDeduction = searchedTableRows.reduce((s, r) => s + r.deductionRevenue, 0);
+        const hasOrders = searchedTableRows.some((r) => r.completedOrders !== null);
+        const hasUnits = searchedTableRows.some((r) => r.unitsSold !== null);
+        const hasCogs = searchedTableRows.some((r) => r.cogs !== null);
+        const hasProfit = searchedTableRows.some((r) => r.grossProfit !== null);
+
+        const totCompleted = searchedTableRows.reduce((s, r) => s + (r.completedOrders || 0), 0);
+        const totUnits = searchedTableRows.reduce((s, r) => s + (r.unitsSold || 0), 0);
         const totNet = searchedTableRows.reduce((s, r) => s + r.netRevenue, 0);
+        const totCogs = searchedTableRows.reduce((s, r) => s + (r.cogs || 0), 0);
+        const totProfit = searchedTableRows.reduce((s, r) => s + (r.grossProfit || 0), 0);
+        const totMargin = totNet > 0 ? (totProfit / totNet) * 100 : 0;
         const totShare = searchedTableRows.reduce((s, r) => s + r.sharePercent, 0);
 
         return (
@@ -748,19 +852,28 @@ export default function RevenueReportPage() {
                     Tổng cộng ({searchedTableRows.length} mục)
                 </td>
                 <td className="px-4 py-3 text-right font-mono text-xs text-slate-900 whitespace-nowrap">
-                    {formatNumber(totCompleted)} đơn
+                    {hasOrders ? `${formatNumber(totCompleted)} đơn` : '—'}
                 </td>
                 <td className="px-4 py-3 text-right font-mono text-xs text-slate-900 whitespace-nowrap">
-                    {formatNumber(totUnits)} SP
-                </td>
-                <td className="px-4 py-3 text-right font-mono text-xs text-slate-800 whitespace-nowrap">
-                    {formatVND(totGross)}
-                </td>
-                <td className="px-4 py-3 text-right font-mono text-xs text-rose-600 whitespace-nowrap">
-                    {totDeduction > 0 ? `-${formatVND(totDeduction)}` : '0 ₫'}
+                    {hasUnits ? `${formatNumber(totUnits)} SP` : '—'}
                 </td>
                 <td className="px-4 py-3 text-right font-mono text-xs text-blue-600 whitespace-nowrap">
                     {formatVND(totNet)}
+                </td>
+                <td className="px-4 py-3 text-right font-mono text-xs text-slate-700 whitespace-nowrap">
+                    {hasCogs ? formatVND(totCogs) : '—'}
+                </td>
+                <td className="px-4 py-3 text-right font-mono text-xs text-emerald-700 whitespace-nowrap">
+                    {hasProfit ? (
+                        <div>
+                            <div>{formatVND(totProfit)}</div>
+                            <div className="text-[11px] text-slate-500 font-normal">
+                                Biên {totMargin.toFixed(1)}%
+                            </div>
+                        </div>
+                    ) : (
+                        '—'
+                    )}
                 </td>
                 <td className="px-4 py-3 text-right font-mono text-xs text-slate-900 whitespace-nowrap">
                     {Math.min(100, totShare).toFixed(1)}%
@@ -773,35 +886,17 @@ export default function RevenueReportPage() {
     // Custom Tooltip cho biểu đồ Recharts
     const renderCustomChartTooltip = ({ active, payload, label }: any) => {
         if (!active || !payload || !payload.length) return null;
-        const dataPoint = payload[0]?.payload;
+        const dataPoint = payload[0]?.payload as TimeSeriesChartPoint | undefined;
         return (
-            <div className="bg-white border border-slate-200 rounded-md shadow-sm p-3 min-w-[230px] text-xs space-y-2 tabular-nums">
+            <div className="bg-white border border-slate-200 rounded-md shadow-sm p-3 min-w-[240px] text-xs space-y-2 tabular-nums">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-1.5 gap-3">
                     <span className="font-semibold text-slate-900">{label}</span>
                     <span className="text-[11px] text-slate-500 font-medium">
-                        {dataPoint?.completedOrders || 0} đơn hoàn tất
+                        {formatNumber(dataPoint?.completedOrders || 0)} hóa đơn
                     </span>
                 </div>
                 <div className="space-y-1">
                     <div className="flex items-center justify-between gap-4">
-                        <span className="text-slate-500 flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-xs bg-slate-300 inline-block" />
-                            Doanh thu gộp
-                        </span>
-                        <span className="font-medium text-slate-800 font-mono">
-                            {formatVND(dataPoint?.grossRevenue || 0)}
-                        </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-4">
-                        <span className="text-slate-500 flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-xs bg-rose-500 inline-block" />
-                            Giảm trừ hoàn/hủy
-                        </span>
-                        <span className="font-medium text-rose-600 font-mono">
-                            -{formatVND(dataPoint?.deductionRevenue || 0)}
-                        </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-100">
                         <span className="font-semibold text-slate-900 flex items-center gap-1.5">
                             <span className="w-2 h-2 rounded-xs bg-blue-600 inline-block" />
                             Doanh thu thuần
@@ -810,10 +905,28 @@ export default function RevenueReportPage() {
                             {formatVND(dataPoint?.netRevenue || 0)}
                         </span>
                     </div>
+                    <div className="flex items-center justify-between gap-4">
+                        <span className="text-slate-500 flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-xs bg-slate-400 inline-block" />
+                            Giá vốn (COGS)
+                        </span>
+                        <span className="font-medium text-slate-700 font-mono">
+                            {formatVND(dataPoint?.cogs || 0)}
+                        </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-100">
+                        <span className="font-semibold text-emerald-700 flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-xs bg-emerald-600 inline-block" />
+                            Lợi nhuận gộp
+                        </span>
+                        <span className="font-semibold text-emerald-700 font-mono">
+                            {formatVND(dataPoint?.grossProfit || 0)}
+                        </span>
+                    </div>
                     <div className="flex items-center justify-between gap-4 text-[11px] text-slate-500">
-                        <span>Sản lượng</span>
+                        <span>Biên lợi nhuận gộp</span>
                         <span className="font-mono text-slate-700">
-                            {formatNumber(dataPoint?.unitsSold || 0)} SP
+                            {(dataPoint?.grossMarginPercent || 0).toFixed(1)}%
                         </span>
                     </div>
                 </div>
@@ -837,25 +950,25 @@ export default function RevenueReportPage() {
             id: 'CATEGORY',
             label: 'Theo Danh mục',
             icon: Layers,
-            count: new Set(currentPeriodRecords.map((r) => r.categoryId)).size,
-        },
-        {
-            id: 'CLASSIFICATION',
-            label: 'Theo Phân loại',
-            icon: Tag,
-            count: new Set(currentPeriodRecords.map((r) => r.classificationId)).size,
+            count: backendCategoryList.length,
         },
         {
             id: 'BRAND',
             label: 'Theo Thương hiệu',
             icon: Award,
-            count: new Set(currentPeriodRecords.map((r) => r.brandId)).size,
+            count: backendBrandList.length,
+        },
+        {
+            id: 'PAYMENT_METHOD',
+            label: 'Phương thức thanh toán',
+            icon: CreditCard,
+            count: backendPaymentMethods.length,
         },
         {
             id: 'PRODUCT',
-            label: 'Theo Sản phẩm',
+            label: 'Theo Sản phẩm (SKU)',
             icon: Cpu,
-            count: new Set(currentPeriodRecords.map((r) => r.productId)).size,
+            count: filteredMatrix.length,
         },
     ];
 
@@ -868,11 +981,22 @@ export default function RevenueReportPage() {
                         Báo cáo doanh thu
                     </h1>
                     <p className="mt-0.5 text-sm text-slate-500 tabular-nums">
-                        Kỳ báo cáo: {formatDateVN(fromDate)} — {formatDateVN(toDate)} · {formatNumber(currentPeriodRecords.length)} giao dịch phát sinh
+                        Kỳ báo cáo: {formatDateVN(fromDate)} — {formatDateVN(toDate)} ·{' '}
+                        {formatNumber(kpiMetrics.completedOrdersCount)} hóa đơn hoàn tất ·{' '}
+                        {formatNumber(kpiMetrics.processingOrderCount)} đơn đang xử lý
                     </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={fetchBackendAnalytics}
+                        disabled={isApiLoading}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-white border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 hover:border-slate-300 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    >
+                        <RefreshCw className={`w-4 h-4 text-slate-500 ${isApiLoading ? 'animate-spin' : ''}`} />
+                        <span>Làm mới</span>
+                    </button>
                     <button
                         type="button"
                         onClick={() => window.print()}
@@ -899,10 +1023,10 @@ export default function RevenueReportPage() {
                     <div className="flex flex-wrap items-center gap-1.5">
                         {[
                             { id: 'LAST_30_DAYS', label: '30 ngày qua' },
-                            { id: 'THIS_QUARTER', label: 'Quý 4/2026' },
+                            { id: 'THIS_QUARTER', label: 'Quý này' },
                             { id: 'LAST_6_MONTHS', label: '6 tháng gần nhất' },
-                            { id: 'YEAR_2026', label: 'Năm 2026' },
-                            { id: 'ALL_TIME', label: 'Toàn bộ (2025 - 2026)' },
+                            { id: 'THIS_YEAR', label: `Năm ${currentYear}` },
+                            { id: 'ALL_TIME', label: `2 năm (${currentYear - 1} - ${currentYear})` },
                         ].map((preset) => (
                             <button
                                 key={preset.id}
@@ -993,6 +1117,24 @@ export default function RevenueReportPage() {
                     </div>
 
                     <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-slate-500 block">So sánh tăng trưởng</label>
+                        <SelectDropdown
+                            value={compareWith}
+                            onChange={(e) => {
+                                setCompareWith(e.target.value as ComparePeriod);
+                                setCurrentPage(1);
+                            }}
+                            options={[
+                                { label: 'So với kỳ liền trước', value: 'PREVIOUS_PERIOD' },
+                                { label: 'So với cùng kỳ năm trước', value: 'SAME_PERIOD_LAST_YEAR' },
+                            ]}
+                            size="sm"
+                            className="w-full"
+                            triggerClassName="bg-white border-slate-200 rounded-md text-xs font-medium text-slate-800"
+                        />
+                    </div>
+
+                    <div className="space-y-1">
                         <label className="text-[11px] font-medium text-slate-500 block">Danh mục</label>
                         <SelectDropdown
                             value={selectedCategory}
@@ -1002,28 +1144,8 @@ export default function RevenueReportPage() {
                                 setCurrentPage(1);
                             }}
                             options={[
-                                { label: `Tất cả danh mục (${PC_CATEGORIES.length})`, value: 'ALL' },
-                                ...PC_CATEGORIES.map((c) => ({ label: c.name, value: c.id })),
-                            ]}
-                            size="sm"
-                            searchable
-                            className="w-full"
-                            triggerClassName="bg-white border-slate-200 rounded-md text-xs font-medium text-slate-800"
-                        />
-                    </div>
-
-                    <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-slate-500 block">Phân loại</label>
-                        <SelectDropdown
-                            value={selectedClassification}
-                            onChange={(e) => {
-                                setSelectedClassification(e.target.value);
-                                setSelectedProduct('ALL');
-                                setCurrentPage(1);
-                            }}
-                            options={[
-                                { label: `Tất cả phân loại (${PC_CLASSIFICATIONS.length})`, value: 'ALL' },
-                                ...PC_CLASSIFICATIONS.map((cls) => ({ label: cls.name, value: cls.id })),
+                                { label: `Tất cả danh mục (${categories.length})`, value: 'ALL' },
+                                ...categories.map((c) => ({ label: c.name, value: String(c.id) })),
                             ]}
                             size="sm"
                             searchable
@@ -1042,8 +1164,8 @@ export default function RevenueReportPage() {
                                 setCurrentPage(1);
                             }}
                             options={[
-                                { label: `Tất cả thương hiệu (${PC_BRANDS.length})`, value: 'ALL' },
-                                ...PC_BRANDS.map((b) => ({ label: b.name, value: b.id })),
+                                { label: `Tất cả thương hiệu (${brands.length})`, value: 'ALL' },
+                                ...brands.map((b) => ({ label: b.name, value: String(b.id) })),
                             ]}
                             size="sm"
                             searchable
@@ -1053,7 +1175,7 @@ export default function RevenueReportPage() {
                     </div>
 
                     <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-slate-500 block">Sản phẩm linh kiện</label>
+                        <label className="text-[11px] font-medium text-slate-500 block">Sản phẩm (SKU)</label>
                         <SelectDropdown
                             value={selectedProduct}
                             onChange={(e) => {
@@ -1061,10 +1183,10 @@ export default function RevenueReportPage() {
                                 setCurrentPage(1);
                             }}
                             options={[
-                                { label: `Tất cả sản phẩm (${availableProductsForFilter.length})`, value: 'ALL' },
-                                ...availableProductsForFilter.map((prod) => ({
-                                    label: `[${prod.sku}] ${prod.name}`,
-                                    value: prod.id,
+                                { label: `Tất cả sản phẩm (${backendMatrix.length})`, value: 'ALL' },
+                                ...backendMatrix.map((prod) => ({
+                                    label: `[${prod.productCode}] ${prod.productName}`,
+                                    value: String(prod.productId),
                                 })),
                             ]}
                             size="sm"
@@ -1078,48 +1200,72 @@ export default function RevenueReportPage() {
 
             {/* ==================== 2. FLAT KPI METRIC STRIP (DIVIDE-X) ==================== */}
             <div className="bg-white border border-slate-200 rounded-md grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
-                <div className="p-4 space-y-1 tabular-nums">
-                    <p className="text-xs font-medium text-slate-500">Tổng doanh thu gộp</p>
-                    <p className="text-xl font-semibold text-slate-900 font-mono">
-                        {formatVND(kpiMetrics.grossRevenue)}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                        {formatNumber(kpiMetrics.totalOrdersCount)} đơn phát sinh
-                    </p>
-                </div>
-
-                <div className="p-4 space-y-1 tabular-nums">
-                    <p className="text-xs font-medium text-slate-500">Đơn hủy / hoàn trả</p>
-                    <p className="text-xl font-semibold text-rose-600 font-mono">
-                        -{formatVND(kpiMetrics.cancelledReturnedAmount)}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                        {formatNumber(kpiMetrics.cancelledReturnedOrdersCount)} đơn · {kpiMetrics.deductionRate.toFixed(1)}% doanh thu gộp
-                    </p>
-                </div>
-
                 <div className="p-4 space-y-1 tabular-nums bg-slate-50/60">
                     <p className="text-xs font-medium text-blue-700">Doanh thu thuần thực tế</p>
                     <p className="text-xl font-semibold text-blue-600 font-mono">
                         {formatVND(kpiMetrics.netActualRevenue)}
                     </p>
                     <p className="text-xs text-slate-600">
-                        {formatNumber(kpiMetrics.completedOrdersCount)} đơn hoàn tất · {formatNumber(kpiMetrics.totalUnitsSold)} SP
+                        {formatNumber(kpiMetrics.completedOrdersCount)} hóa đơn ·{' '}
+                        {formatNumber(kpiMetrics.totalUnitsSold)} SP
+                        {kpiMetrics.avgOrderValue > 0 && (
+                            <> · TB {formatCompactVND(kpiMetrics.avgOrderValue)}/đơn</>
+                        )}
                     </p>
                 </div>
 
                 <div className="p-4 space-y-1 tabular-nums">
-                    <p className="text-xs font-medium text-slate-500">Tăng trưởng so với kỳ trước</p>
-                    <p
-                        className={`text-xl font-semibold font-mono ${
-                            kpiMetrics.growthPercent >= 0 ? 'text-emerald-600' : 'text-rose-600'
-                        }`}
-                    >
-                        {kpiMetrics.growthPercent >= 0 ? '+' : ''}
-                        {kpiMetrics.growthPercent.toFixed(2)}%
+                    <p className="text-xs font-medium text-slate-500">Lợi nhuận gộp</p>
+                    <p className="text-xl font-semibold text-emerald-600 font-mono">
+                        {formatVND(kpiMetrics.grossProfit)}
                     </p>
                     <p className="text-xs text-slate-500">
-                        Kỳ trước: <span className="font-mono text-slate-700">{formatVND(kpiMetrics.prevNetRevenue)}</span>
+                        Biên lợi nhuận gộp:{' '}
+                        <span className="font-mono font-medium text-slate-700">
+                            {kpiMetrics.grossMarginPercentage.toFixed(1)}%
+                        </span>
+                    </p>
+                </div>
+
+                <div className="p-4 space-y-1 tabular-nums">
+                    <p className="text-xs font-medium text-slate-500">Giá vốn hàng bán (COGS)</p>
+                    <p className="text-xl font-semibold text-slate-900 font-mono">
+                        {formatVND(kpiMetrics.cogs)}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                        Chiếm{' '}
+                        <span className="font-mono font-medium text-slate-700">
+                            {kpiMetrics.cogsRate.toFixed(1)}%
+                        </span>{' '}
+                        doanh thu thuần
+                    </p>
+                </div>
+
+                <div className="p-4 space-y-1 tabular-nums">
+                    <p className="text-xs font-medium text-slate-500">Tăng trưởng so với kỳ đối chiếu</p>
+                    <div className="flex items-baseline gap-2">
+                        <p
+                            className={`text-xl font-semibold font-mono ${
+                                kpiMetrics.growthPercent >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                            }`}
+                        >
+                            {kpiMetrics.growthPercent >= 0 ? '+' : ''}
+                            {kpiMetrics.growthPercent.toFixed(2)}%
+                        </p>
+                        <span
+                            className={`text-xs font-mono ${
+                                kpiMetrics.growthDiff >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                            }`}
+                        >
+                            ({kpiMetrics.growthDiff >= 0 ? '+' : ''}
+                            {formatCompactVND(kpiMetrics.growthDiff)})
+                        </span>
+                    </div>
+                    <p className="text-xs text-slate-500 truncate" title={kpiMetrics.comparedPeriodLabel}>
+                        {kpiMetrics.comparedPeriodLabel}:{' '}
+                        <span className="font-mono text-slate-700">
+                            {formatVND(kpiMetrics.prevNetRevenue)}
+                        </span>
                     </p>
                 </div>
             </div>
@@ -1129,7 +1275,7 @@ export default function RevenueReportPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-200">
                     <div>
                         <h2 className="text-sm font-semibold text-slate-900">
-                            Biến động doanh thu thuần theo thời gian (
+                            Biến động doanh thu thuần, giá vốn &amp; lợi nhuận gộp (
                             {periodGroup === 'DAY'
                                 ? 'Theo ngày'
                                 : periodGroup === 'MONTH'
@@ -1140,7 +1286,7 @@ export default function RevenueReportPage() {
                             )
                         </h2>
                         <p className="text-xs text-slate-500 mt-0.5">
-                            So sánh doanh thu thuần thực tế, doanh thu gộp và giá trị giảm trừ qua từng kỳ
+                            Theo dõi doanh thu thuần thực tế, giá vốn hàng bán (COGS) và lợi nhuận gộp qua từng kỳ
                         </p>
                     </div>
 
@@ -1182,7 +1328,14 @@ export default function RevenueReportPage() {
                     </div>
                 </div>
 
-                {timeSeriesChartData.length === 0 ? (
+                {isApiLoading && timeSeriesChartData.length === 0 ? (
+                    <div className="h-72 flex flex-col items-center justify-center text-slate-400 bg-slate-50 rounded-md border border-dashed border-slate-200">
+                        <Loader2 className="w-7 h-7 mb-2 text-blue-600 animate-spin" />
+                        <p className="text-xs font-medium text-slate-500">
+                            Đang tải dữ liệu báo cáo doanh thu...
+                        </p>
+                    </div>
+                ) : timeSeriesChartData.length === 0 ? (
                     <div className="h-72 flex flex-col items-center justify-center text-slate-400 bg-slate-50 rounded-md border border-dashed border-slate-200">
                         <BarChart3 className="w-8 h-8 mb-2 text-slate-300" />
                         <p className="text-xs font-medium text-slate-500">
@@ -1212,30 +1365,28 @@ export default function RevenueReportPage() {
                                         width={64}
                                     />
                                     <Tooltip content={renderCustomChartTooltip} />
-                                    <Legend
-                                        wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }}
-                                    />
+                                    <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
                                     <Bar
-                                        dataKey="grossRevenue"
-                                        name="Doanh thu gộp"
-                                        fill="#CBD5E1"
+                                        dataKey="netRevenue"
+                                        name="Doanh thu thuần"
+                                        fill="#2563EB"
                                         radius={[3, 3, 0, 0]}
                                         maxBarSize={32}
                                     />
                                     <Bar
-                                        dataKey="netRevenue"
-                                        name="Doanh thu thuần thực tế"
-                                        fill="#2563EB"
+                                        dataKey="cogs"
+                                        name="Giá vốn (COGS)"
+                                        fill="#CBD5E1"
                                         radius={[3, 3, 0, 0]}
                                         maxBarSize={32}
                                     />
                                     <Line
                                         type="monotone"
-                                        dataKey="netRevenue"
-                                        name="Xu hướng DT thuần"
-                                        stroke="#1D4ED8"
+                                        dataKey="grossProfit"
+                                        name="Lợi nhuận gộp"
+                                        stroke="#059669"
                                         strokeWidth={2}
-                                        dot={{ r: 3, fill: '#2563EB', strokeWidth: 1.5, stroke: '#FFFFFF' }}
+                                        dot={{ r: 3, fill: '#059669', strokeWidth: 1.5, stroke: '#FFFFFF' }}
                                         activeDot={{ r: 5 }}
                                     />
                                 </ComposedChart>
@@ -1259,20 +1410,18 @@ export default function RevenueReportPage() {
                                         width={64}
                                     />
                                     <Tooltip content={renderCustomChartTooltip} />
-                                    <Legend
-                                        wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }}
-                                    />
+                                    <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
                                     <Bar
                                         dataKey="netRevenue"
-                                        name="Doanh thu thuần thực tế"
+                                        name="Doanh thu thuần"
                                         fill="#2563EB"
                                         radius={[3, 3, 0, 0]}
                                         maxBarSize={36}
                                     />
                                     <Bar
-                                        dataKey="deductionRevenue"
-                                        name="Giá trị đơn hủy / hoàn trả"
-                                        fill="#E11D48"
+                                        dataKey="grossProfit"
+                                        name="Lợi nhuận gộp"
+                                        fill="#059669"
                                         radius={[3, 3, 0, 0]}
                                         maxBarSize={36}
                                     />
@@ -1303,13 +1452,11 @@ export default function RevenueReportPage() {
                                         width={64}
                                     />
                                     <Tooltip content={renderCustomChartTooltip} />
-                                    <Legend
-                                        wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }}
-                                    />
+                                    <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
                                     <Area
                                         type="monotone"
                                         dataKey="netRevenue"
-                                        name="Doanh thu thuần thực tế"
+                                        name="Doanh thu thuần"
                                         stroke="#2563EB"
                                         strokeWidth={2}
                                         fillOpacity={1}
@@ -1318,12 +1465,11 @@ export default function RevenueReportPage() {
                                     />
                                     <Line
                                         type="monotone"
-                                        dataKey="deductionRevenue"
-                                        name="Giảm trừ hoàn/hủy"
-                                        stroke="#E11D48"
-                                        strokeWidth={1.75}
-                                        strokeDasharray="4 4"
-                                        dot={{ r: 2.5, fill: '#E11D48' }}
+                                        dataKey="grossProfit"
+                                        name="Lợi nhuận gộp"
+                                        stroke="#059669"
+                                        strokeWidth={2}
+                                        dot={{ r: 2.5, fill: '#059669' }}
                                     />
                                 </AreaChart>
                             )}
@@ -1341,7 +1487,7 @@ export default function RevenueReportPage() {
                             Chi tiết doanh thu đa chiều
                         </h2>
                         <span className="text-xs text-slate-500">
-                            Nhấn vào một dòng để xem danh sách đơn hàng cấu thành
+                            Nhấn vào một dòng để xem chi tiết số liệu cấu thành
                         </span>
                     </div>
 
@@ -1384,6 +1530,7 @@ export default function RevenueReportPage() {
                     columns={columns}
                     data={paginatedTableRows}
                     rowKey="id"
+                    loading={isApiLoading && aggregatedTableRows.length === 0}
                     searchable={true}
                     searchQuery={tableSearchQuery}
                     onSearchChange={(val) => {
@@ -1391,7 +1538,7 @@ export default function RevenueReportPage() {
                         setCurrentPage(1);
                     }}
                     searchPlaceholder={`Tìm kiếm trong ${dimensionLabelMap[activeDimensionTab].toLowerCase()}...`}
-                    defaultSortKey="netRevenue"
+                    defaultSortKey={activeDimensionTab === 'TIME' ? 'name' : 'netRevenue'}
                     defaultSortDirection="desc"
                     summaryRow={tableSummaryRow}
                     currentPage={currentPage}
@@ -1420,12 +1567,12 @@ export default function RevenueReportPage() {
                 />
             </div>
 
-            {/* ==================== DRILL-DOWN MODAL: CHI TIẾT ĐƠN HÀNG CẤU THÀNH ==================== */}
+            {/* ==================== DRILL-DOWN MODAL: CHI TIẾT SỐ LIỆU CẤU THÀNH ==================== */}
             <AdminModal
                 isOpen={!!drilldownRow}
                 onClose={() => setDrilldownRow(null)}
-                title={`Chi tiết giao dịch: ${drilldownRow?.name || ''}`}
-                subtitle={drilldownRow?.subLabel || 'Danh sách các đơn hàng phát sinh trong nhóm thống kê này'}
+                title={`Chi tiết doanh thu: ${drilldownRow?.name || ''}`}
+                subtitle={drilldownRow?.subLabel || 'Thông tin chi tiết nhóm thống kê trong kỳ báo cáo'}
                 size="xl"
                 footer={
                     <AdminModalFooter
@@ -1439,105 +1586,110 @@ export default function RevenueReportPage() {
                         {/* Crisp 4-column metadata summary grid */}
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5 border border-slate-200 rounded-md text-xs tabular-nums">
                             <div>
-                                <div className="text-slate-500">Doanh thu gộp</div>
-                                <div className="text-base font-semibold text-slate-900 font-mono mt-0.5">
-                                    {formatVND(drilldownRow.grossRevenue)}
-                                </div>
-                            </div>
-                            <div>
-                                <div className="text-slate-500">
-                                    Giảm trừ hoàn / hủy ({drilldownRow.cancelledReturnOrders} đơn)
-                                </div>
-                                <div className="text-base font-semibold text-rose-600 font-mono mt-0.5">
-                                    -{formatVND(drilldownRow.deductionRevenue)}
-                                </div>
-                            </div>
-                            <div>
-                                <div className="text-slate-500">Sản lượng &amp; Đơn hoàn tất</div>
-                                <div className="text-base font-semibold text-slate-900 font-mono mt-0.5">
-                                    {formatNumber(drilldownRow.completedOrders)} đơn · {formatNumber(drilldownRow.unitsSold)} SP
-                                </div>
-                            </div>
-                            <div className="md:text-right">
                                 <div className="text-blue-700 font-medium">Doanh thu thuần</div>
                                 <div className="text-base font-semibold text-blue-600 font-mono mt-0.5">
                                     {formatVND(drilldownRow.netRevenue)}
                                 </div>
                             </div>
-                        </div>
-
-                        {/* List of orders */}
-                        <div className="border border-slate-200 rounded-md overflow-hidden">
-                            <div className="overflow-x-auto max-h-[420px]">
-                                <table className="w-full text-left text-sm">
-                                    <thead className="bg-slate-50 text-slate-600 text-xs font-medium border-b border-slate-200 sticky top-0">
-                                        <tr>
-                                            <th className="px-3 py-2">Mã đơn</th>
-                                            <th className="px-3 py-2">Ngày GD</th>
-                                            <th className="px-3 py-2">Khách hàng</th>
-                                            <th className="px-3 py-2">Sản phẩm linh kiện</th>
-                                            <th className="px-3 py-2 text-right">SL</th>
-                                            <th className="px-3 py-2">Trạng thái</th>
-                                            <th className="px-3 py-2 text-right">Doanh thu thuần</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-200">
-                                        {drilldownTransactions.map((tx) => (
-                                            <tr key={tx.id} className="hover:bg-slate-50/70">
-                                                <td className="px-3 py-2 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                                                    {tx.orderCode}
-                                                </td>
-                                                <td className="px-3 py-2 text-xs text-slate-600 font-mono tabular-nums whitespace-nowrap">
-                                                    {formatDateVN(tx.date)}
-                                                </td>
-                                                <td className="px-3 py-2 font-medium text-slate-800 whitespace-nowrap">
-                                                    {tx.customerName}
-                                                </td>
-                                                <td className="px-3 py-2">
-                                                    <div className="font-medium text-slate-900 line-clamp-1">
-                                                        {tx.productName}
-                                                    </div>
-                                                    <div className="text-xs text-slate-500 font-mono tabular-nums">
-                                                        {tx.productSku} · {tx.brandName}
-                                                    </div>
-                                                </td>
-                                                <td className="px-3 py-2 text-right font-mono font-semibold text-slate-800 tabular-nums">
-                                                    {tx.quantity}
-                                                </td>
-                                                <td className="px-3 py-2">
-                                                    {tx.status === 'DELIVERED' ? (
-                                                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 whitespace-nowrap">
-                                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" />
-                                                            <span>Hoàn tất</span>
-                                                        </span>
-                                                    ) : (
-                                                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 whitespace-nowrap">
-                                                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
-                                                            <span>{tx.statusLabel}</span>
-                                                        </span>
-                                                    )}
-                                                </td>
-                                                <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
-                                                    {tx.status === 'DELIVERED' ? (
-                                                        <span className="text-slate-900">
-                                                            {formatVND(tx.netActualRevenue)}
-                                                        </span>
-                                                    ) : (
-                                                        <span className="text-slate-400 line-through">
-                                                            {formatVND(tx.grossAmount)}
-                                                        </span>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
+                            <div>
+                                <div className="text-slate-500">Giá vốn (COGS)</div>
+                                <div className="text-base font-semibold text-slate-900 font-mono mt-0.5">
+                                    {drilldownRow.cogs !== null ? formatVND(drilldownRow.cogs) : '—'}
+                                </div>
+                            </div>
+                            <div>
+                                <div className="text-slate-500">Lợi nhuận gộp</div>
+                                <div className="text-base font-semibold text-emerald-700 font-mono mt-0.5">
+                                    {drilldownRow.grossProfit !== null
+                                        ? formatVND(drilldownRow.grossProfit)
+                                        : '—'}
+                                </div>
+                            </div>
+                            <div className="md:text-right">
+                                <div className="text-slate-500">Tỷ trọng / Biên LN</div>
+                                <div className="text-base font-semibold text-slate-900 font-mono mt-0.5">
+                                    {drilldownRow.sharePercent.toFixed(1)}%
+                                    {drilldownRow.grossMarginPercent !== null && (
+                                        <span className="text-xs font-normal text-slate-500">
+                                            {' '}
+                                            · Biên {drilldownRow.grossMarginPercent.toFixed(1)}%
+                                        </span>
+                                    )}
+                                </div>
                             </div>
                         </div>
+
+                        {/* SKU breakdown table for CATEGORY / BRAND / PRODUCT */}
+                        {drilldownProducts.length > 0 ? (
+                            <div className="border border-slate-200 rounded-md overflow-hidden">
+                                <div className="overflow-x-auto max-h-[420px]">
+                                    <table className="w-full text-left text-sm">
+                                        <thead className="bg-slate-50 text-slate-600 text-xs font-medium border-b border-slate-200 sticky top-0">
+                                            <tr>
+                                                <th className="px-3 py-2">Mã SKU</th>
+                                                <th className="px-3 py-2">Sản phẩm</th>
+                                                <th className="px-3 py-2 text-right">SL bán</th>
+                                                <th className="px-3 py-2 text-right">Doanh thu</th>
+                                                <th className="px-3 py-2 text-right">Giá vốn</th>
+                                                <th className="px-3 py-2 text-right">Lợi nhuận gộp</th>
+                                                <th className="px-3 py-2 text-right">Tồn kho</th>
+                                                <th className="px-3 py-2 text-right">Bảo hành</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-200">
+                                            {drilldownProducts.map((sku) => (
+                                                <tr key={sku.productId} className="hover:bg-slate-50/70">
+                                                    <td className="px-3 py-2 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                                                        {sku.productCode}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        <div className="font-medium text-slate-900 text-xs line-clamp-1">
+                                                            {sku.productName}
+                                                        </div>
+                                                        <div className="text-[11px] text-slate-500 font-mono">
+                                                            {sku.brandName} · {sku.categoryName}
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-3 py-2 text-right font-mono text-xs font-semibold text-slate-800 tabular-nums">
+                                                        {formatNumber(sku.quantitySold)}
+                                                    </td>
+                                                    <td className="px-3 py-2 text-right font-mono text-xs font-semibold text-blue-600 tabular-nums whitespace-nowrap">
+                                                        {formatVND(sku.revenue)}
+                                                    </td>
+                                                    <td className="px-3 py-2 text-right font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                                                        {formatVND(sku.cogs)}
+                                                    </td>
+                                                    <td className="px-3 py-2 text-right font-mono text-xs font-semibold text-emerald-700 tabular-nums whitespace-nowrap">
+                                                        <div>{formatVND(sku.grossProfit)}</div>
+                                                        <div className="text-[10px] font-normal text-slate-500">
+                                                            {sku.grossMarginPercentage.toFixed(1)}%
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-3 py-2 text-right font-mono text-xs text-slate-700 tabular-nums">
+                                                        {formatNumber(sku.currentStock)}
+                                                    </td>
+                                                    <td className="px-3 py-2 text-right font-mono text-xs text-slate-700 tabular-nums">
+                                                        {formatNumber(sku.warrantyCount)}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="p-4 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
+                                <p className="font-medium text-slate-800">Thông tin tổng hợp</p>
+                                <p>
+                                    {drilldownRow.completedOrders !== null
+                                        ? `Tổng số hóa đơn hoàn tất ghi nhận trong mục này: ${formatNumber(drilldownRow.completedOrders)} đơn.`
+                                        : 'Số liệu được tổng hợp trực tiếp từ API phân tích doanh thu theo kỳ đã chọn.'}
+                                </p>
+                            </div>
+                        )}
                     </div>
                 )}
             </AdminModal>
         </div>
     );
 }
-

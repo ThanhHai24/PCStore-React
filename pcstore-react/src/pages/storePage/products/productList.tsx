@@ -17,12 +17,16 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { getProducts, formatProductToCardProps } from '../../../services/productService';
+import {
+  recommendationService,
+  mapRecommendationToCardProps,
+} from '../../../services/recommendationService';
 import { categoryService } from '../../../services/categoryService';
 import { brandService } from '../../../services/brandService';
 import type { ProductResponse } from '../../../types/adminProduct';
 import type { CategoryResponse, CategoryTreeResponse } from '../../../types/adminCategory';
 import type { BrandResponse } from '../../../types/adminBrand';
-import ProductCard from '../../../components/storePage/boxProductCategory/productCard';
+import ProductCard, { type ProductCardProps } from '../../../components/storePage/boxProductCategory/productCard';
 import ProductListItem from '../../../components/storePage/products/productListItem';
 import {
   PRICE_RANGES,
@@ -237,7 +241,7 @@ export const StoreProductList: React.FC = () => {
     const activeBrands =
       brandsRes.status === 'fulfilled' && brandsRes.value?.content
         ? brandsRes.value.content.filter(
-            (b) => b.status !== 0 && String(b.status).toUpperCase() !== 'INACTIVE' && !b.isDeleted
+            (b) => b.status !== 0 && String(b.status).toUpperCase() !== 'INACTIVE'
           )
         : [];
 
@@ -546,6 +550,42 @@ export const StoreProductList: React.FC = () => {
 
   const safePage = Math.min(currentPage, totalPages);
   const paginatedProducts = products;
+
+  // Gợi ý linh kiện & phụ kiện tương thích qua GET /api/recommendations/for-items
+  const [recommendedForItems, setRecommendedForItems] = useState<ProductCardProps[]>([]);
+  const recommendationSeedIdsKey = useMemo(() => {
+    const ids = paginatedProducts
+      .slice(0, 6)
+      .map((p) => Number(p.id))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    return ids.join(',');
+  }, [paginatedProducts]);
+
+  useEffect(() => {
+    if (!recommendationSeedIdsKey) {
+      setRecommendedForItems([]);
+      return;
+    }
+    let cancelled = false;
+    const seedIds = recommendationSeedIdsKey.split(',').map(Number);
+
+    recommendationService
+      .getItemsRecommendations(seedIds, 8)
+      .then((list) => {
+        if (!cancelled) {
+          setRecommendedForItems(list.map(mapRecommendationToCardProps));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRecommendedForItems([]);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [recommendationSeedIdsKey]);
 
   const filteredBrandList = useMemo(() => {
     const q = normalizeText(brandSearch);
@@ -1441,6 +1481,27 @@ export const StoreProductList: React.FC = () => {
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
+            )}
+
+            {/* Gợi ý sản phẩm tương thích (GET /api/recommendations/for-items) */}
+            {recommendedForItems.length > 0 && (
+              <section className="mt-8 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div>
+                    <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                      Gợi ý linh kiện &amp; phụ kiện tương thích
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Đề xuất phối ghép dựa trên các sản phẩm bạn đang xem
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+                  {recommendedForItems.slice(0, 8).map((card) => (
+                    <ProductCard key={card.id} {...card} />
+                  ))}
+                </div>
+              </section>
             )}
           </div>
         </div>

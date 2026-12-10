@@ -100,6 +100,9 @@ export const adminWarrantyService = {
     if (params.targetId) query.set('targetId', String(params.targetId));
     if (params.page !== undefined) query.set('page', String(params.page));
     if (params.size !== undefined) query.set('size', String(params.size));
+    if (params.sort && params.sort.length > 0) {
+      params.sort.forEach((s) => query.append('sort', s));
+    }
 
     const res = await fetchWithAuth(`${API_ENDPOINTS.ADMIN.WARRANTY_POLICIES}?${query.toString()}`);
     if (!res.ok) {
@@ -269,7 +272,16 @@ export const adminWarrantyService = {
   async getAllRequests(params: WarrantyRequestFilterParams = {}): Promise<PageResponse<WarrantyRequestItem>> {
     const query = new URLSearchParams();
     if (params.keyword?.trim()) query.set('keyword', params.keyword.trim());
-    if (params.status && params.status !== 'ALL') query.set('status', String(params.status));
+    if (params.status !== undefined && params.status !== null && String(params.status).trim() !== '' && params.status !== 'ALL') {
+      const requestStatusMap: Record<string, string> = {
+        '0': 'PENDING',
+        '1': 'IN_PROGRESS',
+        '2': 'REJECTED',
+        '3': 'COMPLETED',
+      };
+      const rawStatus = String(params.status).trim().toUpperCase();
+      query.set('status', requestStatusMap[rawStatus] || rawStatus);
+    }
     if (params.technicianId) query.set('technicianId', String(params.technicianId));
     if (params.page !== undefined) query.set('page', String(params.page));
     if (params.size !== undefined) query.set('size', String(params.size));
@@ -389,7 +401,7 @@ export const adminWarrantyService = {
     requestId: number,
     partData: {
       type?: string;
-      productId: number;
+      productId?: number | null;
       productName?: string;
       quantity: number;
       warrantyCoveragePercent?: number;
@@ -462,11 +474,21 @@ export const adminWarrantyService = {
   // ==================== 4. SPARE PARTS ====================
 
   async getSparePartsPage(
-    params: { keyword?: string; status?: string; page?: number; size?: number } = {}
+    params: { keyword?: string; status?: string | number; page?: number; size?: number } = {}
   ): Promise<PageResponse<SparePartItem>> {
     const query = new URLSearchParams();
     if (params.keyword?.trim()) query.set('keyword', params.keyword.trim());
-    if (params.status && params.status !== 'ALL') query.set('status', params.status);
+    if (params.status !== undefined && params.status !== null && String(params.status).trim() !== '' && params.status !== 'ALL') {
+      const partStatusMap: Record<string, string> = {
+        '0': 'PENDING',
+        '1': 'RESERVED',
+        '2': 'INSTALLED',
+        '3': 'RETURNED',
+        '4': 'CANCELLED',
+      };
+      const rawStatus = String(params.status).trim().toUpperCase();
+      query.set('status', partStatusMap[rawStatus] || rawStatus);
+    }
     if (params.page !== undefined) query.set('page', String(params.page));
     if (params.size !== undefined) query.set('size', String(params.size));
 

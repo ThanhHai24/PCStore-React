@@ -80,8 +80,19 @@ export function saveUserProfileToCache(profile: CachedUserProfile): void {
 
 let adminUsersSynced = false;
 
+const USER_DIRECTORY_ALLOWED_ROLES = new Set([
+  'ADMIN',
+  'MANAGER',
+  'STORE_MANAGER',
+  'STAFF_SALES',
+  'SALES_STAFF',
+  'STAFF_TECH',
+  'TECH_STAFF',
+]);
+
 export async function syncAdminUserDirectoryIfPossible(userRole?: string): Promise<void> {
-  if (adminUsersSynced || userRole !== 'ADMIN') return;
+  const normalizedRole = userRole ? userRole.trim().toUpperCase() : '';
+  if (adminUsersSynced || !USER_DIRECTORY_ALLOWED_ROLES.has(normalizedRole)) return;
   try {
     adminUsersSynced = true;
     const res = await adminUserService.getAllUsers({ page: 0, size: 100 });

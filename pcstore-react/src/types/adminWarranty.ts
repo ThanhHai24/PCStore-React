@@ -105,7 +105,7 @@ export interface ProductWarrantyFilterParams {
 export type WarrantyRequestStatus = 0 | 1 | 2 | 3 | 'PENDING' | 'IN_PROGRESS' | 'REJECTED' | 'COMPLETED';
 export type WarrantyPartStatus = 0 | 1 | 2 | 3 | 4 | 'PENDING' | 'RESERVED' | 'INSTALLED' | 'RETURNED' | 'CANCELLED';
 
-export type WarrantyPartType = 'REPLACEMENT' | 'UPGRADE' | 'EXCHANGE' | (string & {});
+export type WarrantyPartType = 'WARRANTY' | 'REPAIR' | 'UPGRADE';
 export type WarrantyResolutionType =
   | 'REPAIR'
   | 'PART_REPLACEMENT'
@@ -181,7 +181,7 @@ export interface WarrantyRequestCreateInput {
   deviceCondition?: string;
   parts?: Array<{
     type?: WarrantyPartType;
-    productId: number;
+    productId?: number | null;
     quantity: number;
     warrantyCoveragePercent?: number;
     unitCost?: number;
@@ -194,9 +194,6 @@ export interface WarrantyRequestFilterParams {
   keyword?: string;
   status?: WarrantyRequestStatus | 'ALL';
   technicianId?: number;
-  customerId?: number;
-  dateFrom?: string;
-  dateTo?: string;
   page?: number;
   size?: number;
 }

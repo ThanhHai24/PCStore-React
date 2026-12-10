@@ -307,6 +307,9 @@ class SystemLogService {
         if (params.module && params.module !== 'ALL' && !beModule) {
             result = result.filter((item) => item.module === params.module);
         }
+        if (params.action && params.action !== 'ALL' && !beAction) {
+            result = result.filter((item) => item.action === params.action);
+        }
         if (params.role && params.role !== 'ALL' && !isBackendRole) {
             result = result.filter((item) => item.actor.role === params.role);
         }

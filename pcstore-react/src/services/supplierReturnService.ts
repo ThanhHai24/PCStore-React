@@ -63,6 +63,17 @@ const packedOrdersSessionMap = new Map<
   { warehouseStaff: string; warehouseNotes?: string; packedAt: string }
 >();
 
+function mapUIStatusToBackend(status?: string): string | undefined {
+  if (!status || status === 'ALL') return undefined;
+  const s = status.trim().toUpperCase();
+  if (s === '0' || s === 'PENDING' || s === 'WAITING_PACK' || s === 'WAITING_HANDOVER') return 'PENDING';
+  if (s === '1' || s === 'DELIVERING' || s === 'HANDED_OVER') return 'DELIVERING';
+  if (s === '2' || s === 'COMPLETED' || s === 'DELIVERED_TO_SUPPLIER') return 'COMPLETED';
+  if (s === '3' || s === 'CANCELLED') return 'CANCELLED';
+  if (s === '4' || s === 'RETURNED' || s === 'RETURNED_TO_WAREHOUSE') return 'RETURNED';
+  return undefined;
+}
+
 function mapBackendStatusToUI(
   status: BackendPurchaseReturnResponse['status'],
   orderId?: string | number
@@ -153,7 +164,8 @@ export const supplierReturnService = {
     query.set('size', String(params?.size ?? 100));
     query.set('sort', params?.sort || 'createdDate,DESC');
     if (params?.keyword?.trim()) query.set('keyword', params.keyword.trim());
-    if (params?.status && params.status !== 'ALL') query.set('status', params.status);
+    const backendStatus = mapUIStatusToBackend(params?.status);
+    if (backendStatus) query.set('status', backendStatus);
     if (params?.supplierId !== undefined && params.supplierId !== '' && params.supplierId !== 'ALL') {
       query.set('supplierId', String(params.supplierId));
     }
@@ -221,9 +233,8 @@ export const supplierReturnService = {
   async updateOrder(
     id: string | number,
     payload: {
-      code?: string;
+      code: string;
       name?: string;
-      supplierId?: number;
       reason?: string;
       description?: string;
       returnDate?: string;
@@ -243,9 +254,20 @@ export const supplierReturnService = {
   },
 
   /**
-   * Hủy phiếu hoàn trả (PATCH /api/purchase-returns/{id}/status -> CANCELLED)
+   * Hủy phiếu hoàn trả:
+   * - Nếu phiếu đang có vận đơn trên /api/deliveries (đang DELIVERING), cập nhật vận đơn -> RETURNED để tránh 409 Conflict từ BE.
+   * - Ngược lại gọi PATCH /api/purchase-returns/{id}/status -> CANCELLED.
    */
   async cancelOrder(id: string | number, note?: string): Promise<SupplierReturnOrder> {
+    const existingDelivery = await deliveryService
+      .getDeliveryByResource('PURCHASE_RETURN', id)
+      .catch(() => null);
+
+    if (existingDelivery && existingDelivery.status !== 'DELIVERED' && existingDelivery.status !== 'RETURNED') {
+      await deliveryService.updateDeliveryStatus(existingDelivery.id, 'RETURNED');
+      return this.getOrderById(id);
+    }
+
     const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.PURCHASE_RETURN_STATUS(id), {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },

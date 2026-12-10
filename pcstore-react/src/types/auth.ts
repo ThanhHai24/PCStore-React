@@ -2,6 +2,7 @@ export interface User {
   id: string;
   username: string;
   email?: string;
+  emailVerified?: boolean;
   fullName: string;
   phone?: string | null;
   avatar?: string | null;
@@ -43,14 +44,19 @@ export interface ChangePasswordPayload {
 
 export interface AuthResponse {
   accessToken: string;
-  refreshToken?: string;
-  tokenType?: string;
-  expiresInMs?: number;
+  refreshToken: string;
+  tokenType: string;
+  expiresInMs: number;
   username: string;
   fullName: string;
   role: string;
-  message?: string;
-  user?: User;
+}
+
+export interface CurrentUserResponse {
+  id: number;
+  username: string;
+  authorities: string[];
+  emailVerified: boolean;
 }
 
 export const AUTH_ROLES = {

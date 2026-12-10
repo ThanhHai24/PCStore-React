@@ -6,7 +6,6 @@ export interface BrandResponse {
   slug: string;
   description?: string | null;
   status: 'ACTIVE' | 'INACTIVE' | number;
-  isDeleted?: boolean | number;
   createdDate?: string | null;
   createdBy?: number | null;
   lastModifiedDate?: string | null;

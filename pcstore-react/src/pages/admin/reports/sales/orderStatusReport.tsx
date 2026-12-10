@@ -111,8 +111,8 @@ export default function OrderStatusReportPage() {
                 const [distRes, ordersRes] = await Promise.allSettled([
                     adminAnalyticsService.getOrderStatusDistribution(),
                     adminOrderService.getAllOrders({
-                        fromDate,
-                        toDate,
+                        fromDate: fromDate ? new Date(`${fromDate}T00:00:00`).toISOString() : undefined,
+                        toDate: toDate ? new Date(`${toDate}T23:59:59.999`).toISOString() : undefined,
                         size: 200,
                     }),
                 ]);

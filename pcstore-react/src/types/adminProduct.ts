@@ -9,14 +9,13 @@ export interface ProductResponse {
   slug: string;
   description?: string | null;
   specification?: string | null;
-  productType?: ProductType | string;
+  productType?: BackendProductType | string;
   status: BackendProductStatus | string;
   imageUrl?: string | null;
   brandId?: number | null;
   categoryIds?: number[];
   primaryCategoryId?: number | null;
   price?: number | null;
-  priceId?: number | null;
   availableStock?: number | null;
   createdDate?: string | null;
   createdBy?: number | null;
@@ -58,7 +57,7 @@ export interface ProductCreateRequest {
   slug?: string;
   description?: string;
   specification?: string;
-  productType?: ProductType;
+  productType?: BackendProductType;
   status?: BackendProductStatus;
   imageUrl?: string;
   brandId?: number | null;

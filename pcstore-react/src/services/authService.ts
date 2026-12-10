@@ -1,6 +1,12 @@
 import { API_ENDPOINTS } from '../config/api';
 import { fetchWithAuth } from './apiClient';
-import type { LoginPayload, AuthResponse, RegisterPayload, User } from '../types/auth';
+import type {
+  LoginPayload,
+  AuthResponse,
+  CurrentUserResponse,
+  RegisterPayload,
+  User,
+} from '../types/auth';
 
 /**
  * Decode JWT token payload safely
@@ -23,26 +29,19 @@ export function parseJwt(token: string): Record<string, any> | null {
 }
 
 /**
- * Convert backend AuthResponse to frontend User model
+ * Convert backend AuthResponse (accessToken, refreshToken, tokenType, expiresInMs, username, fullName, role)
+ * to frontend User model.
  */
 export function mapAuthResponseToUser(data: AuthResponse): User {
   const jwtPayload = parseJwt(data.accessToken);
-  const uid = jwtPayload?.uid ? String(jwtPayload.uid) : '1';
-  const resolvedEmail =
-    data.user?.email ||
-    (typeof jwtPayload?.sub === 'string' && jwtPayload.sub.includes('@')
-      ? jwtPayload.sub
-      : undefined);
+  const uid = jwtPayload?.uid != null ? String(jwtPayload.uid) : '';
 
   return {
     id: uid,
     username: data.username,
     fullName: data.fullName,
     role: data.role || jwtPayload?.role || 'CUSTOMER',
-    status: data.user?.status || 'ACTIVE',
-    email: resolvedEmail,
-    phone: data.user?.phone ?? undefined,
-    avatar: data.user?.avatar ?? undefined,
+    status: 'ACTIVE',
   };
 }
 
@@ -167,12 +166,7 @@ export const authService = {
   /**
    * Fetch current authenticated user info (GET /api/auth/me)
    */
-  async getMe(accessToken?: string): Promise<{
-    id: number;
-    username: string;
-    authorities: string[];
-    emailVerified: boolean;
-  }> {
+  async getMe(accessToken?: string): Promise<CurrentUserResponse> {
     const response = accessToken
       ? await fetch(API_ENDPOINTS.AUTH.ME, {
           method: 'GET',

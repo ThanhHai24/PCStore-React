@@ -55,8 +55,16 @@ export const adminCategoryService = {
     if (params.keyword && params.keyword.trim()) {
       query.set('keyword', params.keyword.trim());
     }
-    if (params.status !== undefined && params.status !== '' && params.status !== 'ALL') {
-      query.set('status', String(params.status));
+    if (
+      params.status !== undefined &&
+      params.status !== null &&
+      String(params.status).trim() !== '' &&
+      String(params.status).toUpperCase() !== 'ALL'
+    ) {
+      const rawStatus = String(params.status).trim().toUpperCase();
+      const normalizedStatus =
+        rawStatus === '1' ? 'ACTIVE' : rawStatus === '0' ? 'INACTIVE' : rawStatus;
+      query.set('status', normalizedStatus);
     }
     if (params.parentId !== undefined && params.parentId !== '' && params.parentId !== 'ALL') {
       query.set('parentId', String(params.parentId));

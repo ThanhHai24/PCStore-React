@@ -45,6 +45,7 @@ import { useToast } from '../../../../components/admin/common/toast';
 import { SelectDropdown } from '../../../../components/admin/common/selectDropdown';
 import { adminAnalyticsService } from '../../../../services/adminAnalyticsService';
 import type {
+    GroupByTime,
     TimeSeriesPointDto,
     PeriodComparisonDto,
     BrandBreakdownDto,
@@ -136,10 +137,12 @@ export default function RevenueReportPage() {
         const fetchBackendAnalytics = async () => {
             setIsApiLoading(true);
             try {
+                const backendGroupBy: GroupByTime =
+                    periodGroup === 'QUARTER' ? 'MONTH' : (periodGroup as GroupByTime);
                 const filter = {
                     startDate: fromDate,
                     endDate: toDate,
-                    groupBy: periodGroup as any,
+                    groupBy: backendGroupBy,
                 };
                 const [kpiRes, trendRes, compRes, brandRes, matrixRes] = await Promise.allSettled([
                     adminAnalyticsService.getDashboardKpis(filter),

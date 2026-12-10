@@ -410,7 +410,7 @@ export function formatProductToDetail(
     warrantyInfo:
       product.productType === 'PC'
         ? 'Bảo hành 36 tháng theo linh kiện'
-        : product.productType === 'LAPTOP'
+        : categoryName?.toLowerCase().includes('laptop')
         ? 'Bảo hành 24 tháng chính hãng'
         : 'Bảo hành chính hãng 36 tháng',
     rating,
@@ -435,11 +435,7 @@ export function formatProductToDetail(
     category: product.slug || 'san-pham',
     categoryName:
       categoryName ||
-      (product.productType === 'PC'
-        ? 'PC GAMING'
-        : product.productType === 'LAPTOP'
-        ? 'LAPTOP'
-        : 'LINH KIỆN'),
+      (product.productType === 'PC' ? 'PC GAMING' : 'LINH KIỆN'),
     brand: brandName || 'Chính hãng',
   };
 }

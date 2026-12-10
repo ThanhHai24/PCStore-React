@@ -327,6 +327,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     PERMISSIONS.INVOICES_RECORD_PAYMENT,
 
     PERMISSIONS.WARRANTY_HISTORY_VIEW,
+    PERMISSIONS.SYSTEM_LOGS_VIEW,
 
     // Dùng chung: xem thông tin phương thức thanh toán
     PERMISSIONS.PAYMENT_METHODS_VIEW,

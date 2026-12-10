@@ -19,7 +19,7 @@ interface FlatCategoryInfo {
 }
 
 const DEFAULT_PAGE_SIZE = 100;
-const MAX_PAGINATION_PAGES = 20;
+const MAX_PAGINATION_PAGES = 50;
 
 const DEFAULT_WARRANTY_BY_SLOT: Record<number, string> = {
   1: '36 tháng',
@@ -317,9 +317,9 @@ function resolveProductSlot(
   product: ProductResponse,
   categoryMap: Map<number, FlatCategoryInfo>
 ): { slotIndex: number | null; categoryName?: string } {
-  // Exclude pre-built PCs and Laptops explicitly
+  // Exclude pre-built PCs explicitly (BE ProductType only has PC | OTHER)
   const pType = (product.productType || '').toUpperCase();
-  if (pType === 'PC' || pType === 'LAPTOP') {
+  if (pType === 'PC') {
     return { slotIndex: null };
   }
 
@@ -346,8 +346,8 @@ function resolveProductSlot(
     }
   }
 
-  // Fallback for products tagged as COMPONENT under a generic parent category
-  if (pType === 'COMPONENT' || candidateCategoryIds.length === 0) {
+  // Fallback for non-PC products (BE ProductType = OTHER) under a generic parent category
+  if (pType === 'OTHER' || candidateCategoryIds.length === 0) {
     const inferred = inferSlotFromProductName(product.name);
     if (inferred !== null) {
       return { slotIndex: inferred, categoryName: primaryCategoryName };
@@ -766,7 +766,7 @@ export async function fetchBuilderProductsBySlot(slotIndex: number): Promise<Bui
       if (!prod || seenIds.has(prod.id)) continue;
       if (String(prod.status).toUpperCase() === 'INACTIVE') continue;
       const pType = (prod.productType || '').toUpperCase();
-      if (pType === 'PC' || pType === 'LAPTOP') continue;
+      if (pType === 'PC') continue;
 
       seenIds.add(prod.id);
       results.push(mapProductResponseToBuilderProduct(prod, slotIndex, catName));

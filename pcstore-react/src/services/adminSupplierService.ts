@@ -74,7 +74,12 @@ export const adminSupplierService = {
     if (params.keyword && params.keyword.trim()) {
       query.set('keyword', params.keyword.trim());
     }
-    if (params.status && String(params.status).trim() && String(params.status).toUpperCase() !== 'ALL') {
+    if (
+      params.status !== undefined &&
+      params.status !== null &&
+      String(params.status).trim() !== '' &&
+      String(params.status).toUpperCase() !== 'ALL'
+    ) {
       const formattedStatus = toBackendStatus(params.status);
       if (formattedStatus) {
         query.set('status', formattedStatus);

@@ -28,6 +28,10 @@ import {
     formatProductToCardProps,
     formatProductToDealCardProps,
 } from '../../../services/productService';
+import {
+    recommendationService,
+    mapRecommendationToCardProps,
+} from '../../../services/recommendationService';
 import { categoryService } from '../../../services/categoryService';
 import type { ProductResponse } from '../../../types/adminProduct';
 import type { CategoryTreeResponse } from '../../../types/adminCategory';
@@ -166,6 +170,7 @@ export const Home: React.FC = () => {
     const [error, setError] = useState<string | null>(null);
 
     const [dealProducts, setDealProducts] = useState<DealProductCardProps[]>([]);
+    const [trendingProducts, setTrendingProducts] = useState<ProductCardProps[]>([]);
     const [categorySections, setCategorySections] = useState<HomeCategorySection[]>([]);
     const [allProductsCount, setAllProductsCount] = useState<number>(0);
 
@@ -174,11 +179,18 @@ export const Home: React.FC = () => {
         setError(null);
 
         try {
-            // Lấy cây danh mục và danh sách sản phẩm song song từ API
-            const [treeRes, productsRes] = await Promise.allSettled([
+            // Lấy cây danh mục, danh sách sản phẩm và sản phẩm xu hướng (trending) song song từ API
+            const [treeRes, productsRes, trendingRes] = await Promise.allSettled([
                 categoryService.getCategoryTree(),
                 getProducts({ size: 200, sort: ['id,desc'] }),
+                recommendationService.getTrendingProducts(undefined, 12),
             ]);
+
+            if (trendingRes.status === 'fulfilled' && Array.isArray(trendingRes.value)) {
+                setTrendingProducts(trendingRes.value.map(mapRecommendationToCardProps));
+            } else {
+                setTrendingProducts([]);
+            }
 
             if (productsRes.status === 'rejected') {
                 throw new Error(productsRes.reason?.message || 'Không thể tải danh sách sản phẩm');
@@ -432,6 +444,15 @@ export const Home: React.FC = () => {
                 </div>
             ) : (
                 <>
+                    {/* Sản phẩm xu hướng từ API GET /api/recommendations/trending */}
+                    {trendingProducts.length > 0 && (
+                        <BoxProductCategory
+                            title="SẢN PHẨM XU HƯỚNG"
+                            tabs={[]}
+                            tabContent={trendingProducts}
+                            viewAllLink="/products"
+                        />
+                    )}
                     {categorySections.map((section) => (
                         <BoxProductCategory
                             key={section.id}

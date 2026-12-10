@@ -7,34 +7,44 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 interface RelatedProductsProps {
     products: Product[];
     frequentlyBoughtTogether?: Product[];
+    compatibleItems?: Product[];
 }
 
 export const RelatedProducts: React.FC<RelatedProductsProps> = ({
     products,
     frequentlyBoughtTogether = [],
+    compatibleItems = [],
 }) => {
-    const [activeTab, setActiveTab] = useState<'similar' | 'fbt'>('similar');
+    const [activeTab, setActiveTab] = useState<'similar' | 'fbt' | 'forItems'>('similar');
     const [startIndex, setStartIndex] = useState<number>(0);
     const itemsPerPage = 4;
 
     const hasSimilar = products && products.length > 0;
     const hasFbt = frequentlyBoughtTogether && frequentlyBoughtTogether.length > 0;
+    const hasForItems = compatibleItems && compatibleItems.length > 0;
+    const tabCount = [hasSimilar, hasFbt, hasForItems].filter(Boolean).length;
 
     useEffect(() => {
         setStartIndex(0);
-        if (!hasSimilar && hasFbt) {
-            setActiveTab('fbt');
-        } else if (hasSimilar && !hasFbt) {
+        if (hasSimilar) {
             setActiveTab('similar');
+        } else if (hasFbt) {
+            setActiveTab('fbt');
+        } else if (hasForItems) {
+            setActiveTab('forItems');
         }
-    }, [products, frequentlyBoughtTogether, hasSimilar, hasFbt]);
+    }, [products, frequentlyBoughtTogether, compatibleItems, hasSimilar, hasFbt, hasForItems]);
 
-    if (!hasSimilar && !hasFbt) return null;
+    if (tabCount === 0) return null;
 
     const activeProducts =
-        activeTab === 'fbt' && hasFbt ? frequentlyBoughtTogether : products;
+        activeTab === 'fbt' && hasFbt
+            ? frequentlyBoughtTogether
+            : activeTab === 'forItems' && hasForItems
+            ? compatibleItems
+            : products;
 
-    const handleTabChange = (tab: 'similar' | 'fbt') => {
+    const handleTabChange = (tab: 'similar' | 'fbt' | 'forItems') => {
         setActiveTab(tab);
         setStartIndex(0);
     };
@@ -58,30 +68,47 @@ export const RelatedProducts: React.FC<RelatedProductsProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
                 <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
                     <h3 className="font-bold text-base text-gray-900">Sản phẩm liên quan</h3>
-                    {hasSimilar && hasFbt && (
+                    {tabCount > 1 && (
                         <div className="inline-flex items-center rounded-lg bg-gray-100 p-0.5 text-xs font-semibold">
-                            <button
-                                type="button"
-                                onClick={() => handleTabChange('similar')}
-                                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                                    activeTab === 'similar'
-                                        ? 'bg-white text-blue-600 shadow-xs'
-                                        : 'text-gray-600 hover:text-gray-900'
-                                }`}
-                            >
-                                Tương tự
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => handleTabChange('fbt')}
-                                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                                    activeTab === 'fbt'
-                                        ? 'bg-white text-blue-600 shadow-xs'
-                                        : 'text-gray-600 hover:text-gray-900'
-                                }`}
-                            >
-                                Thường mua cùng
-                            </button>
+                            {hasSimilar && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleTabChange('similar')}
+                                    className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                                        activeTab === 'similar'
+                                            ? 'bg-white text-blue-600 shadow-xs'
+                                            : 'text-gray-600 hover:text-gray-900'
+                                    }`}
+                                >
+                                    Tương tự
+                                </button>
+                            )}
+                            {hasFbt && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleTabChange('fbt')}
+                                    className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                                        activeTab === 'fbt'
+                                            ? 'bg-white text-blue-600 shadow-xs'
+                                            : 'text-gray-600 hover:text-gray-900'
+                                    }`}
+                                >
+                                    Thường mua cùng
+                                </button>
+                            )}
+                            {hasForItems && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleTabChange('forItems')}
+                                    className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                                        activeTab === 'forItems'
+                                            ? 'bg-white text-blue-600 shadow-xs'
+                                            : 'text-gray-600 hover:text-gray-900'
+                                    }`}
+                                >
+                                    Phối ghép tương thích
+                                </button>
+                            )}
                         </div>
                     )}
                 </div>

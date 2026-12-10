@@ -250,11 +250,14 @@ export async function fetchWithAuth(
   const duration = Date.now() - startTime;
   autoLogApiCall(method, currentUrl, response.status, duration, init.body);
 
-  // Kiểm tra nếu là lỗi 401 và không phải là các API auth cơ bản (login, refresh, register)
+  // Kiểm tra nếu là lỗi 401 và không phải là các API auth công khai (tránh lặp refresh vô hạn)
   const isAuthEndpoint =
     currentUrl.includes('/api/auth/login') ||
     currentUrl.includes('/api/auth/refresh') ||
-    currentUrl.includes('/api/auth/register');
+    currentUrl.includes('/api/auth/register') ||
+    currentUrl.includes('/api/auth/logout') ||
+    currentUrl.includes('/api/auth/forgot-password') ||
+    currentUrl.includes('/api/auth/reset-password');
 
   if (response.status === 401 && !isAuthEndpoint) {
     // Thử làm mới token

@@ -1,7 +1,8 @@
 import { API_ENDPOINTS } from '../config/api';
 import { fetchWithAuth } from './apiClient';
-import { getDefaultImageForProduct } from './productService';
+import { getDefaultImageForProduct, getProductPath } from './productService';
 import type { Product } from '../types/product';
+import type { ProductCardProps } from '../components/storePage/boxProductCategory/productCard';
 
 /**
  * Raw DTO trả về từ BE RecommendedProductResponse
@@ -36,6 +37,7 @@ interface BackendRecommendedProductResponse {
 export interface ProductRecommendationDto {
   productId: number;
   productCode?: string | null;
+  slug?: string | null;
   productName: string;
   price: number;
   imageUrl?: string | null;
@@ -112,6 +114,7 @@ function normalizeBackendRecommendation(raw: BackendRecommendedProductResponse):
   return {
     productId,
     productCode: raw.code ?? raw.productCode ?? null,
+    slug: raw.slug ?? null,
     productName: raw.name ?? raw.productName ?? `Sản phẩm #${productId}`,
     price: Number(raw.price ?? 0),
     imageUrl: raw.imageUrl ?? null,
@@ -139,6 +142,7 @@ export function mapRecommendationToProduct(dto: ProductRecommendationDto): Recom
 
   return {
     id: String(dto.productId),
+    slug: dto.slug || undefined,
     title: dto.productName || `Sản phẩm #${dto.productId}`,
     images: [image],
     thumbnails: [image],
@@ -160,6 +164,30 @@ export function mapRecommendationToProduct(dto: ProductRecommendationDto): Recom
     recommendationReason: dto.recommendationReason || undefined,
     recommendationScore: dto.score ?? undefined,
     isFallback: dto.fallback ?? false,
+  };
+}
+
+export function mapRecommendationToCardProps(dto: ProductRecommendationDto): ProductCardProps {
+  const priceNum = dto.price != null ? Number(dto.price) : 0;
+  const priceStr = priceNum > 0 ? `${priceNum.toLocaleString('vi-VN')}đ` : 'Liên hệ';
+
+  const firstUrl = dto.imageUrl?.split(/[;,\n]/)[0]?.trim();
+  const image =
+    firstUrl && !firstUrl.includes('example.com')
+      ? firstUrl
+      : getDefaultImageForProduct({ name: dto.productName });
+
+  return {
+    id: dto.productId,
+    slug: dto.slug || undefined,
+    title: dto.productName || `Sản phẩm #${dto.productId}`,
+    image,
+    price: priceStr,
+    badge: dto.fallback ? undefined : 'HOT',
+    promotion: dto.recommendationReason || undefined,
+    inStock: dto.inStock ?? true,
+    stockQuantity: typeof dto.availableStock === 'number' ? dto.availableStock : undefined,
+    link: getProductPath({ id: dto.productId, slug: dto.slug || undefined }),
   };
 }
 

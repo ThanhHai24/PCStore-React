@@ -258,9 +258,7 @@ export const Header: React.FC = () => {
                 const activeBrands = rawBrands.filter(
                     (b) =>
                         b.status !== 0 &&
-                        String(b.status).toUpperCase() !== 'INACTIVE' &&
-                        b.isDeleted !== true &&
-                        b.isDeleted !== 1
+                        String(b.status).toUpperCase() !== 'INACTIVE'
                 );
                 if (!cancelled) setDbBrands(activeBrands);
             }

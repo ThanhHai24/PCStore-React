@@ -128,6 +128,8 @@ export const adminAnalyticsService = {
     const qs = buildQueryString({
       startDate: filter?.startDate,
       endDate: filter?.endDate,
+      categoryId: filter?.categoryId,
+      brandId: filter?.brandId,
       limit,
     });
     const res = await fetchWithAuth(`${API_ENDPOINTS.ANALYTICS.REVENUE.BY_BRAND}${qs}`);
@@ -141,6 +143,8 @@ export const adminAnalyticsService = {
     const qs = buildQueryString({
       startDate: filter?.startDate,
       endDate: filter?.endDate,
+      categoryId: filter?.categoryId,
+      brandId: filter?.brandId,
     });
     const res = await fetchWithAuth(`${API_ENDPOINTS.ANALYTICS.REVENUE.BY_PAYMENT_METHOD}${qs}`);
     if (!res.ok) {
@@ -313,6 +317,7 @@ export const adminAnalyticsService = {
       startDate: filter?.startDate,
       endDate: filter?.endDate,
       supplierId: filter?.supplierId,
+      categoryId: filter?.categoryId,
     });
     const res = await fetchWithAuth(`${API_ENDPOINTS.ANALYTICS.PURCHASING.RECEIPT_STATUS}${qs}`);
     if (!res.ok) {

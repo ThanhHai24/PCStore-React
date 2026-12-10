@@ -87,6 +87,8 @@ export interface WarrantyLookupResult {
   replacementSerial: boolean;
   originalSerialNumber?: string;
   replacedInRequestCode?: string;
+  retiredByExchange?: boolean;
+  currentActiveSerialNumber?: string;
   warrantyStatus: WarrantyLookupStatus;
   active: boolean;
   // Warranty dates & duration
@@ -363,6 +365,8 @@ export const warrantyLookupService = {
       replacementSerial: Boolean(data.replacementSerial),
       originalSerialNumber: data.originalSerialNumber?.trim() || undefined,
       replacedInRequestCode: data.replacedInRequestCode?.trim() || undefined,
+      retiredByExchange: Boolean(data.retiredByExchange),
+      currentActiveSerialNumber: data.currentActiveSerialNumber?.trim() || undefined,
       warrantyStatus,
       active:
         data.active ?? (warrantyStatus === 'ACTIVE' || warrantyStatus === 'EXPIRING_SOON'),
@@ -451,7 +455,9 @@ export const warrantyLookupService = {
   },
 
   /**
+   * [Staff only: ADMIN, MANAGER, STAFF_SALES, STAFF_TECH]
    * Tra cứu bảo hành đã kích hoạt theo đơn hàng (GET /api/warranties?orderId=...)
+   * Lưu ý: Không gọi với vai trò CUSTOMER (BE trả 403 Forbidden).
    */
   async getWarrantiesByOrder(orderId: number | string): Promise<Array<Record<string, unknown>>> {
     const res = await fetchWithAuth(API_ENDPOINTS.WARRANTIES.BY_ORDER(orderId), {
@@ -468,12 +474,23 @@ export const warrantyLookupService = {
   },
 
   /**
+   * [Staff only: ADMIN, MANAGER, STAFF_SALES, STAFF_TECH]
    * Gửi yêu cầu tiếp nhận bảo hành (POST /api/warranty-requests)
+   * Lưu ý: Không gọi với vai trò CUSTOMER (BE trả 403 Forbidden).
    */
   async createWarrantyRequest(payload: {
     warrantyId: number;
     customerId: number;
     issueDescription: string;
+    parts?: Array<{
+      type?: 'WARRANTY' | 'REPAIR' | 'UPGRADE';
+      productId?: number | null;
+      quantity: number;
+      warrantyCoveragePercent?: number;
+      unitCost?: number;
+      productSerialIds?: number[];
+      serialNumbers?: string[];
+    }>;
   }): Promise<Record<string, unknown>> {
     const res = await fetchWithAuth(API_ENDPOINTS.WARRANTIES.REQUESTS, {
       method: 'POST',

@@ -19,6 +19,7 @@ interface AuthContextType {
   login: (payload: LoginPayload) => Promise<User>;
   register: (payload: RegisterPayload) => Promise<void>;
   logout: () => void;
+  logoutAll: () => Promise<void>;
   updateProfile: (payload: UpdateProfilePayload) => Promise<User>;
   changePassword: (payload: ChangePasswordPayload) => Promise<void>;
   refreshSession: () => Promise<string | null>;
@@ -201,6 +202,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       setUser(loggedUser);
 
+      // Đồng bộ id & emailVerified từ GET /api/auth/me (non-blocking)
+      authService
+        .getMe(response.accessToken)
+        .then((me) => {
+          setUser((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  id: String(me.id),
+                  emailVerified: me.emailVerified,
+                }
+              : prev
+          );
+        })
+        .catch(() => {});
+
       try {
         systemLogService.addLog({
           actor: {
@@ -243,7 +260,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const loggedUser: User = {
           ...mappedUser,
           email: mappedUser.email || payload.email?.trim() || undefined,
-          phone: mappedUser.phone || payload.phone?.trim() || undefined,
+          phone: mappedUser.phone || (payload.phoneNumber ?? payload.phone)?.trim() || undefined,
         };
         try {
           localStorage.setItem(STORAGE_TOKEN_KEY, response.accessToken);
@@ -309,6 +326,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const logoutAll = async (): Promise<void> => {
+    try {
+      await authService.logoutAll();
+    } catch {
+      // Vẫn xóa phiên local nếu token đã hết hạn
+    } finally {
+      setUser(null);
+      setToken(null);
+      setRefreshToken(null);
+      localStorage.removeItem(STORAGE_USER_KEY);
+      localStorage.removeItem(STORAGE_TOKEN_KEY);
+      localStorage.removeItem(STORAGE_REFRESH_TOKEN_KEY);
+    }
+  };
+
   const updateProfile = async (payload: UpdateProfilePayload): Promise<User> => {
     if (!user) throw new Error('Chưa đăng nhập');
     const updatedUser: User = {
@@ -352,6 +384,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         register,
         logout,
+        logoutAll,
         updateProfile,
         changePassword,
         refreshSession,

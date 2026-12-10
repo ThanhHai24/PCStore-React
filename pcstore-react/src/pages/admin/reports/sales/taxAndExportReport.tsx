@@ -7,7 +7,8 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { SelectDropdown } from '../../../../components/admin/common/selectDropdown';
-import { useToast, extractApiErrorMessage } from '../../../../components/admin/common/toast';
+import { useToast } from '../../../../components/admin/common/toast';
+import { extractApiErrorMessage } from '../../../../utils/error';
 import { adminAnalyticsService } from '../../../../services/adminAnalyticsService';
 import type {
   TaxSummaryResponse,
@@ -15,31 +16,10 @@ import type {
   TaxInvoiceDetailDto,
   PageResponse,
 } from '../../../../types/adminAnalytics';
+import { formatVND, formatNumber } from '../../../../utils/format';
+import { formatDateTimeVN as formatDateTimeVNUtil } from '../../../../utils/date';
 
-function formatVND(amount: number): string {
-  return new Intl.NumberFormat('vi-VN', {
-    style: 'currency',
-    currency: 'VND',
-    maximumFractionDigits: 0,
-  }).format(amount || 0);
-}
-
-function formatNumber(num: number): string {
-  return new Intl.NumberFormat('vi-VN').format(num || 0);
-}
-
-function formatDate(iso: string | undefined): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('vi-VN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+const formatDate = (iso: string | undefined): string => formatDateTimeVNUtil(iso, '');
 
 export default function TaxAndExportReportPage() {
   const currentYear = new Date().getFullYear();

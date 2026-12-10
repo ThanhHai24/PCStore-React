@@ -9,18 +9,7 @@ import type {
   CategoryBreakdownDto,
   InventoryAgingBracketDto,
 } from '../../../../types/adminAnalytics';
-
-function formatVND(amount: number): string {
-  return new Intl.NumberFormat('vi-VN', {
-    style: 'currency',
-    currency: 'VND',
-    maximumFractionDigits: 0,
-  }).format(amount || 0);
-}
-
-function formatNumber(num: number): string {
-  return new Intl.NumberFormat('vi-VN').format(num || 0);
-}
+import { formatVND, formatNumber } from '../../../../utils/format';
 
 export default function InventoryExportReportPage() {
   const [loading, setLoading] = useState<boolean>(true);

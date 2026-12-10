@@ -1,4 +1,5 @@
 import { API_ENDPOINTS } from '../config/api';
+import { getValidFirstImageUrl } from '../utils/image';
 import type {
   ProductResponse,
   PageResponseProductResponse,
@@ -57,11 +58,10 @@ export function formatProductToCardProps(product: ProductResponse): ProductCardP
   const marketPriceStr = undefined;
   const discountStr = undefined;
 
-  const firstUrl = product.imageUrl?.split(';')[0]?.trim();
-  const image =
-    firstUrl && !firstUrl.includes('example.com')
-      ? firstUrl
-      : getDefaultImageForProduct(product);
+  const image = getValidFirstImageUrl(
+    product.imageUrl,
+    getDefaultImageForProduct(product)
+  );
 
   const isHot = product.id % 2 === 0;
   const isNew = product.id % 2 === 1;
@@ -106,11 +106,10 @@ export function formatProductToDealCardProps(product: ProductResponse): DealProd
   const marketPriceStr = undefined;
   const discountStr = undefined;
 
-  const firstUrl = product.imageUrl?.split(';')[0]?.trim();
-  const image =
-    firstUrl && !firstUrl.includes('example.com')
-      ? firstUrl
-      : getDefaultImageForProduct(product);
+  const image = getValidFirstImageUrl(
+    product.imageUrl,
+    getDefaultImageForProduct(product)
+  );
 
   const sold = ((product.id || 1) * 7) % 18 + 5;
   const total = sold + 7;

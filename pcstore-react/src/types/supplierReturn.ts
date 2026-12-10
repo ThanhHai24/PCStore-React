@@ -74,6 +74,7 @@ export interface SupplierReturnOrder {
   // Thông tin ĐVVC (Shipping Partner)
   carrierName?: string;        // Tên ĐVVC (GHTK, Viettel Post, GHN, Đội xe PCStore...)
   trackingNumber?: string;     // Mã vận đơn
+  deliveryStatus?: 'PICKED_UP' | 'IN_TRANSIT' | 'DELIVERED' | 'RETURNED'; // Trạng thái vận đơn liên kết trên /api/deliveries
   carrierPhone?: string;       // SĐT tài xế / tổng đài ĐVVC
   carrierNotes?: string;
 

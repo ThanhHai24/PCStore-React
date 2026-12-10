@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { escapeHtml } from '../../../utils/sanitize';
+import { formatDateVN, formatDateTimeVN } from '../../../utils/date';
+import { validateSerialInput } from '../../../utils/validation';
 import {
   Search,
   Copy,
@@ -24,52 +26,6 @@ import {
 } from '../../../services/warrantyLookupService';
 
 const RECENT_SERIALS_STORAGE_KEY = 'pcstore_recent_warranty_serials';
-
-function formatDateVN(dateStr?: string | null): string {
-  if (!dateStr) return '—';
-  try {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    });
-  } catch {
-    return dateStr;
-  }
-}
-
-function formatDateTimeVN(dateStr?: string | null): string {
-  if (!dateStr) return '—';
-  try {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return dateStr;
-  }
-}
-
-function validateSerialInput(raw: string): string | null {
-  const clean = raw.trim();
-  if (!clean) {
-    return 'Vui lòng nhập mã Serial (S/N) để tra cứu.';
-  }
-  if (clean.length < 3) {
-    return 'Mã Serial phải có ít nhất 3 ký tự.';
-  }
-  if (clean.length > 100) {
-    return 'Mã Serial không được vượt quá 100 ký tự.';
-  }
-  return null;
-}
 
 function getStatusMeta(status: WarrantyLookupStatus): {
   label: string;

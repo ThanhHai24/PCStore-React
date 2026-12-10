@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Flame, ShoppingCart } from "lucide-react";
+import { ShoppingCart } from "lucide-react";
 import defaultPcImg from "../../../assets/images/products/pc.jpg";
 import { useCart } from "../../../context/CartContext";
 import type { Product } from "../../../types/product";
@@ -31,8 +31,6 @@ export function DealProductCard({
     const { addToCart } = useCart();
 
     if (!title || !price) return null;
-
-    const percentage = total > 0 ? Math.min(100, Math.max(0, (sold / total) * 100)) : 50;
 
     const handleQuickAddToCart = (e: React.MouseEvent) => {
         e.preventDefault();
@@ -125,7 +123,7 @@ export function DealProductCard({
                         </div>
                     ) : null} */}
 
-                    <div className="flex items-center justify-between mb-3 pt-1">
+                    <div className="flex items-center justify-between pt-1">
                         <div className="text-[#d02c2c] text-lg sm:text-xl font-extrabold tracking-tight">
                             {price}
                         </div>
@@ -139,21 +137,6 @@ export function DealProductCard({
                             <ShoppingCart className="w-4 h-4" />
                         </button>
                     </div>
-
-                    {total > 0 && (
-                        <div className="relative w-full h-7 bg-[#e9ecef] rounded-full flex items-center overflow-hidden">
-                            <div
-                                className="h-full bg-gradient-to-r from-[#ff5e00] to-[#ffa800] rounded-full transition-all duration-500"
-                                style={{ width: `${percentage}%` }}
-                            />
-                            <div className="absolute left-0 z-20 flex items-center justify-center w-7 h-7 rounded-full bg-gradient-to-br from-[#ff3c00] via-[#ff7700] to-[#ffaa00] shadow-sm">
-                                <Flame className="w-4 h-4 text-yellow-300 fill-yellow-300 stroke-[#ff2200]" />
-                            </div>
-                            <div className="absolute inset-0 z-10 flex items-center justify-center pl-5 text-[11px] font-bold text-gray-900 pointer-events-none">
-                                Đã bán {sold}/{total}
-                            </div>
-                        </div>
-                    )}
                 </div>
             </div>
         </div>

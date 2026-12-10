@@ -41,6 +41,7 @@ import {
   collectDescendantCategoryIds,
 } from '../../../utils/productFilterHelper';
 import { useDocumentTitle } from '../../../hooks/useDocumentTitle';
+import { formatPriceShort } from '../../../utils/format';
 
 const PAGE_SIZE = 16;
 
@@ -57,15 +58,6 @@ function parsePositiveNumber(val: string | null): number | undefined {
   if (!val || !val.trim()) return undefined;
   const num = Number(val.replace(/[^\d]/g, ''));
   return Number.isFinite(num) && num >= 0 ? num : undefined;
-}
-
-function formatPriceShort(value?: number): string {
-  if (value === undefined) return '';
-  if (value >= 1_000_000) {
-    const m = value / 1_000_000;
-    return `${Number.isInteger(m) ? m : m.toFixed(1)} triệu`;
-  }
-  return `${value.toLocaleString('vi-VN')}đ`;
 }
 
 function isActiveCategoryStatus(status: CategoryResponse['status']): boolean {

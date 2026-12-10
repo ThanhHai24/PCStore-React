@@ -59,18 +59,9 @@ import type {
     PaymentTransactionStatus,
 } from '../../../types/adminPayment';
 import type { OrderResponse } from '../../../types/adminOrder';
+import { formatDateTime as formatDateTimeUtil } from '../../../utils/date';
 
-function formatDateTime(iso?: string | null): string {
-    if (!iso) return '—';
-    try {
-        const d = new Date(iso);
-        if (Number.isNaN(d.getTime())) return iso;
-        const pad = (n: number) => String(n).padStart(2, '0');
-        return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    } catch {
-        return iso;
-    }
-}
+const formatDateTime = (iso?: string | null): string => formatDateTimeUtil(iso, '—');
 
 const METHOD_META: Record<
     PaymentMethodCode,

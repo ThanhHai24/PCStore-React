@@ -17,9 +17,9 @@ import {
 } from 'lucide-react';
 import type { BuilderProduct } from '../../../types/builder';
 import {
-    fetchApiBuilderProducts,
+    loadCategorySlotMap,
     fetchBuilderProductsBySlot,
-} from '../../../utils/pcBuilderApiAdapter';
+} from '../../../utils/pc-builder';
 import { useCart } from '../../../context/CartContext';
 import type { Product } from '../../../types/product';
 import {
@@ -28,8 +28,8 @@ import {
     validatePcBuild,
     getMaxProductQuantity,
     getMaxRamQuantity,
-} from '../../../utils/pcBuilderValidator';
-import { exportBuildConfigurationPng } from '../../../utils/pcBuilderExportImage';
+} from '../../../utils/pc-builder';
+import { exportBuildConfigurationPng } from '../../../utils/pc-builder';
 import builderBanner1 from '../../../assets/images/builderbanner/1.jpg';
 import builderBanner2 from '../../../assets/images/builderbanner/2.jpg';
 
@@ -194,12 +194,13 @@ export const BuildPc: React.FC = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [activeSlotIndex, setActiveSlotIndex] = useState<number | null>(null);
 
-    // API builder products state
-    const [builderProducts, setBuilderProducts] = useState<BuilderProduct[]>([]);
-    const [isLoading, setIsLoading] = useState<boolean>(true);
+    // API builder products state (fetched per slot by categoryId)
+    const [slotProductsMap, setSlotProductsMap] = useState<Record<number, BuilderProduct[]>>({});
+    const [isLoading, setIsLoading] = useState<boolean>(false);
     const [isSlotLoading, setIsSlotLoading] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
     const [isExportingImage, setIsExportingImage] = useState<boolean>(false);
+    const slotRequestSeqRef = useRef<number>(0);
 
     const syncConfigsWithFreshProducts = useCallback((freshProducts: BuilderProduct[]) => {
         if (freshProducts.length === 0) return;
@@ -231,27 +232,25 @@ export const BuildPc: React.FC = () => {
         });
     }, []);
 
-    const loadBuilderProducts = useCallback(async () => {
+    const loadBuilderCategories = useCallback(async (forceRefresh = false) => {
         setIsLoading(true);
         setError(null);
         try {
-            const products = await fetchApiBuilderProducts();
-            setBuilderProducts(products);
-            syncConfigsWithFreshProducts(products);
+            await loadCategorySlotMap(forceRefresh);
         } catch (err) {
             const message =
                 err instanceof Error && err.message
                     ? err.message
-                    : 'Không thể tải danh sách linh kiện từ máy chủ. Vui lòng thử lại.';
+                    : 'Không thể tải danh mục linh kiện từ máy chủ. Vui lòng thử lại.';
             setError(message);
         } finally {
             setIsLoading(false);
         }
-    }, [syncConfigsWithFreshProducts]);
+    }, []);
 
     useEffect(() => {
-        void loadBuilderProducts();
-    }, [loadBuilderProducts]);
+        void loadBuilderCategories();
+    }, [loadBuilderCategories]);
 
     const handleSwitchConfig = (configId: number) => {
         setActiveConfigId(configId);
@@ -261,27 +260,26 @@ export const BuildPc: React.FC = () => {
         setActiveSlotIndex(slotIndex);
         setIsModalOpen(true);
 
-        const hasCachedSlotProducts = builderProducts.some((p) => p.slotIndex === slotIndex);
-        if (!hasCachedSlotProducts && !isLoading) {
-            setIsSlotLoading(true);
-            fetchBuilderProductsBySlot(slotIndex)
-                .then((slotProducts) => {
-                    if (slotProducts.length > 0) {
-                        setBuilderProducts((prev) => {
-                            const existingIds = new Set(prev.map((p) => p.id));
-                            const additions = slotProducts.filter((p) => !existingIds.has(p.id));
-                            return additions.length > 0 ? [...prev, ...additions] : prev;
-                        });
-                        syncConfigsWithFreshProducts(slotProducts);
-                    }
-                })
-                .catch(() => {
-                    showToast('Không thể tải thêm danh sách linh kiện cho hạng mục này.', 'error');
-                })
-                .finally(() => {
+        const requestId = ++slotRequestSeqRef.current;
+        setIsSlotLoading(true);
+        fetchBuilderProductsBySlot(slotIndex)
+            .then((slotProducts) => {
+                if (slotRequestSeqRef.current !== requestId) return;
+                setSlotProductsMap((prev) => ({
+                    ...prev,
+                    [slotIndex]: slotProducts,
+                }));
+                syncConfigsWithFreshProducts(slotProducts);
+            })
+            .catch(() => {
+                if (slotRequestSeqRef.current !== requestId) return;
+                showToast('Không thể tải danh sách linh kiện theo danh mục này.', 'error');
+            })
+            .finally(() => {
+                if (slotRequestSeqRef.current === requestId) {
                     setIsSlotLoading(false);
-                });
-        }
+                }
+            });
     };
 
     const handleCloseModal = () => {
@@ -519,9 +517,7 @@ export const BuildPc: React.FC = () => {
     });
 
     const activeSlot = driveItems.find((item) => item.index === activeSlotIndex);
-    const filteredProducts = activeSlotIndex
-        ? builderProducts.filter((p) => p.slotIndex === activeSlotIndex)
-        : [];
+    const filteredProducts = activeSlotIndex ? slotProductsMap[activeSlotIndex] || [] : [];
 
     return (
         <div className="builder-print-root max-w-[1250px] mx-auto px-4 py-5 space-y-4 font-sans text-slate-900">
@@ -694,7 +690,7 @@ export const BuildPc: React.FC = () => {
                     </div>
                     <button
                         type="button"
-                        onClick={() => void loadBuilderProducts()}
+                        onClick={() => void loadBuilderCategories(true)}
                         className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-md border border-red-300 bg-white hover:bg-red-50 text-xs font-semibold text-red-700 transition-colors cursor-pointer shrink-0"
                     >
                         <RefreshCw size={14} />

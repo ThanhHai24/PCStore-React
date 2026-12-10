@@ -55,6 +55,8 @@ import type {
 } from '../../../types/adminPurchaseOrder';
 import type { SupplierResponse } from '../../../types/adminSupplier';
 import type { ProductResponse } from '../../../types/adminProduct';
+import { formatVND } from '../../../utils/format';
+import { formatDateTime, formatDateOnly as formatDateOnlyUtil } from '../../../utils/date';
 
 // UI Model for display in Table
 export interface PurchaseOrderItemUI {
@@ -96,42 +98,7 @@ export interface FormOrderItemRow {
 }
 
 // Helpers
-function formatVND(amount?: number | null): string {
-    if (amount === undefined || amount === null || isNaN(amount)) return '0 ₫';
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
-}
-
-function formatDateTime(isoString?: string | null): string {
-    if (!isoString) return 'Chưa cập nhật';
-    try {
-        const d = new Date(isoString);
-        if (isNaN(d.getTime())) return isoString;
-        return d.toLocaleDateString('vi-VN', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
-    } catch {
-        return isoString;
-    }
-}
-
-function formatDateOnly(isoString?: string | null): string {
-    if (!isoString) return '---';
-    try {
-        const d = new Date(isoString);
-        if (isNaN(d.getTime())) return isoString;
-        return d.toLocaleDateString('vi-VN', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-        });
-    } catch {
-        return isoString;
-    }
-}
+const formatDateOnly = (isoString?: string | null): string => formatDateOnlyUtil(isoString, '---');
 
 function toInputDate(isoString?: string | null): string {
     if (!isoString) return '';
@@ -158,6 +125,52 @@ function getTodayLocalDate(): string {
 function escapeCsvCell(value: string | number | null | undefined): string {
     const str = value === null || value === undefined ? '' : String(value);
     return `"${str.replace(/"/g, '""')}"`;
+}
+
+function getPrimaryProductImage(imageUrl?: string | null): string | null {
+    if (!imageUrl) return null;
+    const trimmed = imageUrl.trim();
+    if (!trimmed) return null;
+    if (trimmed.startsWith('data:image/')) return trimmed;
+    const firstUrl = trimmed
+        .split(/[;\n]+/)
+        .map((u) => u.trim())
+        .find((u) => Boolean(u) && !u.includes('example.com'));
+    return firstUrl || null;
+}
+
+function ProductThumbnail({
+    src,
+    alt,
+    className = 'w-9 h-9 rounded-md object-cover border border-slate-200 shrink-0',
+}: {
+    src?: string | null;
+    alt: string;
+    className?: string;
+}) {
+    const resolvedSrc = getPrimaryProductImage(src);
+    const [hasError, setHasError] = useState(false);
+
+    useEffect(() => {
+        setHasError(false);
+    }, [resolvedSrc]);
+
+    if (!resolvedSrc || hasError) {
+        return (
+            <div className="w-9 h-9 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                <Package className="w-4 h-4" />
+            </div>
+        );
+    }
+
+    return (
+        <img
+            src={resolvedSrc}
+            alt={alt}
+            onError={() => setHasError(true)}
+            className={className}
+        />
+    );
 }
 
 // Status styling & config (khớp với PurchaseOrderStatus của BE: DRAFT, APPROVED, RECEIVED, CANCELLED)
@@ -230,7 +243,8 @@ export default function PurchaseOrderList() {
 
     // Metadata dictionaries for mapping
     const [suppliers, setSuppliers] = useState<SupplierResponse[]>([]);
-    const [products, setProducts] = useState<ProductResponse[]>([]);
+    const [productMap, setProductMap] = useState<Map<number, ProductResponse>>(() => new Map());
+    const productMapRef = useRef<Map<number, ProductResponse>>(new Map());
     const [supplierLoadError, setSupplierLoadError] = useState<string | null>(null);
 
     // Search, Filters & Pagination
@@ -258,9 +272,14 @@ export default function PurchaseOrderList() {
     const [submittingAction, setSubmittingAction] = useState<'draft' | 'approve' | 'edit' | null>(null);
     const isSubmitting = submittingAction !== null;
 
-    // Product Picker in Add / Edit Modal
+    // Product Picker in Add / Edit Modal (search via API on demand, no preload)
     const [isProductPickerOpen, setIsProductPickerOpen] = useState(false);
     const [productSearchTerm, setProductSearchTerm] = useState('');
+    const [pickerProducts, setPickerProducts] = useState<ProductResponse[]>([]);
+    const [isSearchingProducts, setIsSearchingProducts] = useState(false);
+    const [productSearchError, setProductSearchError] = useState<string | null>(null);
+    const [hasSearchedProducts, setHasSearchedProducts] = useState(false);
+    const productSearchRequestIdRef = useRef(0);
 
     // Add Form State
     const initialAddForm = {
@@ -382,11 +401,62 @@ export default function PurchaseOrderList() {
         );
     }, [suppliers, isEditModalOpen, editForm]);
 
-    const productMap = useMemo(() => {
-        const map = new Map<number, ProductResponse>();
-        products.forEach((p) => map.set(p.id, p));
-        return map;
-    }, [products]);
+    // Merge fetched products into local cache (for detail/edit/print display without preloading all products)
+    const mergeProductsIntoCache = useCallback((items: ProductResponse[]) => {
+        if (!items || items.length === 0) return;
+        const next = new Map(productMapRef.current);
+        items.forEach((p) => {
+            if (p && typeof p.id === 'number') {
+                next.set(p.id, p);
+            }
+        });
+        productMapRef.current = next;
+        setProductMap(next);
+    }, []);
+
+    // On-demand fetch product info by IDs when viewing, editing, or printing an order
+    const ensureProductsLoaded = useCallback(
+        async (productIds: number[]): Promise<Map<number, ProductResponse>> => {
+            const uniqueMissing = Array.from(
+                new Set(
+                    productIds.filter(
+                        (id) => typeof id === 'number' && id > 0 && !productMapRef.current.has(id)
+                    )
+                )
+            );
+            if (uniqueMissing.length === 0) {
+                return productMapRef.current;
+            }
+
+            const results = await Promise.allSettled(
+                uniqueMissing.map(async (id) => {
+                    try {
+                        return await adminProductService.getProductById(id);
+                    } catch {
+                        return await productService.getProductById(id);
+                    }
+                })
+            );
+
+            const loaded: ProductResponse[] = [];
+            results.forEach((res) => {
+                if (res.status === 'fulfilled' && res.value) {
+                    loaded.push(res.value);
+                }
+            });
+
+            if (loaded.length > 0) {
+                const next = new Map(productMapRef.current);
+                loaded.forEach((p) => next.set(p.id, p));
+                productMapRef.current = next;
+                setProductMap(next);
+                return next;
+            }
+
+            return productMapRef.current;
+        },
+        []
+    );
 
     // Load Suppliers for dropdown & mapping (load all statuses so historical POs still resolve supplier info)
     const loadSuppliers = useCallback(async () => {
@@ -401,31 +471,74 @@ export default function PurchaseOrderList() {
         }
     }, []);
 
-    // Load Products for mapping & selector:
-    // Try admin endpoint first (includes INACTIVE for historical PO name mapping),
-    // fallback to public /api/products (returns ACTIVE + OUT_OF_STOCK for all roles including MANAGER & STAFF_WAREHOUSE).
-    const loadProducts = useCallback(async () => {
-        try {
-            const res = await adminProductService.getAllProducts({
-                size: 500,
-            });
-            setProducts(res.content || []);
-        } catch {
-            try {
-                const publicRes = await productService.getProducts({
-                    size: 500,
-                });
-                setProducts(publicRes.content || []);
-            } catch {
-                // Non-blocking
-            }
-        }
-    }, []);
-
     useEffect(() => {
         loadSuppliers();
-        loadProducts();
-    }, [loadSuppliers, loadProducts]);
+    }, [loadSuppliers]);
+
+    // Search products via API when user types in Product Picker (no preload)
+    useEffect(() => {
+        if (!isProductPickerOpen) {
+            productSearchRequestIdRef.current += 1;
+            setIsSearchingProducts(false);
+            return;
+        }
+
+        const trimmed = productSearchTerm.trim();
+        if (!trimmed) {
+            productSearchRequestIdRef.current += 1;
+            setPickerProducts([]);
+            setProductSearchError(null);
+            setHasSearchedProducts(false);
+            setIsSearchingProducts(false);
+            return;
+        }
+
+        setIsSearchingProducts(true);
+        setProductSearchError(null);
+
+        const timer = setTimeout(async () => {
+            const reqId = ++productSearchRequestIdRef.current;
+
+            try {
+                let res;
+                try {
+                    res = await adminProductService.getAllProducts({
+                        keyword: trimmed,
+                        page: 0,
+                        size: 30,
+                    });
+                } catch {
+                    res = await productService.getProducts({
+                        keyword: trimmed,
+                        page: 0,
+                        size: 30,
+                    });
+                }
+
+                if (reqId !== productSearchRequestIdRef.current) return;
+
+                const content = res.content || [];
+                // Allow ACTIVE & OUT_OF_STOCK, exclude INACTIVE per BE rule
+                const eligible = content.filter((p) => p.status !== 'INACTIVE');
+                setPickerProducts(eligible);
+                setHasSearchedProducts(true);
+                mergeProductsIntoCache(content);
+            } catch (err: any) {
+                if (reqId !== productSearchRequestIdRef.current) return;
+                setPickerProducts([]);
+                setHasSearchedProducts(true);
+                setProductSearchError(
+                    err?.message || 'Không thể tìm kiếm sản phẩm. Vui lòng thử lại.'
+                );
+            } finally {
+                if (reqId === productSearchRequestIdRef.current) {
+                    setIsSearchingProducts(false);
+                }
+            }
+        }, 350);
+
+        return () => clearTimeout(timer);
+    }, [isProductPickerOpen, productSearchTerm, mergeProductsIntoCache]);
 
     /**
      * Map backend PurchaseOrderResponse to PurchaseOrderItemUI
@@ -600,10 +713,14 @@ export default function PurchaseOrderList() {
         setActiveDetailTab('overview');
         setIsDetailModalOpen(true);
 
+        // Fetch missing product details for this order on demand
+        void ensureProductsLoaded((order.items || []).map((it) => it.productId));
+
         // Fetch fresh detail by ID from server
         try {
             const fresh = await adminPurchaseOrderService.getOrderById(order.numericId);
             setSelectedOrder(mapBackendToUI(fresh));
+            void ensureProductsLoaded((fresh.items || []).map((it) => it.productId));
         } catch {
             // Keep current order if fetch fails
         }
@@ -621,12 +738,12 @@ export default function PurchaseOrderList() {
 
         // Convert existing items to FormOrderItemRow
         const rows: FormOrderItemRow[] = order.items.map((it) => {
-            const p = productMap.get(it.productId);
+            const p = productMapRef.current.get(it.productId);
             return {
                 productId: it.productId,
                 productCode: p?.code || `SP-${it.productId}`,
                 productName: p?.name || `Sản phẩm #${it.productId}`,
-                imageUrl: p?.imageUrl,
+                imageUrl: getPrimaryProductImage(p?.imageUrl),
                 quantityOrder: it.quantityOrder,
                 unitCost: it.unitCost,
             };
@@ -645,6 +762,27 @@ export default function PurchaseOrderList() {
         setActiveFormTab('general');
         poValidation.resetErrors();
         setIsEditModalOpen(true);
+
+        // Fetch missing product info on demand and enrich editForm items
+        const itemProductIds = order.items.map((it) => it.productId);
+        void ensureProductsLoaded(itemProductIds).then((loadedMap) => {
+            setEditForm((prev) => {
+                if (!prev || prev.id !== order.numericId) return prev;
+                return {
+                    ...prev,
+                    items: prev.items.map((row) => {
+                        const p = loadedMap.get(row.productId);
+                        if (!p) return row;
+                        return {
+                            ...row,
+                            productCode: p.code || row.productCode,
+                            productName: p.name || row.productName,
+                            imageUrl: getPrimaryProductImage(p.imageUrl),
+                        };
+                    }),
+                };
+            });
+        });
     };
 
     /**
@@ -661,11 +799,13 @@ export default function PurchaseOrderList() {
             return;
         }
 
+        mergeProductsIntoCache([prod]);
+
         const newRow: FormOrderItemRow = {
             productId: prod.id,
             productCode: prod.code,
             productName: prod.name,
-            imageUrl: prod.imageUrl,
+            imageUrl: getPrimaryProductImage(prod.imageUrl),
             quantityOrder: 1,
             unitCost: prod.price && prod.price > 0 ? Math.round(prod.price * 0.8) : 1000000, // Suggested default wholesale cost
         };
@@ -1034,14 +1174,16 @@ export default function PurchaseOrderList() {
     /**
      * In đơn nhập hàng
      */
-    const handlePrintOrder = (order: PurchaseOrderItemUI) => {
+    const handlePrintOrder = async (order: PurchaseOrderItemUI) => {
         const printWindow = window.open('', '_blank');
         if (!printWindow) return;
         printWindow.opener = null;
 
+        const resolvedMap = await ensureProductsLoaded((order.items || []).map((it) => it.productId));
+
         const itemsHtml = order.items
             .map((it, idx) => {
-                const prod = productMap.get(it.productId);
+                const prod = resolvedMap.get(it.productId);
                 return `
                 <tr>
                     <td style="border: 1px solid #ddd; padding: 8px; text-align: center;">${idx + 1}</td>
@@ -1473,20 +1615,13 @@ export default function PurchaseOrderList() {
         return { totalItemsCount, totalQty, totalCost };
     }, [isEditModalOpen, editForm, addForm]);
 
-    // Filtered products in product picker (allow ACTIVE & OUT_OF_STOCK, exclude INACTIVE per BE rule)
-    const filteredPickerProducts = useMemo(() => {
-        const eligible = products.filter((p) => p.status !== 'INACTIVE');
-        if (!productSearchTerm.trim()) return eligible.slice(0, 30);
-        const term = productSearchTerm.toLowerCase();
-        return eligible
-            .filter(
-                (p) =>
-                    p.name.toLowerCase().includes(term) ||
-                    p.code.toLowerCase().includes(term) ||
-                    (p.slug && p.slug.toLowerCase().includes(term))
-            )
-            .slice(0, 30);
-    }, [products, productSearchTerm]);
+    const openProductPicker = () => {
+        setProductSearchTerm('');
+        setPickerProducts([]);
+        setProductSearchError(null);
+        setHasSearchedProducts(false);
+        setIsProductPickerOpen(true);
+    };
 
     return (
         <div className="space-y-4">
@@ -1887,17 +2022,10 @@ export default function PurchaseOrderList() {
                                                     </td>
                                                     <td className="py-2 px-3">
                                                         <div className="flex items-center gap-2.5">
-                                                            {prod?.imageUrl ? (
-                                                                <img
-                                                                    src={prod.imageUrl}
-                                                                    alt={prod.name}
-                                                                    className="w-9 h-9 rounded-md object-cover border border-slate-200 shrink-0"
-                                                                />
-                                                            ) : (
-                                                                <div className="w-9 h-9 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
-                                                                    <Package className="w-4 h-4" />
-                                                                </div>
-                                                            )}
+                                                            <ProductThumbnail
+                                                                src={prod?.imageUrl}
+                                                                alt={prod?.name || `Sản phẩm #${it.productId}`}
+                                                            />
                                                             <div className="min-w-0">
                                                                 <div className="font-medium text-slate-900">
                                                                     {prod?.name || `Sản phẩm #${it.productId}`}
@@ -2282,10 +2410,7 @@ export default function PurchaseOrderList() {
                                 </div>
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        setProductSearchTerm('');
-                                        setIsProductPickerOpen(true);
-                                    }}
+                                    onClick={openProductPicker}
                                     className="inline-flex items-center gap-1.5 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
                                 >
                                     <Plus className="w-3.5 h-3.5" />
@@ -2304,10 +2429,7 @@ export default function PurchaseOrderList() {
                                         </p>
                                         <button
                                             type="button"
-                                            onClick={() => {
-                                                setProductSearchTerm('');
-                                                setIsProductPickerOpen(true);
-                                            }}
+                                            onClick={openProductPicker}
                                             className="border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600"
                                         >
                                             + Chọn sản phẩm từ danh mục
@@ -2337,17 +2459,10 @@ export default function PurchaseOrderList() {
                                                     <tr key={item.productId} className="hover:bg-slate-50/70">
                                                         <td className="py-2 px-3">
                                                             <div className="flex items-center gap-2.5">
-                                                                {item.imageUrl ? (
-                                                                    <img
-                                                                        src={item.imageUrl}
-                                                                        alt={item.productName}
-                                                                        className="w-9 h-9 rounded-md object-cover border border-slate-200 shrink-0"
-                                                                    />
-                                                                ) : (
-                                                                    <div className="w-9 h-9 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
-                                                                        <Package className="w-4 h-4" />
-                                                                    </div>
-                                                                )}
+                                                                <ProductThumbnail
+                                                                    src={item.imageUrl}
+                                                                    alt={item.productName}
+                                                                />
                                                                 <div className="min-w-0">
                                                                     <div className="font-medium text-slate-900">
                                                                         {item.productName}
@@ -2461,12 +2576,32 @@ export default function PurchaseOrderList() {
 
                     {/* Flat Product List */}
                     <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-200/80 border border-slate-200 rounded-md bg-white">
-                        {filteredPickerProducts.length === 0 ? (
+                        {!productSearchTerm.trim() ? (
+                            <div className="p-8 text-center text-xs text-slate-500 space-y-1.5">
+                                <Search className="w-6 h-6 text-slate-300 mx-auto" />
+                                <p className="font-medium text-slate-600">
+                                    Nhập tên sản phẩm hoặc mã SKU để tìm kiếm
+                                </p>
+                                <p className="text-[11px] text-slate-400">
+                                    Hệ thống sẽ tìm trực tiếp từ danh mục sản phẩm khi bạn nhập từ khóa
+                                </p>
+                            </div>
+                        ) : isSearchingProducts ? (
+                            <div className="p-8 text-center text-xs text-slate-500 space-y-2">
+                                <RefreshCw className="w-5 h-5 animate-spin text-blue-600 mx-auto" />
+                                <p>Đang tìm kiếm sản phẩm...</p>
+                            </div>
+                        ) : productSearchError ? (
+                            <div className="p-8 text-center text-xs text-rose-600 space-y-1.5">
+                                <AlertCircle className="w-5 h-5 mx-auto" />
+                                <p>{productSearchError}</p>
+                            </div>
+                        ) : hasSearchedProducts && pickerProducts.length === 0 ? (
                             <div className="p-8 text-center text-xs text-slate-500">
-                                Không tìm thấy sản phẩm nào phù hợp.
+                                Không tìm thấy sản phẩm nào phù hợp với "{productSearchTerm.trim()}".
                             </div>
                         ) : (
-                            filteredPickerProducts.map((p) => {
+                            pickerProducts.map((p) => {
                                 const currentItems =
                                     isEditModalOpen && editForm ? editForm.items : addForm.items;
                                 const isAdded = currentItems.some((it) => it.productId === p.id);
@@ -2477,17 +2612,10 @@ export default function PurchaseOrderList() {
                                         className="py-2.5 px-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors"
                                     >
                                         <div className="flex items-center gap-3 min-w-0">
-                                            {p.imageUrl ? (
-                                                <img
-                                                    src={p.imageUrl}
-                                                    alt={p.name}
-                                                    className="w-9 h-9 rounded-md object-cover border border-slate-200 shrink-0"
-                                                />
-                                            ) : (
-                                                <div className="w-9 h-9 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
-                                                    <Package className="w-4 h-4" />
-                                                </div>
-                                            )}
+                                            <ProductThumbnail
+                                                src={p.imageUrl}
+                                                alt={p.name}
+                                            />
                                             <div className="min-w-0">
                                                 <div className="text-xs font-medium text-slate-900 truncate">
                                                     {p.name}
@@ -2499,7 +2627,7 @@ export default function PurchaseOrderList() {
                                                             Hết hàng
                                                         </span>
                                                     )}
-                                                    {p.price && (
+                                                    {p.price != null && p.price > 0 && (
                                                         <>
                                                             <span className="text-slate-300">·</span>
                                                             <span>Giá bán: {formatVND(p.price)}</span>

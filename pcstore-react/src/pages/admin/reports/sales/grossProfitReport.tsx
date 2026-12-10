@@ -23,31 +23,7 @@ import type {
   ProductMatrixDto,
   DashboardKpiResponse,
 } from '../../../../types/adminAnalytics';
-
-function formatVND(amount: number): string {
-  return new Intl.NumberFormat('vi-VN', {
-    style: 'currency',
-    currency: 'VND',
-    maximumFractionDigits: 0,
-  }).format(amount || 0);
-}
-
-function formatCompactVND(value: number): string {
-  if (value >= 1_000_000_000) {
-    return `${(value / 1_000_000_000).toFixed(2).replace(/\.00$/, '')} tỷ`;
-  }
-  if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')} tr`;
-  }
-  if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(0)}k`;
-  }
-  return String(value || 0);
-}
-
-function formatNumber(num: number): string {
-  return new Intl.NumberFormat('vi-VN').format(num || 0);
-}
+import { formatVND, formatCompactVND, formatNumber } from '../../../../utils/format';
 
 export default function GrossProfitReportPage() {
   const today = new Date().toISOString().slice(0, 10);

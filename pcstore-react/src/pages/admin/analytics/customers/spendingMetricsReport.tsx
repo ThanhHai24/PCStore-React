@@ -16,18 +16,7 @@ import { adminOrderService } from '../../../../services/adminOrderService';
 import { adminUserService } from '../../../../services/adminUserService';
 import type { OrderResponse } from '../../../../types/adminOrder';
 import type { BackendUserResponse } from '../../../../types/adminUser';
-
-function formatVND(amount: number): string {
-  return new Intl.NumberFormat('vi-VN', {
-    style: 'currency',
-    currency: 'VND',
-    maximumFractionDigits: 0,
-  }).format(amount || 0);
-}
-
-function formatNumber(num: number): string {
-  return new Intl.NumberFormat('vi-VN').format(num || 0);
-}
+import { formatVND, formatNumber } from '../../../../utils/format';
 
 interface CustomerTierRow {
   userId: number;

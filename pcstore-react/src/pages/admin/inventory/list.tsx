@@ -64,6 +64,8 @@ import type {
     ProductSerialResponse,
     ProductSerialStatus,
 } from '../../../types/adminGoodsReceipt';
+import { formatVND } from '../../../utils/format';
+import { formatDateTime } from '../../../utils/date';
 
 export type StockLevelStatus = 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK';
 
@@ -94,28 +96,6 @@ export interface WarehouseInventoryItemUI {
 }
 
 // Helpers
-function formatVND(amount?: number | null): string {
-    if (amount === undefined || amount === null || isNaN(amount)) return '0 ₫';
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
-}
-
-function formatDateTime(isoString?: string | null): string {
-    if (!isoString) return 'Chưa cập nhật';
-    try {
-        const d = new Date(isoString);
-        if (isNaN(d.getTime())) return isoString;
-        return d.toLocaleDateString('vi-VN', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
-    } catch {
-        return isoString;
-    }
-}
-
 export const STOCK_LEVEL_CONFIG: Record<
     StockLevelStatus,
     { label: string; badgeClass: string; dotColor: string; icon: React.ElementType; color: string }

@@ -62,6 +62,7 @@ import {
     mergeSpecsWithTemplate,
     cleanEmptySpecsForSaving,
 } from '../../../config/specTemplates';
+import { formatVND } from '../../../utils/format';
 
 export interface ProductImageItem {
     id: string;
@@ -108,10 +109,6 @@ const generateSlug = (str: string) => {
 };
 
 // Format currency
-const formatVND = (amount: number) => {
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
-};
-
 // =============================================================================
 // PRODUCT MEDIA TAB COMPONENT (Phần 1: Ảnh đại diện | Phần 2: Ảnh sản phẩm tối đa 10)
 // =============================================================================

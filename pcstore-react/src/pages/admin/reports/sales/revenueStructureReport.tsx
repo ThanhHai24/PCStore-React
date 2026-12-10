@@ -25,31 +25,7 @@ import type {
   PaymentMethodBreakdownDto,
   TopProductDto,
 } from '../../../../types/adminAnalytics';
-
-function formatVND(amount: number): string {
-  return new Intl.NumberFormat('vi-VN', {
-    style: 'currency',
-    currency: 'VND',
-    maximumFractionDigits: 0,
-  }).format(amount || 0);
-}
-
-function formatCompactVND(value: number): string {
-  if (value >= 1_000_000_000) {
-    return `${(value / 1_000_000_000).toFixed(2).replace(/\.00$/, '')} tỷ`;
-  }
-  if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')} tr`;
-  }
-  if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(0)}k`;
-  }
-  return String(value || 0);
-}
-
-function formatNumber(num: number): string {
-  return new Intl.NumberFormat('vi-VN').format(num || 0);
-}
+import { formatVND, formatCompactVND, formatNumber } from '../../../../utils/format';
 
 const COLORS = ['#2563EB', '#0EA5E9', '#0D9488', '#6366F1', '#64748B', '#F59E0B', '#E11D48', '#8B5CF6'];
 

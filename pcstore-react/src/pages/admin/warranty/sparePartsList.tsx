@@ -31,13 +31,9 @@ import {
 import { useToast } from '../../../components/admin/common/toast';
 import { adminWarrantyService } from '../../../services/adminWarrantyService';
 import type { SparePartItem } from '../../../types/adminWarranty';
+import { formatVND } from '../../../utils/format';
 
 // Helper format VND
-function formatVND(amount?: number | null): string {
-    if (amount === undefined || amount === null || isNaN(amount)) return '0 ₫';
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
-}
-
 export default function SparePartsList() {
     const navigate = useNavigate();
     const { addToast } = useToast();

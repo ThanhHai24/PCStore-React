@@ -16,6 +16,7 @@ import {
     Loader2,
     X,
 } from 'lucide-react';
+import { extractApiErrorMessage } from '../../../utils/error';
 
 export type ToastType =
     | 'success'
@@ -72,28 +73,7 @@ export interface ToastContextType {
     };
 }
 
-/**
- * Extract the most accurate Vietnamese error message from a Spring Boot / Axios / Fetch error.
- */
-export function extractApiErrorMessage(
-    err: unknown,
-    fallback = 'Đã xảy ra lỗi không xác định. Vui lòng thử lại.'
-): string {
-    if (!err) return fallback;
-    if (typeof err === 'string') return err.trim() || fallback;
-    if (typeof err === 'object') {
-        const e = err as Record<string, any>;
-        const responseMsg =
-            e?.response?.data?.message ||
-            e?.response?.data?.error ||
-            e?.data?.message ||
-            e?.message;
-        if (typeof responseMsg === 'string' && responseMsg.trim()) {
-            return responseMsg.trim();
-        }
-    }
-    return fallback;
-}
+export { extractApiErrorMessage };
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 

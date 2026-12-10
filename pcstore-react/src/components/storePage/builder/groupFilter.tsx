@@ -1,6 +1,6 @@
 import React from 'react';
 import type { BuilderProduct } from '../../../types/builder';
-import { getProductSpecs } from '../../../utils/pcBuilderValidator';
+import { getProductSpecs } from '../../../utils/pc-builder';
 import { RotateCcw } from 'lucide-react';
 
 export function getBrandFromTitle(title: string): string {

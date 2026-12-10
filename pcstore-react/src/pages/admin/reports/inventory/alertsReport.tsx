@@ -12,21 +12,10 @@ import type {
   LowStockProductDto,
   SlowMovingProductDto,
 } from '../../../../types/adminAnalytics';
+import { formatNumber } from '../../../../utils/format';
+import { formatDate as formatDateUtil } from '../../../../utils/date';
 
-function formatNumber(num: number): string {
-  return new Intl.NumberFormat('vi-VN').format(num || 0);
-}
-
-function formatDate(iso: string | undefined): string {
-  if (!iso) return 'Chưa phát sinh';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('vi-VN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
-}
+const formatDate = (iso: string | undefined): string => formatDateUtil(iso, 'Chưa phát sinh');
 
 export default function InventoryAlertsReportPage() {
   const [activeTab, setActiveTab] = useState<'LOW_STOCK' | 'SLOW_MOVING'>('LOW_STOCK');

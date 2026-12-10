@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { getValidFirstImageUrl } from '../../../utils/image';
 import {
     Star,
     MessageSquare,
@@ -111,11 +112,10 @@ export const ReviewCommentList: React.FC = () => {
 
             await Promise.all(
                 prodList.map(async (prod) => {
-                    const firstUrl = prod.imageUrl?.split(';')[0]?.trim();
-                    const prodImg =
-                        firstUrl && !firstUrl.includes('example.com')
-                            ? firstUrl
-                            : getDefaultImageForProduct(prod);
+                    const prodImg = getValidFirstImageUrl(
+                        prod.imageUrl,
+                        getDefaultImageForProduct(prod)
+                    );
 
                     const [revSettled, cmtSettled] = await Promise.allSettled([
                         reviewCommentService.getProductReviews(prod.id, 0, 50, {

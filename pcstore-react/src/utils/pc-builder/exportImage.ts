@@ -1,5 +1,5 @@
-import type { BuilderProduct } from '../types/builder';
-import type { CompatibilityIssue } from './pcBuilderValidator';
+import type { BuilderProduct } from '../../types/builder';
+import type { CompatibilityIssue } from './validator';
 
 export interface BuilderSlotMeta {
     index: number;

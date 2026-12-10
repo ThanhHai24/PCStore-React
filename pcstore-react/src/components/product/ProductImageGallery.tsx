@@ -4,6 +4,7 @@ import { Swiper, SwiperSlide } from 'swiper/react';
 import { Thumbs, FreeMode, Keyboard, A11y } from 'swiper/modules';
 import type { Swiper as SwiperType } from 'swiper';
 import { ChevronLeft, ChevronRight, ImageOff, X } from 'lucide-react';
+import { parseImageUrls } from '../../utils/image';
 
 import 'swiper/css';
 import 'swiper/css/thumbs';
@@ -20,26 +21,7 @@ export interface ProductImageGalleryProps {
     className?: string;
 }
 
-function parseProductImages(
-    imageUrl?: string | null,
-    images?: string[]
-): string[] {
-    if (typeof imageUrl === 'string') {
-        return imageUrl
-            .split(';')
-            .map((url) => url.trim())
-            .filter(Boolean);
-    }
-
-    if (Array.isArray(images)) {
-        return images
-            .flatMap((entry) => (typeof entry === 'string' ? entry.split(';') : []))
-            .map((url) => url.trim())
-            .filter(Boolean);
-    }
-
-    return [];
-}
+const parseProductImages = parseImageUrls;
 
 const ImageFallback: React.FC<{ compact?: boolean }> = ({ compact = false }) => (
     <div

@@ -15,18 +15,7 @@ import type {
   CategoryBreakdownDto,
   OrderStatusDistributionDto,
 } from '../../../../types/adminAnalytics';
-
-function formatVND(amount: number): string {
-  return new Intl.NumberFormat('vi-VN', {
-    style: 'currency',
-    currency: 'VND',
-    maximumFractionDigits: 0,
-  }).format(amount || 0);
-}
-
-function formatNumber(num: number): string {
-  return new Intl.NumberFormat('vi-VN').format(num || 0);
-}
+import { formatVND, formatNumber } from '../../../../utils/format';
 
 const COLORS = ['#2563EB', '#059669', '#0EA5E9', '#64748B', '#D97706', '#E11D48', '#6366F1', '#0D9488'];
 

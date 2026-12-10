@@ -22,11 +22,9 @@ import {
 import DealProduct from '../../../components/storePage/dealProduct/dealProduct';
 import BoxProductCategory, { type TabItem } from '../../../components/storePage/boxProductCategory/boxProductCategory';
 import type { ProductCardProps } from '../../../components/storePage/boxProductCategory/productCard';
-import type { DealProductCardProps } from '../../../components/storePage/dealProduct/dealProductCard';
 import {
     getProducts,
     formatProductToCardProps,
-    formatProductToDealCardProps,
 } from '../../../services/productService';
 import {
     recommendationService,
@@ -169,7 +167,6 @@ export const Home: React.FC = () => {
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
-    const [dealProducts, setDealProducts] = useState<DealProductCardProps[]>([]);
     const [trendingProducts, setTrendingProducts] = useState<ProductCardProps[]>([]);
     const [categorySections, setCategorySections] = useState<HomeCategorySection[]>([]);
     const [allProductsCount, setAllProductsCount] = useState<number>(0);
@@ -201,11 +198,7 @@ export const Home: React.FC = () => {
             );
             setAllProductsCount(rawProducts.length);
 
-            // 1. Sản phẩm khuyến mãi / nổi bật (Deal)
-            const dealList = rawProducts.slice(0, 10).map(formatProductToDealCardProps);
-            setDealProducts(dealList);
-
-            // 2. Xây dựng các BoxProductCategory dựa trên cây danh mục thật từ DB
+            // Xây dựng các BoxProductCategory dựa trên cây danh mục thật từ DB
             let activeTree: CategoryTreeResponse[] = [];
             if (treeRes.status === 'fulfilled' && Array.isArray(treeRes.value)) {
                 activeTree = filterActiveCategoryTree(treeRes.value);
@@ -377,8 +370,14 @@ export const Home: React.FC = () => {
                 </div>
             </section>
 
-            {/* Daily Deals Section (Hiển thị khi có sản phẩm deals) */}
-            {dealProducts.length > 0 && <DealProduct deals={dealProducts} />}
+            {/* Sản phẩm xu hướng từ API GET /api/recommendations/trending */}
+            {trendingProducts.length > 0 && (
+                <DealProduct
+                    deals={trendingProducts}
+                    title="SẢN PHẨM XU HƯỚNG"
+                    viewAllLink="/products"
+                />
+            )}
 
             {/* Outstanding Categories Bar */}
             <div className="box-category-outstanding space-y-4">
@@ -444,15 +443,6 @@ export const Home: React.FC = () => {
                 </div>
             ) : (
                 <>
-                    {/* Sản phẩm xu hướng từ API GET /api/recommendations/trending */}
-                    {trendingProducts.length > 0 && (
-                        <BoxProductCategory
-                            title="SẢN PHẨM XU HƯỚNG"
-                            tabs={[]}
-                            tabContent={trendingProducts}
-                            viewAllLink="/products"
-                        />
-                    )}
                     {categorySections.map((section) => (
                         <BoxProductCategory
                             key={section.id}

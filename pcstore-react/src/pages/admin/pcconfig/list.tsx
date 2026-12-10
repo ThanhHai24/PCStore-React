@@ -54,6 +54,7 @@ import {
 } from '../../../config/specTemplates';
 import { uploadImage, validateImageFile } from '../../../services/imgbbService';
 import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
+import { formatVND } from '../../../utils/format';
 
 export interface ProductImageItem {
     id: string;
@@ -87,13 +88,6 @@ export interface AdminProductItem {
 
 const DEFAULT_PRODUCT_IMAGE =
     'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&q=80&w=600';
-
-const formatVND = (price: number) => {
-    return new Intl.NumberFormat('vi-VN', {
-        style: 'currency',
-        currency: 'VND',
-    }).format(price);
-};
 
 const generateSlug = (name: string) => {
     return name

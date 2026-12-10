@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { getFirstImageUrl } from '../../../utils/image';
 import {
     Award,
     Plus,
@@ -1214,7 +1215,7 @@ export default function BrandList() {
                                                             <div className="flex items-center gap-2.5 min-w-0">
                                                                 <div className="w-8 h-8 aspect-square rounded-md bg-white border border-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
                                                                     <img
-                                                                        src={prod.imageUrl?.split(';')[0]?.trim() || 'https://images.unsplash.com/photo-1587202372634-32705e3bf49c?auto=format&fit=crop&w=100&q=80'}
+                                                                        src={getFirstImageUrl(prod.imageUrl) || 'https://images.unsplash.com/photo-1587202372634-32705e3bf49c?auto=format&fit=crop&w=100&q=80'}
                                                                         alt={prod.name}
                                                                         className="w-full h-full object-contain"
                                                                         onError={(e) => {

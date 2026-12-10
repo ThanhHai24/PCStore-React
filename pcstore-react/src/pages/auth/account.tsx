@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { FormField, getFieldBorderClass } from '../../components/common/FormField';
-import { useFormValidation, isBlank } from '../../hooks/useFormValidation';
+import { useFormValidation } from '../../hooks/useFormValidation';
+import { isBlank } from '../../utils/validation';
+import { formatVND as formatCurrencyVND } from '../../utils/format';
+import { formatDateTime } from '../../utils/date';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import {
     User as UserIcon,
@@ -640,28 +643,8 @@ export const Account: React.FC = () => {
         }
     };
 
-    const formatVND = (price?: number | null) => {
-        const numeric = Number(price);
-        if (!Number.isFinite(numeric)) return '0 ₫';
-        return numeric.toLocaleString('vi-VN') + ' ₫';
-    };
-
-    const formatDateTime = (dateStr?: string | null) => {
-        if (!dateStr) return 'Chưa cập nhật';
-        try {
-            const d = new Date(dateStr);
-            if (isNaN(d.getTime())) return dateStr;
-            return d.toLocaleString('vi-VN', {
-                day: '2-digit',
-                month: '2-digit',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-            });
-        } catch {
-            return dateStr;
-        }
-    };
+    const formatVND = (price?: number | null) =>
+        formatCurrencyVND(price, { suffix: '₫' });
 
     const getPaymentMethodShortLabel = (ord: OrderResponse): string => {
         const method = String(ord.paymentMethod || '').trim().toUpperCase();

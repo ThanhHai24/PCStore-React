@@ -7,6 +7,7 @@ import {
     type ZaloPayStatusResponse,
 } from './paymentService';
 import { escapeHtml } from '../utils/sanitize';
+import { formatVND } from '../utils/format';
 import type {
     PaymentFilterParams,
     PaymentMethodCode,
@@ -17,13 +18,7 @@ import type {
 } from '../types/adminPayment';
 import type { OrderResponse } from '../types/adminOrder';
 
-export function formatVND(val: number): string {
-    return new Intl.NumberFormat('vi-VN', {
-        style: 'currency',
-        currency: 'VND',
-        maximumFractionDigits: 0,
-    }).format(val || 0);
-}
+export { formatVND };
 
 function normalizeMethodCode(raw?: string | null): PaymentMethodCode {
     return String(raw || '').toUpperCase() === 'ZALOPAY' ? 'ZALOPAY' : 'COD';

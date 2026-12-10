@@ -1,26 +1,6 @@
 
-/**
- * Kiểm tra tính hợp lệ của file ảnh trước khi xử lý
- */
-export const validateImageFile = (
-  file: File,
-  maxSizeMB = 32
-): { valid: boolean; error?: string } => {
-  if (!file.type.startsWith('image/')) {
-    return {
-      valid: false,
-      error: 'Tệp tải lên không phải là ảnh hợp lệ (PNG, JPG, WEBP, GIF,...)',
-    };
-  }
-  const maxSizeInBytes = maxSizeMB * 1024 * 1024;
-  if (file.size > maxSizeInBytes) {
-    return {
-      valid: false,
-      error: `Dung lượng ảnh vượt quá giới hạn tối đa cho phép (${maxSizeMB}MB)`,
-    };
-  }
-  return { valid: true };
-};
+import { validateImageFile } from '../utils/validation';
+export { validateImageFile };
 
 
 export const getImgbbApiKey = (): string => {

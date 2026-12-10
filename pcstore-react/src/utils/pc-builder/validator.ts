@@ -1,4 +1,4 @@
-import type { BuilderProduct, ProductSpecs } from "../types/builder";
+import type { BuilderProduct, ProductSpecs } from "../../types/builder";
 
 export interface CompatibilityIssue {
   id: string;

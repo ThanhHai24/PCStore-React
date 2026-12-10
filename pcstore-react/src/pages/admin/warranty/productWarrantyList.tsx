@@ -53,6 +53,7 @@ import type {
     ProductWarrantyStatus,
     WarrantyRequestCreateInput,
 } from '../../../types/adminWarranty';
+import { formatDate as formatDateUtil } from '../../../utils/date';
 
 export default function ProductWarrantyList() {
     const navigate = useNavigate();
@@ -300,18 +301,7 @@ export default function ProductWarrantyList() {
     };
 
     // Format Date
-    const formatDate = (dateStr?: string) => {
-        if (!dateStr) return 'Chưa có';
-        try {
-            return new Date(dateStr).toLocaleDateString('vi-VN', {
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-            });
-        } catch {
-            return dateStr;
-        }
-    };
+    const formatDate = (dateStr?: string): string => formatDateUtil(dateStr, 'Chưa có');
 
     // Export CSV
     const handleExport = () => {

@@ -1,5 +1,6 @@
 // Lucian UX/UI Prompt #032 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#032
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { formatFileSize as formatSize } from '../../../utils/format';
 
 export interface UploadFileItem {
     id: string;
@@ -43,12 +44,6 @@ const TYPE_COLORS: Record<string, string> = {
     fig: '#8B6CFF',
 };
 
-function formatSize(bytes: number): string {
-    if (bytes >= 1048576) {
-        return (bytes / 1048576).toFixed(1) + ' MB';
-    }
-    return Math.max(1, Math.round(bytes / 1024)) + ' KB';
-}
 
 export const DragAndDropUpload: React.FC<DragAndDropUploadProps> = ({
     multiple = false,

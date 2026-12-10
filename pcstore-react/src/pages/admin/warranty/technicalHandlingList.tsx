@@ -48,6 +48,7 @@ import type {
     WarrantyRequestStatus,
     TechnicalHandlingUpdateInput,
 } from '../../../types/adminWarranty';
+import { formatVND } from '../../../utils/format';
 
 const DEFAULT_TECHNICIANS = [
     { id: 12, name: 'Trịnh Quốc Bảo (Kỹ thuật trưởng)', phone: '0981122334' },
@@ -314,11 +315,6 @@ export default function TechnicalHandlingList() {
         a.click();
         URL.revokeObjectURL(url);
         addToast({ type: 'success', title: 'Đã xuất file CSV', message: `Đã xuất ${requests.length} hồ sơ xử lý kỹ thuật ra file CSV.` });
-    };
-
-    const formatVND = (amount?: number | null) => {
-        if (!amount || isNaN(amount)) return '0 ₫';
-        return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
     };
 
     // Restrained 6px status dot indicator (no colorful rounded-full pills)

@@ -31,6 +31,7 @@ import type {
     ProductWarrantyItem,
     WarrantyTimelineEvent,
 } from '../../../types/adminWarranty';
+import { formatDate as formatDateUtil, formatDateTime } from '../../../utils/date';
 
 export default function WarrantyHistoryList() {
     const [searchParams] = useSearchParams();
@@ -116,33 +117,7 @@ export default function WarrantyHistoryList() {
     };
 
     // Format date
-    const formatDate = (dateStr?: string | null) => {
-        if (!dateStr) return 'Chưa cập nhật';
-        try {
-            return new Date(dateStr).toLocaleDateString('vi-VN', {
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-            });
-        } catch {
-            return dateStr;
-        }
-    };
-
-    const formatDateTime = (dateStr?: string | null) => {
-        if (!dateStr) return 'Chưa cập nhật';
-        try {
-            return new Date(dateStr).toLocaleDateString('vi-VN', {
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-                hour: '2-digit',
-                minute: '2-digit',
-            });
-        } catch {
-            return dateStr;
-        }
-    };
+    const formatDate = (dateStr?: string | null): string => formatDateUtil(dateStr, 'Chưa cập nhật');
 
     // Export CSV
     const handleExport = () => {

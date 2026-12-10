@@ -41,6 +41,7 @@ import type {
     SupplierUpdateRequest,
     BackendSupplierStatus,
 } from '../../../types/adminSupplier';
+import { formatDateTime } from '../../../utils/date';
 
 export interface SupplierItem {
     id: string; // Used as table rowKey
@@ -69,23 +70,6 @@ export interface SupplierItem {
 /**
  * Format ngày giờ hiển thị kiểu Việt Nam
  */
-function formatDateTime(isoString?: string | null): string {
-    if (!isoString) return 'Chưa cập nhật';
-    try {
-        const d = new Date(isoString);
-        if (isNaN(d.getTime())) return isoString;
-        return d.toLocaleDateString('vi-VN', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
-    } catch {
-        return isoString;
-    }
-}
-
 /**
  * Chuyển đổi dữ liệu từ Backend sang Model hiển thị
  */

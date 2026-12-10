@@ -3,7 +3,7 @@ import { CheckCircle2, Search, SlidersHorizontal, X } from "lucide-react";
 import GroupFilter, { getBrandFromTitle } from "./groupFilter";
 import ModalCard from "./modalCard";
 import type { BuilderProduct } from "../../../types/builder";
-import { getIncompatibilityReason, getProductSpecs } from "../../../utils/pcBuilderValidator";
+import { getIncompatibilityReason, getProductSpecs } from "../../../utils/pc-builder";
 
 interface ModalProps {
     isOpen: boolean;

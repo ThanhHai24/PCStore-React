@@ -12,9 +12,15 @@ import DealProductCard, { type DealProductCardProps } from "./dealProductCard";
 
 interface DealProductProps {
     deals?: DealProductCardProps[];
+    title?: string;
+    viewAllLink?: string;
 }
 
-function DealProduct({ deals: initialDeals }: DealProductProps) {
+function DealProduct({
+    deals: initialDeals,
+    title = "SẢN PHẨM XU HƯỚNG",
+    viewAllLink = "/products",
+}: DealProductProps) {
     const [dealsList, setDealsList] = useState<DealProductCardProps[]>(initialDeals || []);
     const [loading] = useState<boolean>(false);
 
@@ -24,58 +30,6 @@ function DealProduct({ deals: initialDeals }: DealProductProps) {
         }
     }, [initialDeals]);
 
-    // Dynamic timer state (Remaining time until end of day)
-    const [timeLeft, setTimeLeft] = useState({ hours: "00", minutes: "00", seconds: "00" });
-
-    useEffect(() => {
-        const updateTimer = () => {
-            const now = new Date();
-            const endOfDay = new Date();
-            endOfDay.setHours(23, 59, 59, 999);
-
-            const diff = Math.max(0, Math.floor((endOfDay.getTime() - now.getTime()) / 1000));
-            const hours = String(Math.floor(diff / 3600)).padStart(2, "0");
-            const minutes = String(Math.floor((diff % 3600) / 60)).padStart(2, "0");
-            const seconds = String(diff % 60).padStart(2, "0");
-
-            setTimeLeft({ hours, minutes, seconds });
-        };
-
-        updateTimer();
-        const interval = setInterval(updateTimer, 1000);
-        return () => clearInterval(interval);
-    }, []);
-
-    // Sync initialDeals or fetch from API if not provided
-    // useEffect(() => {
-    //     if (initialDeals && initialDeals.length > 0) {
-    //         setDealsList(initialDeals);
-    //         setLoading(false);
-    //         return;
-    //     }
-
-    //     let isMounted = true;
-    //     setLoading(true);
-    //     getProducts({ limit: 12, isFeatured: true })
-    //         .then((res) => {
-    //             if (!isMounted) return;
-    //             const products = (res.products || []).filter((p) => Boolean(p.isFeatured));
-    //             const formatted = products.map(formatProductToDealCardProps);
-    //             setDealsList(formatted);
-    //         })
-    //         .catch((err) => {
-    //             console.warn("Failed to fetch deal products:", err);
-    //             if (isMounted) setDealsList([]);
-    //         })
-    //         .finally(() => {
-    //             if (isMounted) setLoading(false);
-    //         });
-
-    //     return () => {
-    //         isMounted = false;
-    //     };
-    // }, [initialDeals]);
-
     return (
         <div className="bg-gradient-to-b from-[#fe7112] to-[#ffdb68] rounded-xl p-5 shadow-md">
             <div className="box-title-deal flex items-center justify-between mb-4">
@@ -83,27 +37,11 @@ function DealProduct({ deals: initialDeals }: DealProductProps) {
                     <div className="flex items-center gap-2">
                         <Zap className="font-extrabold h-9 w-9 text-[#feea32] animate-bounce" />
                         <h2 className="font-black text-2xl sm:text-3xl text-[#feea32] tracking-tight">
-                            GIÁ TỐT MỖI NGÀY
+                            {title}
                         </h2>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <span className="text-white font-bold text-xs sm:text-sm">Kết thúc sau</span>
-                        <div className="global-time-deal gap-1.5 flex items-center">
-                            <span className="w-8 h-8 flex items-center justify-center bg-white text-[#e31233] font-black text-sm rounded-md shadow-inner">
-                                {timeLeft.hours}
-                            </span>
-                            <span className="text-white font-extrabold">:</span>
-                            <span className="w-8 h-8 flex items-center justify-center bg-white text-[#e31233] font-black text-sm rounded-md shadow-inner">
-                                {timeLeft.minutes}
-                            </span>
-                            <span className="text-white font-extrabold">:</span>
-                            <span className="w-8 h-8 flex items-center justify-center bg-white text-[#e31233] font-black text-sm rounded-md shadow-inner">
-                                {timeLeft.seconds}
-                            </span>
-                        </div>
-                    </div>
                 </div>
-                <Link to="/deals" className="text-white font-semibold text-xs sm:text-sm flex items-center gap-1.5 hover:underline">
+                <Link to={viewAllLink} className="text-white font-semibold text-xs sm:text-sm flex items-center gap-1.5 hover:underline">
                     <span>Xem tất cả</span>
                     <ArrowRight className="w-4 h-4" />
                 </Link>
@@ -121,7 +59,7 @@ function DealProduct({ deals: initialDeals }: DealProductProps) {
                 </div>
             ) : dealsList.length === 0 ? (
                 <div className="bg-white/90 rounded-xl p-8 text-center text-gray-500 font-medium text-xs">
-                    Chưa có sản phẩm khuyến mãi nào trong hôm nay.
+                    Chưa có sản phẩm xu hướng nào.
                 </div>
             ) : (
                 <div className="relative group/slider">

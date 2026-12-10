@@ -1,12 +1,12 @@
-import type { BuilderProduct, ProductSpecs } from '../types/builder';
-import type { ProductResponse } from '../types/adminProduct';
-import type { CategoryTreeResponse } from '../types/adminCategory';
+import type { BuilderProduct, ProductSpecs } from '../../types/builder';
+import type { ProductResponse } from '../../types/adminProduct';
+import type { CategoryTreeResponse } from '../../types/adminCategory';
 import {
   getProducts,
   getDefaultImageForProduct,
   parseSpecsTable,
-} from '../services/productService';
-import { categoryService } from '../services/categoryService';
+} from '../../services/productService';
+import { categoryService } from '../../services/categoryService';
 
 interface FlatCategoryInfo {
   id: number;
@@ -99,13 +99,21 @@ function isExcludedCategoryText(text: string): boolean {
   });
 }
 
+let cachedCategorySlotMapPromise: Promise<Map<number, FlatCategoryInfo>> | null = null;
+
+function isCategoryActive(status?: number | string | null): boolean {
+  if (status === undefined || status === null) return true;
+  return status !== 0 && String(status).toUpperCase() !== 'INACTIVE';
+}
+
 /**
- * Map category name/slug (and optional parent) to PC Builder slotIndex (1–10).
+ * Map category name/slug to PC Builder slotIndex (1–10).
  * Returns null if category does not belong to PC Builder component slots.
  */
 export function mapCategoryTextToSlotIndex(
   name?: string | null,
-  slug?: string | null
+  slug?: string | null,
+  hasChildren: boolean = false
 ): number | null {
   const combined = `${normalizeText(name)} ${normalizeText(slug)}`.trim();
   if (!combined) return null;
@@ -186,24 +194,31 @@ export function mapCategoryTextToSlotIndex(
     return 4;
   }
 
-  // 5. SSD - Ổ Cứng SSD
-  if (
+  // Container category containing both SSD and HDD (e.g. "Ổ cứng HDD / SSD"):
+  // let its child categories map individually to slot 5 (SSD) and slot 6 (HDD).
+  const hasSsdKeyword =
     /\bssd\b/.test(combined) ||
     combined.includes('ổ cứng ssd') ||
     combined.includes('o-cung-ssd') ||
-    combined.includes('nvme')
-  ) {
-    return 5;
-  }
-
-  // 6. HDD - Ổ Cứng HDD
-  if (
+    combined.includes('nvme');
+  const hasHddKeyword =
     /\bhdd\b/.test(combined) ||
     combined.includes('ổ cứng hdd') ||
     combined.includes('o-cung-hdd') ||
     combined.includes('ổ cứng cơ') ||
-    combined.includes('o-cung-co')
-  ) {
+    combined.includes('o-cung-co');
+
+  if (hasSsdKeyword && hasHddKeyword && hasChildren) {
+    return null;
+  }
+
+  // 5. SSD - Ổ Cứng SSD
+  if (hasSsdKeyword) {
+    return 5;
+  }
+
+  // 6. HDD - Ổ Cứng HDD
+  if (hasHddKeyword) {
     return 6;
   }
 
@@ -234,53 +249,17 @@ export function mapCategoryTextToSlotIndex(
   return null;
 }
 
-function inferSlotFromProductName(name?: string | null): number | null {
-  const n = normalizeText(name);
-  if (!n) return null;
-  if (isExcludedCategoryText(n)) return null;
-
-  if (n.includes('fan case') || n.includes('quạt case') || n.includes('quạt tản nhiệt') || n.includes('uni fan')) {
-    return 10;
-  }
-  if (n.includes('tản nhiệt') || n.includes('aio') || n.includes('cooler')) {
-    return 8;
-  }
-  if (n.startsWith('cpu ') || /\b(core i[3579]|core ultra|ryzen [3579])\b/.test(n)) {
-    return 1;
-  }
-  if (n.includes('mainboard') || n.includes('bo mạch chủ')) {
-    return 2;
-  }
-  if (n.startsWith('ram ') || /\b(ddr4|ddr5)\b/.test(n) && /\b\d+gb\b/.test(n) && !n.includes('rtx') && !n.includes('gtx') && !n.includes('radeon')) {
-    return 3;
-  }
-  if (n.startsWith('vga ') || n.includes('card màn hình') || /\b(rtx|gtx|rx)\s*\d{3,4}\b/.test(n)) {
-    return 4;
-  }
-  if (n.includes('ssd') || n.includes('nvme')) {
-    return 5;
-  }
-  if (n.includes('hdd') || n.includes('barracuda') || n.includes('ironwolf') || n.includes('skyhawk')) {
-    return 6;
-  }
-  if (n.includes('nguồn') || n.startsWith('psu ')) {
-    return 7;
-  }
-  if (n.startsWith('case ') || n.includes('vỏ case') || n.includes('vỏ máy tính')) {
-    return 9;
-  }
-  return null;
-}
-
 function flattenCategoryTree(
   nodes: CategoryTreeResponse[],
-  parent?: { name: string; slug: string },
+  parent?: { name: string; slug: string; slotIndex: number | null },
   map: Map<number, FlatCategoryInfo> = new Map()
 ): Map<number, FlatCategoryInfo> {
   for (const node of nodes) {
-    const directSlot = mapCategoryTextToSlotIndex(node.name, node.slug);
-    const parentSlot = parent ? mapCategoryTextToSlotIndex(parent.name, parent.slug) : null;
-    const slotIndex = directSlot ?? parentSlot;
+    if (!isCategoryActive(node.status)) continue;
+
+    const activeChildren = (node.children || []).filter((child) => isCategoryActive(child.status));
+    const directSlot = mapCategoryTextToSlotIndex(node.name, node.slug, activeChildren.length > 0);
+    const slotIndex = directSlot ?? parent?.slotIndex ?? null;
 
     map.set(node.id, {
       id: node.id,
@@ -292,43 +271,78 @@ function flattenCategoryTree(
       slotIndex,
     });
 
-    if (node.children && node.children.length > 0) {
-      flattenCategoryTree(node.children, { name: node.name, slug: node.slug }, map);
+    if (activeChildren.length > 0) {
+      flattenCategoryTree(
+        activeChildren,
+        { name: node.name, slug: node.slug, slotIndex },
+        map
+      );
     }
   }
   return map;
 }
 
-async function loadCategorySlotMap(): Promise<Map<number, FlatCategoryInfo>> {
-  try {
-    const tree = await categoryService.getCategoryTree();
-    if (Array.isArray(tree) && tree.length > 0) {
-      return flattenCategoryTree(tree);
+export async function loadCategorySlotMap(
+  forceRefresh: boolean = false
+): Promise<Map<number, FlatCategoryInfo>> {
+  if (!forceRefresh && cachedCategorySlotMapPromise) {
+    return cachedCategorySlotMapPromise;
+  }
+
+  const loader = (async () => {
+    try {
+      const tree = await categoryService.getCategoryTree();
+      if (Array.isArray(tree) && tree.length > 0) {
+        return flattenCategoryTree(tree);
+      }
+    } catch {
+      // Fallback to flat category list below
     }
-  } catch {
-    // Fallback to flat category list below
-  }
 
-  const page = await categoryService.getCategories();
-  const list = page?.content || [];
-  const byId = new Map(list.map((c) => [c.id, c]));
-  const result = new Map<number, FlatCategoryInfo>();
+    const page = await categoryService.getCategories();
+    const list = (page?.content || []).filter((c) => isCategoryActive(c.status));
+    const byId = new Map(list.map((c) => [c.id, c]));
+    const parentIdsWithChildren = new Set(
+      list.map((c) => c.parentId).filter((pid): pid is number => typeof pid === 'number')
+    );
+    const result = new Map<number, FlatCategoryInfo>();
 
-  for (const cat of list) {
-    const parent = cat.parentId ? byId.get(cat.parentId) : undefined;
-    const directSlot = mapCategoryTextToSlotIndex(cat.name, cat.slug);
-    const parentSlot = parent ? mapCategoryTextToSlotIndex(parent.name, parent.slug) : null;
-    result.set(cat.id, {
-      id: cat.id,
-      name: cat.name,
-      slug: cat.slug,
-      parentId: cat.parentId,
-      parentName: parent?.name,
-      parentSlug: parent?.slug,
-      slotIndex: directSlot ?? parentSlot,
-    });
-  }
-  return result;
+    const resolveFlatSlot = (catId: number, visited = new Set<number>()): number | null => {
+      if (visited.has(catId)) return null;
+      visited.add(catId);
+      const cat = byId.get(catId);
+      if (!cat) return null;
+      const direct = mapCategoryTextToSlotIndex(
+        cat.name,
+        cat.slug,
+        parentIdsWithChildren.has(cat.id)
+      );
+      if (direct !== null) return direct;
+      if (cat.parentId) return resolveFlatSlot(cat.parentId, visited);
+      return null;
+    };
+
+    for (const cat of list) {
+      const parent = cat.parentId ? byId.get(cat.parentId) : undefined;
+      result.set(cat.id, {
+        id: cat.id,
+        name: cat.name,
+        slug: cat.slug,
+        parentId: cat.parentId,
+        parentName: parent?.name,
+        parentSlug: parent?.slug,
+        slotIndex: resolveFlatSlot(cat.id),
+      });
+    }
+    return result;
+  })();
+
+  cachedCategorySlotMapPromise = loader.catch((err) => {
+    cachedCategorySlotMapPromise = null;
+    throw err;
+  });
+
+  return cachedCategorySlotMapPromise;
 }
 
 function resolveProductSlot(
@@ -361,14 +375,6 @@ function resolveProductSlot(
     if (!primaryCategoryName) primaryCategoryName = info.name;
     if (info.slotIndex !== null) {
       return { slotIndex: info.slotIndex, categoryName: info.name };
-    }
-  }
-
-  // Fallback for non-PC products (BE ProductType = OTHER) under a generic parent category
-  if (pType === 'OTHER' || candidateCategoryIds.length === 0) {
-    const inferred = inferSlotFromProductName(product.name);
-    if (inferred !== null) {
-      return { slotIndex: inferred, categoryName: primaryCategoryName };
     }
   }
 
@@ -767,8 +773,7 @@ export async function fetchBuilderProductsBySlot(slotIndex: number): Promise<Bui
   );
 
   if (matchingCategories.length === 0) {
-    const all = await fetchApiBuilderProducts();
-    return all.filter((p) => p.slotIndex === slotIndex);
+    return [];
   }
 
   const perCategoryLists = await Promise.all(

@@ -61,21 +61,9 @@ import type {
     InvoiceType,
 } from '../../../types/adminInvoice';
 import type { OrderResponse } from '../../../types/adminOrder';
+import { formatDateTime as formatDateTimeUtil } from '../../../utils/date';
 
-function formatDateTime(iso?: string): string {
-    if (!iso) return '—';
-    try {
-        return new Date(iso).toLocaleString('vi-VN', {
-            hour: '2-digit',
-            minute: '2-digit',
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-        });
-    } catch {
-        return iso;
-    }
-}
+const formatDateTime = (iso?: string): string => formatDateTimeUtil(iso, '—');
 
 const PAYMENT_METHOD_META: Record<
     InvoicePaymentMethod,

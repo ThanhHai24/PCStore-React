@@ -2,6 +2,7 @@ import { adminAnalyticsService } from './adminAnalyticsService';
 import { adminOrderService } from './adminOrderService';
 import { systemLogService } from './systemLogService';
 import { escapeHtml } from '../utils/sanitize';
+import { formatVND } from '../utils/format';
 import type {
     AdminInvoice,
     CreateInvoicePayload,
@@ -425,13 +426,7 @@ export function numberToVietnameseWords(amount: number): string {
     return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
-export function formatVND(val: number): string {
-    return new Intl.NumberFormat('vi-VN', {
-        style: 'currency',
-        currency: 'VND',
-        maximumFractionDigits: 0,
-    }).format(val || 0);
-}
+export { formatVND };
 
 export const adminInvoiceService = {
     /**

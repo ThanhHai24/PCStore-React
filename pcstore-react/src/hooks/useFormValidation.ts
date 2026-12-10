@@ -61,28 +61,12 @@ export function focusFirstInvalidField(container?: HTMLElement | null): void {
     }
 }
 
-/**
- * Shared validation helpers (concise, Vietnamese-friendly checks).
- */
-export const isBlank = (val: unknown): boolean =>
-    val === null || val === undefined || (typeof val === 'string' && val.trim().length === 0);
-
-export const isValidEmail = (email: string): boolean =>
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-
-export const isValidPhoneVN = (phone: string): boolean => {
-    const cleaned = phone.replace(/[\s.-]/g, '');
-    return /^(0|\+84)[0-9]{9,10}$/.test(cleaned);
-};
-
-export const isValidUrl = (url: string): boolean => {
-    try {
-        const parsed = new URL(url.trim());
-        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-    } catch {
-        return false;
-    }
-};
+export {
+    isBlank,
+    isValidEmail,
+    isValidPhoneVN,
+    isValidUrl,
+} from '../utils/validation';
 
 /**
  * Centralized form validation hook with:

@@ -2,6 +2,7 @@ import { API_ENDPOINTS } from '../config/api';
 import { fetchWithAuth } from './apiClient';
 import { orderService } from './orderService';
 import { adminUserService } from './adminUserService';
+import { formatReviewDate } from '../utils/date';
 import type {
   ReviewResponse,
   ReviewRequest,
@@ -178,22 +179,7 @@ export function parseSerializedContent(rawContent?: string | null): {
 
 // ==================== FORMAT DATE HELPER ====================
 
-export function formatReviewDate(isoStr?: string | null): string {
-  if (!isoStr) return new Date().toLocaleDateString('vi-VN');
-  try {
-    const d = new Date(isoStr);
-    if (isNaN(d.getTime())) return isoStr;
-    return d.toLocaleString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return isoStr;
-  }
-}
+export { formatReviewDate };
 
 // ==================== RESPONSE ERROR HANDLER & READ HELPER ====================
 

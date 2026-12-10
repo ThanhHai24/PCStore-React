@@ -184,11 +184,19 @@ export const supplierReturnService = {
     const pageData = await res.json();
     const list: BackendPurchaseReturnResponse[] = pageData?.content || [];
 
-    const deliveryByReturnId = new Map<number, { carrierName?: string | null; trackingCode?: string | null }>();
+    const deliveryByReturnId = new Map<
+      number,
+      {
+        carrierName?: string | null;
+        trackingCode?: string | null;
+        status?: 'PICKED_UP' | 'IN_TRANSIT' | 'DELIVERED' | 'RETURNED';
+      }
+    >();
     (deliveryPage?.content || []).forEach((d) => {
       deliveryByReturnId.set(d.resourceId, {
         carrierName: d.carrierName,
         trackingCode: d.trackingCode,
+        status: d.status,
       });
     });
 
@@ -198,6 +206,7 @@ export const supplierReturnService = {
       if (deliv) {
         uiOrder.carrierName = deliv.carrierName || uiOrder.carrierName;
         uiOrder.trackingNumber = deliv.trackingCode || uiOrder.trackingNumber;
+        uiOrder.deliveryStatus = deliv.status;
       }
       return uiOrder;
     });
@@ -207,12 +216,21 @@ export const supplierReturnService = {
    * Lấy chi tiết một phiếu hoàn hàng từ Backend GET /api/purchase-returns/{id}
    */
   async getOrderById(id: string | number): Promise<SupplierReturnOrder> {
-    const res = await fetchWithAuth(API_ENDPOINTS.ADMIN.PURCHASE_RETURN_DETAIL(id));
+    const [res, deliv] = await Promise.all([
+      fetchWithAuth(API_ENDPOINTS.ADMIN.PURCHASE_RETURN_DETAIL(id)),
+      deliveryService.getDeliveryByResource('PURCHASE_RETURN', Number(id)).catch(() => null),
+    ]);
     if (!res.ok) {
       throw new Error(await parseErrorMessage(res, `Không tìm thấy phiếu hoàn trả #${id}`));
     }
     const raw: BackendPurchaseReturnResponse = await res.json();
-    return mapBackendToUI(raw);
+    const uiOrder = mapBackendToUI(raw);
+    if (deliv) {
+      uiOrder.carrierName = deliv.carrierName || uiOrder.carrierName;
+      uiOrder.trackingNumber = deliv.trackingCode || uiOrder.trackingNumber;
+      uiOrder.deliveryStatus = deliv.status;
+    }
+    return uiOrder;
   },
 
   /**
@@ -435,6 +453,11 @@ export const supplierReturnService = {
   ): Promise<SupplierReturnOrder> {
     const existing = await deliveryService.getDeliveryByResource('PURCHASE_RETURN', Number(orderId));
     if (existing) {
+      if (existing.status === 'PICKED_UP') {
+        throw new Error(
+          'Vận đơn đang ở trạng thái Đã lấy hàng (PICKED_UP). Vui lòng vào Bàn giao vận chuyển (/admin/warehouse/handover?tab=purchase_return) chuyển sang Đang vận chuyển (IN_TRANSIT) trước khi xác nhận đã giao tới NCC.'
+        );
+      }
       if (existing.status !== 'DELIVERED') {
         await deliveryService.updateDeliveryStatus(existing.id, 'DELIVERED');
       }
@@ -463,6 +486,11 @@ export const supplierReturnService = {
   ): Promise<SupplierReturnOrder> {
     const existing = await deliveryService.getDeliveryByResource('PURCHASE_RETURN', Number(orderId));
     if (existing) {
+      if (existing.status === 'PICKED_UP') {
+        throw new Error(
+          'Vận đơn đang ở trạng thái Đã lấy hàng (PICKED_UP). Vui lòng vào Bàn giao vận chuyển (/admin/warehouse/handover?tab=purchase_return) chuyển sang Đang vận chuyển (IN_TRANSIT) trước khi xác nhận đã giao tới NCC.'
+        );
+      }
       if (existing.status !== 'DELIVERED') {
         await deliveryService.updateDeliveryStatus(existing.id, 'DELIVERED');
       }
@@ -581,22 +609,25 @@ export const supplierReturnService = {
     }
 
     const data: BackendAvailableSerialResponse[] = await res.json();
-    return (data || []).map((ser) => ({
-      serialId: ser.productSerialId,
-      serialNumber: ser.serialNumber,
-      productId: ser.productId,
-      productName: ser.productName || `Sản phẩm #${ser.productId}`,
-      productCode: ser.productCode || `SP-${ser.productId}`,
-      productPrice: ser.unitCost || 0,
-      supplierId,
-      supplierName: supplierInfo?.name || `NCC #${supplierId}`,
-      supplierCode: supplierInfo?.code || `NCC-${supplierId}`,
-      goodsReceiptCode: ser.receiptCode || undefined,
-      receiptDate: ser.receiptDate || undefined,
-      defectReason: `Trạng thái kho: ${ser.status}`,
-      status: ser.status,
-      isInActiveReturnOrder: false,
-    }));
+    const defectiveStatuses = new Set<string>(['DEFECTIVE', 'PENDING_RETURN']);
+    return (data || [])
+      .filter((ser) => defectiveStatuses.has(String(ser.status || '').toUpperCase()))
+      .map((ser) => ({
+        serialId: ser.productSerialId,
+        serialNumber: ser.serialNumber,
+        productId: ser.productId,
+        productName: ser.productName || `Sản phẩm #${ser.productId}`,
+        productCode: ser.productCode || `SP-${ser.productId}`,
+        productPrice: ser.unitCost || 0,
+        supplierId,
+        supplierName: supplierInfo?.name || `NCC #${supplierId}`,
+        supplierCode: supplierInfo?.code || `NCC-${supplierId}`,
+        goodsReceiptCode: ser.receiptCode || undefined,
+        receiptDate: ser.receiptDate || undefined,
+        defectReason: `Trạng thái kho: ${ser.status}`,
+        status: ser.status,
+        isInActiveReturnOrder: false,
+      }));
   },
 
   /**

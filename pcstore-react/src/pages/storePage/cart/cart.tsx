@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FormField, getFieldControlClass } from '../../../components/common/FormField';
-import { useFormValidation, isBlank, isValidEmail } from '../../../hooks/useFormValidation';
+import { useFormValidation } from '../../../hooks/useFormValidation';
+import { isBlank, isValidEmail } from '../../../utils/validation';
+import { formatVND as formatCurrencyVND } from '../../../utils/format';
+import { extractApiErrorMessage } from '../../../utils/error';
 import {
     ArrowLeft,
     Trash2,
@@ -234,9 +237,7 @@ export const Cart: React.FC = () => {
         return 0;
     };
 
-    const formatVND = (price: number) => {
-        return price.toLocaleString('vi-VN') + ' đ';
-    };
+    const formatVND = (price: number) => formatCurrencyVND(price, { suffix: 'đ' });
 
     // Voucher calculation
     const handleApplyVoucher = (e: React.FormEvent) => {
@@ -437,11 +438,12 @@ export const Cart: React.FC = () => {
                 // Hiển thị modal đặt hàng COD thành công
                 setOrderSuccessModal(true);
             }
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error('Lỗi khi đặt hàng:', err);
-            const errMsg =
-                err.message ||
-                'Không thể hoàn tất đặt hàng. Vui lòng kiểm tra lại thông tin và kết nối máy chủ!';
+            const errMsg = extractApiErrorMessage(
+                err,
+                'Không thể hoàn tất đặt hàng. Vui lòng kiểm tra lại thông tin và kết nối máy chủ!'
+            );
             setFormError(errMsg);
             setNotificationMessage({
                 title: 'Đặt hàng không thành công',

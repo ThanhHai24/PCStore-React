@@ -1,6 +1,7 @@
 import { API_ENDPOINTS } from '../config/api';
 import { fetchWithAuth } from './apiClient';
 import { getDefaultImageForProduct } from './productService';
+import { getValidFirstImageUrl } from '../utils/image';
 import type { Product } from '../types/product';
 
 export type FavoriteProductStatus = 'INACTIVE' | 'ACTIVE' | 'OUT_OF_STOCK';
@@ -50,11 +51,10 @@ export function mapFavoriteToProduct(fav: FavoriteResponse): Product {
   const priceNum = fav.price != null ? Number(fav.price) : 0;
   const priceStr = priceNum > 0 ? `${priceNum.toLocaleString('vi-VN')}đ` : 'Liên hệ';
 
-  const firstUrl = fav.imageUrl?.split(';')[0]?.trim();
-  const image =
-    firstUrl && !firstUrl.includes('example.com')
-      ? firstUrl
-      : getDefaultImageForProduct({ name: fav.name });
+  const image = getValidFirstImageUrl(
+    fav.imageUrl,
+    getDefaultImageForProduct({ name: fav.name })
+  );
 
   return {
     id: String(fav.productId),

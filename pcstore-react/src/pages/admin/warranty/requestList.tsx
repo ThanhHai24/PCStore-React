@@ -48,6 +48,7 @@ import type {
     ProductWarrantyItem,
     WarrantyRequestCreateInput,
 } from '../../../types/adminWarranty';
+import { formatDateTime } from '../../../utils/date';
 
 export default function WarrantyRequestList() {
     const navigate = useNavigate();
@@ -199,21 +200,6 @@ export default function WarrantyRequestList() {
     }, [requests, totalElements]);
 
     // Format Date
-    const formatDateTime = (dateStr?: string | null) => {
-        if (!dateStr) return 'Chưa cập nhật';
-        try {
-            return new Date(dateStr).toLocaleDateString('vi-VN', {
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-                hour: '2-digit',
-                minute: '2-digit',
-            });
-        } catch {
-            return dateStr;
-        }
-    };
-
     // Print Receipt
     const handlePrint = () => {
         window.print();

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { getValidFirstImageUrl } from '../../../utils/image';
 import {
     Search,
     MapPin,
@@ -878,11 +879,10 @@ export const Header: React.FC = () => {
                                         ) : visibleSearchResults.length > 0 ? (
                                             <div className="divide-y divide-gray-100">
                                                 {visibleSearchResults.map((item) => {
-                                                    const firstUrl = item.imageUrl?.split(';')[0]?.trim();
-                                                    const thumb =
-                                                        firstUrl && !firstUrl.includes('example.com')
-                                                            ? firstUrl
-                                                            : getDefaultImageForProduct(item);
+                                                    const thumb = getValidFirstImageUrl(
+                                                        item.imageUrl,
+                                                        getDefaultImageForProduct(item)
+                                                    );
                                                     const priceNum = item.price != null ? Number(item.price) : 0;
                                                     const priceStr =
                                                         priceNum > 0

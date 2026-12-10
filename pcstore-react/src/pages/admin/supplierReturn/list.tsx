@@ -74,31 +74,11 @@ import type {
     DefectiveSerialCandidate,
 } from '../../../types/supplierReturn';
 import type { SupplierResponse } from '../../../types/adminSupplier';
+import { formatVND } from '../../../utils/format';
+import { formatDateTime } from '../../../utils/date';
 
 // Định dạng tiền tệ VND
-function formatVND(amount?: number | null): string {
-    if (amount === undefined || amount === null || isNaN(amount)) return '0 ₫';
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
-}
-
 // Định dạng ngày giờ
-function formatDateTime(isoString?: string | null): string {
-    if (!isoString) return 'Chưa cập nhật';
-    try {
-        const d = new Date(isoString);
-        if (isNaN(d.getTime())) return isoString;
-        return d.toLocaleDateString('vi-VN', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
-    } catch {
-        return isoString;
-    }
-}
-
 // Cấu hình hiển thị theo từng trạng thái hoàn hàng
 export const RETURN_STATUS_CONFIG: Record<
     SupplierReturnStatus,
@@ -533,13 +513,17 @@ export default function SupplierReturnList() {
      * Gọi trực tiếp GET /api/purchase-returns/available-serials?supplierId=...
      */
     const [supplierModalSerials, setSupplierModalSerials] = useState<DefectiveSerialCandidate[]>([]);
+    const [isLoadingModalSerials, setIsLoadingModalSerials] = useState(false);
 
     useEffect(() => {
         if (!isCreateModalOpen || !createSupplierId || createSupplierId <= 0) {
             setSupplierModalSerials([]);
+            setIsLoadingModalSerials(false);
             return;
         }
         let cancelled = false;
+        setSupplierModalSerials([]);
+        setIsLoadingModalSerials(true);
         const sup = suppliers.find((s) => s.id === createSupplierId);
         supplierReturnService
             .getAvailableSerialsForSupplier(createSupplierId, {
@@ -551,10 +535,19 @@ export default function SupplierReturnList() {
                     setSupplierModalSerials(list);
                 }
             })
-            .catch((err: any) => {
+            .catch((err: unknown) => {
                 if (!cancelled) {
                     setSupplierModalSerials([]);
-                    toast.error(err?.message || 'Không thể tải danh sách serial lỗi của nhà cung cấp.');
+                    toast.error(
+                        err instanceof Error
+                            ? err.message
+                            : 'Không thể tải danh sách serial lỗi của nhà cung cấp.'
+                    );
+                }
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setIsLoadingModalSerials(false);
                 }
             });
         return () => {
@@ -563,13 +556,14 @@ export default function SupplierReturnList() {
     }, [isCreateModalOpen, createSupplierId, suppliers]);
 
     const availableSerialsForSelectedSupplier = useMemo(() => {
-        if (supplierModalSerials.length > 0) {
-            return supplierModalSerials.filter((c) => !c.isInActiveReturnOrder);
-        }
-        return defectiveCandidates.filter(
-            (c) => c.supplierId === createSupplierId && !c.isInActiveReturnOrder
+        if (!createSupplierId || createSupplierId <= 0) return [];
+        const allowedStatuses = new Set(['DEFECTIVE', 'PENDING_RETURN']);
+        return supplierModalSerials.filter(
+            (c) =>
+                !c.isInActiveReturnOrder &&
+                (!c.status || allowedStatuses.has(String(c.status).toUpperCase()))
         );
-    }, [supplierModalSerials, defectiveCandidates, createSupplierId]);
+    }, [supplierModalSerials, createSupplierId]);
 
     const handleToggleSerialCandidate = (serialNumber: string) => {
         setSelectedCandidateSerials((prev) =>
@@ -1067,12 +1061,21 @@ export default function SupplierReturnList() {
                                 onClick: () => handleOpenHandoverModal(order),
                             },
                             {
+                                key: 'go-shipping-transit',
+                                label: 'Chuyển vận chuyển (IN_TRANSIT)',
+                                icon: Truck,
+                                variant: 'primary',
+                                highlight: true,
+                                hidden: order.status !== 'HANDED_OVER' || order.deliveryStatus !== 'PICKED_UP',
+                                onClick: () => navigate('/admin/warehouse/handover?tab=purchase_return'),
+                            },
+                            {
                                 key: 'delivered-supplier',
                                 label: 'Xác nhận đã tới NCC',
                                 icon: Building2,
                                 variant: 'primary',
                                 highlight: true,
-                                hidden: order.status !== 'HANDED_OVER',
+                                hidden: order.status !== 'HANDED_OVER' || order.deliveryStatus === 'PICKED_UP',
                                 onClick: () => handleOpenDeliveredModal(order),
                             },
                             {
@@ -1593,7 +1596,15 @@ export default function SupplierReturnList() {
                             </div>
                         </div>
 
-                        {availableSerialsForSelectedSupplier.length === 0 ? (
+                        {isLoadingModalSerials ? (
+                            <div className="p-6 text-center text-slate-500 border border-dashed border-slate-300 rounded-md bg-slate-50/70 space-y-1">
+                                <p className="font-medium text-slate-700">Đang tải danh sách mã Serial lỗi của nhà cung cấp...</p>
+                            </div>
+                        ) : !createSupplierId || createSupplierId <= 0 ? (
+                            <div className="p-6 text-center text-slate-500 border border-dashed border-slate-300 rounded-md bg-slate-50/70 space-y-1">
+                                <p className="font-medium text-slate-700">Vui lòng chọn nhà cung cấp để hiển thị danh sách mã Serial lỗi.</p>
+                            </div>
+                        ) : availableSerialsForSelectedSupplier.length === 0 ? (
                             <div className="p-6 text-center text-slate-500 border border-dashed border-slate-300 rounded-md bg-slate-50/70 space-y-1">
                                 <p className="font-medium text-slate-700">Không có mã Serial lỗi nào đang tồn đọng của nhà cung cấp này.</p>
                                 <p className="text-[11px] text-slate-400">Chọn nhà cung cấp khác hoặc kiểm tra lại kho kiểm đếm.</p>
@@ -1840,10 +1851,36 @@ export default function SupplierReturnList() {
                             cancelText="Hủy"
                             submitText="Lưu"
                             submitIcon={CheckCircle2}
+                            isSubmitDisabled={deliveredTargetOrder.deliveryStatus === 'PICKED_UP'}
                         />
                     }
                 >
                     <div className="space-y-4 text-xs">
+                        {deliveredTargetOrder.deliveryStatus === 'PICKED_UP' && (
+                            <div className="p-3.5 rounded-md border border-amber-200 bg-amber-50 text-amber-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                                <div className="flex items-start gap-2">
+                                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                    <div>
+                                        <div className="font-semibold">Vận đơn đang ở trạng thái Đã lấy hàng (PICKED_UP)</div>
+                                        <p className="text-[11px] text-amber-800 mt-0.5">
+                                            Theo quy trình vận chuyển, vui lòng chuyển vận đơn sang <strong>Đang vận chuyển (IN_TRANSIT)</strong> tại trang Quản lý vận chuyển trước khi xác nhận đã giao tới NCC.
+                                        </p>
+                                    </div>
+                                </div>
+                                <AdminButton
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    icon={ExternalLink}
+                                    onClick={() => {
+                                        setIsDeliveredModalOpen(false);
+                                        navigate('/admin/warehouse/handover?tab=purchase_return');
+                                    }}
+                                >
+                                    Mở Vận chuyển
+                                </AdminButton>
+                            </div>
+                        )}
                         <div className="p-3.5 bg-slate-50/60 rounded-md border border-slate-200 space-y-1">
                             <div className="font-semibold text-slate-900">{deliveredTargetOrder.supplierName}</div>
                             <p className="text-slate-600">{deliveredTargetOrder.supplierAddress || 'Địa chỉ kho đối tác đăng ký trong hợp đồng'}</p>
@@ -1993,7 +2030,21 @@ export default function SupplierReturnList() {
                                         Bàn giao ĐVVC
                                     </AdminButton>
                                 )}
-                                {selectedOrder.status === 'HANDED_OVER' && (
+                                {selectedOrder.status === 'HANDED_OVER' && selectedOrder.deliveryStatus === 'PICKED_UP' && (
+                                    <AdminButton
+                                        type="button"
+                                        size="sm"
+                                        variant="primary"
+                                        onClick={() => {
+                                            setIsDetailModalOpen(false);
+                                            navigate('/admin/warehouse/handover?tab=purchase_return');
+                                        }}
+                                        icon={Truck}
+                                    >
+                                        Chuyển vận chuyển (IN_TRANSIT)
+                                    </AdminButton>
+                                )}
+                                {selectedOrder.status === 'HANDED_OVER' && selectedOrder.deliveryStatus !== 'PICKED_UP' && (
                                     <AdminButton
                                         type="button"
                                         size="sm"

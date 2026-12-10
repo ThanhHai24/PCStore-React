@@ -64,38 +64,10 @@ import {
     type AggregatedRevenueRow,
     type RevenueTransactionRecord,
 } from '../../../../data/mockRevenueData';
+import { formatVND, formatCompactVND, formatNumber } from '../../../../utils/format';
+import { formatDateVN as formatDateVNUtil } from '../../../../utils/date';
 
-function formatVND(amount: number): string {
-    return new Intl.NumberFormat('vi-VN', {
-        style: 'currency',
-        currency: 'VND',
-        maximumFractionDigits: 0,
-    }).format(amount || 0);
-}
-
-function formatCompactVND(value: number): string {
-    if (value >= 1_000_000_000) {
-        return `${(value / 1_000_000_000).toFixed(2).replace(/\.00$/, '')} tỷ`;
-    }
-    if (value >= 1_000_000) {
-        return `${(value / 1_000_000).toFixed(0)} tr`;
-    }
-    if (value >= 1_000) {
-        return `${(value / 1_000).toFixed(0)}k`;
-    }
-    return String(value);
-}
-
-function formatNumber(num: number): string {
-    return new Intl.NumberFormat('vi-VN').format(num || 0);
-}
-
-function formatDateVN(isoDate: string): string {
-    if (!isoDate) return '';
-    const [y, m, d] = isoDate.split('-');
-    if (!y || !m || !d) return isoDate;
-    return `${d}/${m}/${y}`;
-}
+const formatDateVN = (isoDate: string): string => formatDateVNUtil(isoDate, '');
 
 type ChartMode = 'COMPOSED' | 'BAR' | 'AREA';
 

@@ -72,6 +72,8 @@ import type {
 } from '../../../types/adminOrder';
 import type { BackendUserResponse } from '../../../types/adminUser';
 import type { ProductResponse } from '../../../types/adminProduct';
+import { formatVND } from '../../../utils/format';
+import { formatDateTime } from '../../../utils/date';
 
 // UI Model for display in Table
 export interface OrderUI {
@@ -115,28 +117,6 @@ export interface FormOrderItemRow {
 }
 
 // Helpers
-function formatVND(amount?: number | null): string {
-    if (amount === undefined || amount === null || isNaN(amount)) return '0 ₫';
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
-}
-
-function formatDateTime(isoString?: string | null): string {
-    if (!isoString) return 'Chưa cập nhật';
-    try {
-        const d = new Date(isoString);
-        if (isNaN(d.getTime())) return isoString;
-        return d.toLocaleDateString('vi-VN', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
-    } catch {
-        return isoString;
-    }
-}
-
 // Order Status Visuals
 export const ORDER_STATUS_CONFIG: Record<
     OrderStatus,

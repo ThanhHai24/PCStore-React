@@ -53,31 +53,11 @@ import {
     FULFILLMENT_STATUS_MAP,
     POPULAR_LOGISTICS_CARRIERS,
 } from '../../../types/orderFulfillment';
+import { formatVND } from '../../../utils/format';
+import { formatDateTime } from '../../../utils/date';
 
 // Format tiền VND
-function formatVND(amount?: number | null): string {
-    if (amount === undefined || amount === null || isNaN(amount)) return '0 ₫';
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
-}
-
 // Format ngày giờ
-function formatDateTime(isoString?: string | null): string {
-    if (!isoString) return 'Chưa cập nhật';
-    try {
-        const d = new Date(isoString);
-        if (isNaN(d.getTime())) return isoString;
-        return d.toLocaleDateString('vi-VN', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
-    } catch {
-        return isoString;
-    }
-}
-
 export default function DeliveryList() {
     const { toast } = useToast();
     const navigate = useNavigate();

@@ -35,6 +35,8 @@ import type {
   SequenceGranularity,
   SequentialPatternResponse,
 } from '../../../../types/adminMining';
+import { formatVND, formatNumber, formatPercent } from '../../../../utils/format';
+import { formatDateTime as formatDateTimeUtil } from '../../../../utils/date';
 
 type MiningTabId =
   | 'PRODUCT_CLUSTERING'
@@ -60,34 +62,7 @@ const MODEL_LABELS: Record<MiningModelType, string> = {
 
 const CLUSTER_DOTS = ['bg-blue-600', 'bg-emerald-600', 'bg-amber-500', 'bg-slate-600'];
 
-function formatVND(amount?: number | null): string {
-  return new Intl.NumberFormat('vi-VN', {
-    style: 'currency',
-    currency: 'VND',
-    maximumFractionDigits: 0,
-  }).format(amount || 0);
-}
-
-function formatNumber(num?: number | null): string {
-  return new Intl.NumberFormat('vi-VN').format(num || 0);
-}
-
-function formatPercent(ratio?: number | null): string {
-  return `${(Number(ratio || 0) * 100).toFixed(1)}%`;
-}
-
-function formatDateTime(iso?: string | null): string {
-  if (!iso) return '---';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return iso;
-  return d.toLocaleString('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+const formatDateTime = (iso?: string | null): string => formatDateTimeUtil(iso, '---');
 
 function TableSkeleton({ cols, rows = 5 }: { cols: number; rows?: number }) {
   return (

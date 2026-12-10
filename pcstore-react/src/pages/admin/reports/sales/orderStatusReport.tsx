@@ -41,25 +41,10 @@ import {
     type SalesChannelType,
     type OrderStatusRecord,
 } from '../../../../data/mockOrderStatusData';
+import { formatVND, formatNumber } from '../../../../utils/format';
+import { formatDateVN as formatDateVNUtil } from '../../../../utils/date';
 
-function formatVND(amount: number): string {
-    return new Intl.NumberFormat('vi-VN', {
-        style: 'currency',
-        currency: 'VND',
-        maximumFractionDigits: 0,
-    }).format(amount || 0);
-}
-
-function formatNumber(num: number): string {
-    return new Intl.NumberFormat('vi-VN').format(num || 0);
-}
-
-function formatDateVN(isoDate: string): string {
-    if (!isoDate) return '';
-    const [y, m, d] = isoDate.split('-');
-    if (!y || !m || !d) return isoDate;
-    return `${d}/${m}/${y}`;
-}
+const formatDateVN = (isoDate: string): string => formatDateVNUtil(isoDate, '');
 
 type TimeGrouping = 'DAY' | 'MONTH';
 type TableViewTab = 'DETAIL_ORDERS' | 'SUMMARY_BY_DATE' | 'SUMMARY_BY_CHANNEL';

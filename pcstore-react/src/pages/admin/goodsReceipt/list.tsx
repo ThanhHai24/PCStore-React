@@ -63,6 +63,8 @@ import type {
 } from '../../../types/adminGoodsReceipt';
 import type { PurchaseOrderResponse } from '../../../types/adminPurchaseOrder';
 import type { SupplierResponse } from '../../../types/adminSupplier';
+import { formatVND } from '../../../utils/format';
+import { formatDateTime } from '../../../utils/date';
 
 // Flattened UI Model for Table & Details
 export interface GoodsReceiptUI {
@@ -109,28 +111,6 @@ export interface FormReceiptItem {
 }
 
 // Helpers
-function formatVND(amount?: number | null): string {
-    if (amount === undefined || amount === null || isNaN(amount)) return '0 ₫';
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
-}
-
-function formatDateTime(isoString?: string | null): string {
-    if (!isoString) return 'Chưa cập nhật';
-    try {
-        const d = new Date(isoString);
-        if (isNaN(d.getTime())) return isoString;
-        return d.toLocaleDateString('vi-VN', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
-    } catch {
-        return isoString;
-    }
-}
-
 function toInputDateTime(isoString?: string | null): string {
     if (!isoString) {
         const now = new Date();

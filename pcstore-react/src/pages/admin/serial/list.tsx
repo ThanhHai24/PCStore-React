@@ -45,6 +45,7 @@ import type {
     GoodsReceiptResponse,
 } from '../../../types/adminGoodsReceipt';
 import type { ProductResponse } from '../../../types/adminProduct';
+import { formatDateTime } from '../../../utils/date';
 
 // Flattened UI Model for Serials Table
 export interface ProductSerialUI {
@@ -68,23 +69,6 @@ export interface ProductSerialUI {
 }
 
 // Helpers
-function formatDateTime(isoString?: string | null): string {
-    if (!isoString) return 'Chưa cập nhật';
-    try {
-        const d = new Date(isoString);
-        if (isNaN(d.getTime())) return isoString;
-        return d.toLocaleDateString('vi-VN', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
-    } catch {
-        return isoString;
-    }
-}
-
 // Status definitions and styling
 export const SERIAL_STATUS_MAP: Record<
     ProductSerialStatus,

@@ -50,6 +50,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { orderFulfillmentService } from '../../../services/orderFulfillmentService';
 import { adminOrderService } from '../../../services/adminOrderService';
 import { adminGoodsReceiptService } from '../../../services/adminGoodsReceiptService';
+import { getProductById } from '../../../services/productService';
 import type {
     OrderFulfillmentRecord,
     OrderFulfillmentStatus,
@@ -122,6 +123,19 @@ export default function PackagingList() {
     }, [user]);
 
     // Quét và gán mã serial (Duy nhất 1 ô nhập - tự động nhận diện sản phẩm)
+    const [packingSlots, setPackingSlots] = useState<
+        Array<{
+            key: string;
+            orderItemId: number;
+            productId: number;
+            productName: string;
+            productCode: string;
+            productImage?: string;
+            unitPrice: number;
+            quantity: number;
+            parentPcName?: string;
+        }>
+    >([]);
     const [activeSerials, setActiveSerials] = useState<AssignedOrderSerialItem[]>([]);
     const [inputBarcode, setInputBarcode] = useState('');
     const [fifoSuggestions, setFifoSuggestions] = useState<any[]>([]);
@@ -460,9 +474,65 @@ export default function PackagingList() {
         }
         setTargetOrder(orderObj);
 
-        // Tự động load danh sách serial khả dụng cho tất cả sản phẩm trong đơn để tự động nhận diện
+        // Tự động bung linh kiện cấu thành nếu trong đơn có sản phẩm PC và tải danh sách serial FIFO khả dụng
         if (orderObj?.items && orderObj.items.length > 0) {
-            loadStockSerialsForAllItems(orderObj.items);
+            const expandedSlots: Array<{
+                key: string;
+                orderItemId: number;
+                productId: number;
+                productName: string;
+                productCode: string;
+                productImage?: string;
+                unitPrice: number;
+                quantity: number;
+                parentPcName?: string;
+            }> = [];
+
+            await Promise.all(
+                orderObj.items.map(async (item) => {
+                    try {
+                        const prodDetail = await getProductById(item.productId);
+                        if (
+                            prodDetail?.productType === 'PC' &&
+                            Array.isArray(prodDetail.items) &&
+                            prodDetail.items.length > 0
+                        ) {
+                            for (const comp of prodDetail.items) {
+                                const compQty = Math.max(1, Number(comp.quantity) || 1) * Math.max(1, item.quantity || 1);
+                                expandedSlots.push({
+                                    key: `${item.id}-${comp.productId}`,
+                                    orderItemId: item.id,
+                                    productId: comp.productId,
+                                    productName: comp.productName || `Linh kiện #${comp.productId}`,
+                                    productCode: comp.productCode || `SP-${comp.productId}`,
+                                    productImage: comp.imageUrl?.split(/[;,\n]/)[0]?.trim(),
+                                    unitPrice: Number(comp.price) || 0,
+                                    quantity: compQty,
+                                    parentPcName: item.productName,
+                                });
+                            }
+                            return;
+                        }
+                    } catch {
+                        // fallback to direct item slot
+                    }
+                    expandedSlots.push({
+                        key: `${item.id}-${item.productId}`,
+                        orderItemId: item.id,
+                        productId: item.productId,
+                        productName: item.productName,
+                        productCode: item.productCode,
+                        productImage: (item as any).productImage || (item as any).productImageUrl,
+                        unitPrice: item.unitPrice,
+                        quantity: item.quantity,
+                    });
+                })
+            );
+
+            setPackingSlots(expandedSlots);
+            loadStockSerialsForAllItems(expandedSlots);
+        } else {
+            setPackingSlots([]);
         }
 
         setIsPackingModalOpen(true);
@@ -511,10 +581,27 @@ export default function PackagingList() {
         }
 
         // 2. Tự động nhận diện loại sản phẩm của mã serial này
-        // Cách 2.1: Tìm trong danh sách tồn kho đã tải trước của các sản phẩm trong đơn
-        let matchedItem = targetOrder.items.find((item) =>
+        // Cách 2.1: Tìm trong danh sách tồn kho đã tải trước của các sản phẩm / linh kiện PC trong đơn
+        const slotList = packingSlots.length > 0
+            ? packingSlots
+            : targetOrder.items.map((it) => ({
+                  key: `${it.id}-${it.productId}`,
+                  orderItemId: it.id,
+                  productId: it.productId,
+                  productName: it.productName,
+                  productCode: it.productCode,
+                  unitPrice: it.unitPrice,
+                  quantity: it.quantity,
+              }));
+
+        let matchedItem = slotList.find((slot) =>
             fifoSuggestions.some(
-                (s) => s.productId === item.productId && s.serialNumber.toUpperCase() === code
+                (s) => s.productId === slot.productId && s.serialNumber.toUpperCase() === code
+            ) &&
+            activeSerials.filter((a) => a.orderItemId === slot.orderItemId && a.productId === slot.productId).length < slot.quantity
+        ) || slotList.find((slot) =>
+            fifoSuggestions.some(
+                (s) => s.productId === slot.productId && s.serialNumber.toUpperCase() === code
             )
         );
         let matchedStock = fifoSuggestions.find(
@@ -540,7 +627,11 @@ export default function PackagingList() {
                     return;
                 }
 
-                matchedItem = targetOrder.items.find((it) => it.productId === serialDetail.productId);
+                matchedItem = slotList.find(
+                    (slot) =>
+                        slot.productId === serialDetail.productId &&
+                        activeSerials.filter((a) => a.orderItemId === slot.orderItemId && a.productId === slot.productId).length < slot.quantity
+                ) || slotList.find((slot) => slot.productId === serialDetail.productId);
                 if (!matchedItem) {
                     toast.error(
                         `Mã serial "${code}" thuộc sản phẩm khác (Product ID: ${serialDetail.productId}), không có trong đơn hàng này!`
@@ -579,7 +670,9 @@ export default function PackagingList() {
         }
 
         // 3. Kiểm tra sản phẩm đã đủ số lượng serial yêu cầu chưa
-        const currentCount = activeSerials.filter((s) => s.productId === matchedItem!.productId).length;
+        const currentCount = activeSerials.filter(
+            (s) => s.orderItemId === matchedItem!.orderItemId && s.productId === matchedItem!.productId
+        ).length;
         if (currentCount >= matchedItem.quantity) {
             toast.warning(
                 `Sản phẩm "${matchedItem.productName}" đã gán đủ ${matchedItem.quantity}/${matchedItem.quantity} serial. Vui lòng quét serial cho sản phẩm khác!`
@@ -592,7 +685,7 @@ export default function PackagingList() {
             id: `ser-${targetRecord.orderId}-${matchedItem.productId}-${Date.now()}`,
             orderId: targetRecord.orderId,
             orderCode: targetRecord.orderCode,
-            orderItemId: matchedItem.id,
+            orderItemId: matchedItem.orderItemId,
             productId: matchedItem.productId,
             productName: matchedItem.productName,
             productCode: matchedItem.productCode,
@@ -627,12 +720,22 @@ export default function PackagingList() {
     const handleConfirmPackaging = async () => {
         if (!targetRecord || !targetOrder) return;
 
-        // Kiểm tra xem đã gán đủ serial cho từng sản phẩm chưa
-        for (const item of targetOrder.items) {
-            const count = activeSerials.filter((s) => s.productId === item.productId).length;
-            if (count < item.quantity) {
+        // Kiểm tra xem đã gán đủ serial cho từng sản phẩm / linh kiện PC chưa
+        const slotsToValidate = packingSlots.length > 0
+            ? packingSlots
+            : targetOrder.items.map((it) => ({
+                  orderItemId: it.id,
+                  productId: it.productId,
+                  productName: it.productName,
+                  quantity: it.quantity,
+              }));
+        for (const slot of slotsToValidate) {
+            const count = activeSerials.filter(
+                (s) => s.orderItemId === slot.orderItemId && s.productId === slot.productId
+            ).length;
+            if (count < slot.quantity) {
                 toast.error(
-                    `Sản phẩm "${item.productName}" cần ${item.quantity} serial, hiện mới quét ${count}. Vui lòng quét đủ serial!`
+                    `Sản phẩm "${slot.productName}" cần ${slot.quantity} serial, hiện mới quét ${count}. Vui lòng quét đủ serial!`
                 );
                 return;
             }
@@ -1047,8 +1150,23 @@ export default function PackagingList() {
 
                         {/* Flat divide-y Product & Serial Assignment List */}
                         <div className="border border-slate-200 rounded-md bg-white divide-y divide-slate-200/80">
-                            {targetOrder.items.map((prod) => {
-                                const assignedForThis = activeSerials.filter((s) => s.productId === prod.productId);
+                            {(packingSlots.length > 0
+                                ? packingSlots
+                                : targetOrder.items.map((it) => ({
+                                      key: `${it.id}-${it.productId}`,
+                                      orderItemId: it.id,
+                                      productId: it.productId,
+                                      productName: it.productName,
+                                      productCode: it.productCode,
+                                      productImage: (it as any).productImage || (it as any).productImageUrl,
+                                      unitPrice: it.unitPrice,
+                                      quantity: it.quantity,
+                                      parentPcName: undefined as string | undefined,
+                                  }))
+                            ).map((prod) => {
+                                const assignedForThis = activeSerials.filter(
+                                    (s) => s.orderItemId === prod.orderItemId && s.productId === prod.productId
+                                );
                                 const isDone = assignedForThis.length >= prod.quantity;
                                 const availableFifo = fifoSuggestions.filter(
                                     (f) =>
@@ -1057,13 +1175,13 @@ export default function PackagingList() {
                                 );
 
                                 return (
-                                    <div key={prod.id} className={`p-3.5 space-y-2.5 ${isDone ? 'bg-emerald-50/30' : 'bg-white'}`}>
+                                    <div key={prod.key} className={`p-3.5 space-y-2.5 ${isDone ? 'bg-emerald-50/30' : 'bg-white'}`}>
                                         {/* Product Row Header */}
                                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                             <div className="flex items-center gap-3 min-w-0">
-                                                {(prod as any).productImage ? (
+                                                {prod.productImage ? (
                                                     <img
-                                                        src={(prod as any).productImage}
+                                                        src={prod.productImage}
                                                         alt={prod.productName}
                                                         className="w-9 h-9 rounded-md object-cover border border-slate-200 shrink-0"
                                                     />
@@ -1080,6 +1198,11 @@ export default function PackagingList() {
                                                         <span className="font-mono text-[11px] tabular-nums bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-md border border-slate-200">
                                                             {prod.productCode}
                                                         </span>
+                                                        {prod.parentPcName && (
+                                                            <span className="text-[10px] font-semibold bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded-md border border-blue-200">
+                                                                Linh kiện của {prod.parentPcName}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                     <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
                                                         SL: <strong className="text-slate-800">{prod.quantity}</strong> · Đơn giá: {formatVND(prod.unitPrice)}

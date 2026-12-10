@@ -310,6 +310,15 @@ export default function OrderList() {
             requestedQty: number;
             inStockQty: number;
             isSufficient: boolean;
+            isPcBundle?: boolean;
+            components?: {
+                productId: number;
+                productName: string;
+                productCode: string;
+                requestedQty: number;
+                inStockQty: number;
+                isSufficient: boolean;
+            }[];
         }[];
     } | null>(null);
     const [isCheckingStock, setIsCheckingStock] = useState(false);
@@ -2663,27 +2672,89 @@ export default function OrderList() {
                                     </thead>
                                     <tbody className="divide-y divide-slate-200">
                                         {appraisalResult?.itemsCheck ? (
-                                            appraisalResult.itemsCheck.map((it) => (
-                                                <tr key={it.productId} className="hover:bg-slate-50/70">
-                                                    <td className="px-3 py-2 font-medium text-slate-900">{it.productName}</td>
-                                                    <td className="px-3 py-2 font-mono text-xs text-slate-600 tabular-nums">{it.productCode}</td>
-                                                    <td className="px-3 py-2 text-right font-mono font-semibold text-slate-900 tabular-nums">{it.requestedQty}</td>
-                                                    <td className="px-3 py-2 text-right font-mono font-semibold text-slate-900 tabular-nums">{it.inStockQty}</td>
-                                                    <td className="px-3 py-2 text-right text-xs">
-                                                        {it.isSufficient ? (
-                                                            <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
-                                                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                                                                Đủ hàng
-                                                            </span>
-                                                        ) : (
-                                                            <span className="inline-flex items-center gap-1.5 text-rose-700 font-medium tabular-nums">
-                                                                <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
-                                                                Thiếu {it.requestedQty - it.inStockQty}
-                                                            </span>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            ))
+                                            appraisalResult.itemsCheck.map((it) =>
+                                                it.isPcBundle && it.components && it.components.length > 0 ? (
+                                                    <React.Fragment key={`pc-${it.productId}`}>
+                                                        {/* Dòng tên bộ PC — không tính stock để xác nhận đơn */}
+                                                        <tr className="bg-blue-50/50">
+                                                            <td className="px-3 py-2.5 font-semibold text-slate-900">
+                                                                <div className="flex items-center gap-2 flex-wrap">
+                                                                    <span>{it.productName}</span>
+                                                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-100 text-blue-700 border border-blue-200">
+                                                                        Bộ PC ({it.components.length} linh kiện)
+                                                                    </span>
+                                                                </div>
+                                                            </td>
+                                                            <td className="px-3 py-2.5 font-mono text-xs text-slate-600 tabular-nums">
+                                                                {it.productCode}
+                                                            </td>
+                                                            <td className="px-3 py-2.5 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                                                                {it.requestedQty}
+                                                            </td>
+                                                            <td className="px-3 py-2.5 text-right text-xs text-slate-400">
+                                                                —
+                                                            </td>
+                                                            <td className="px-3 py-2.5 text-right text-xs text-blue-700 font-medium">
+                                                                Kiểm tra theo linh kiện
+                                                            </td>
+                                                        </tr>
+                                                        {/* Danh sách linh kiện cấu thành bộ PC ở dưới */}
+                                                        {it.components.map((comp) => (
+                                                            <tr
+                                                                key={`pc-${it.productId}-comp-${comp.productId}`}
+                                                                className="bg-slate-50/40 hover:bg-slate-50"
+                                                            >
+                                                                <td className="pl-7 pr-3 py-2 text-slate-800 text-xs">
+                                                                    <span className="text-slate-400 mr-1.5">↳</span>
+                                                                    <span className="font-medium">{comp.productName}</span>
+                                                                </td>
+                                                                <td className="px-3 py-2 font-mono text-xs text-slate-500 tabular-nums">
+                                                                    {comp.productCode}
+                                                                </td>
+                                                                <td className="px-3 py-2 text-right font-mono font-semibold text-slate-800 tabular-nums text-xs">
+                                                                    {comp.requestedQty}
+                                                                </td>
+                                                                <td className="px-3 py-2 text-right font-mono font-semibold text-slate-800 tabular-nums text-xs">
+                                                                    {comp.inStockQty}
+                                                                </td>
+                                                                <td className="px-3 py-2 text-right text-xs">
+                                                                    {comp.isSufficient ? (
+                                                                        <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+                                                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                                                                            Đủ hàng
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span className="inline-flex items-center gap-1.5 text-rose-700 font-medium tabular-nums">
+                                                                            <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
+                                                                            Thiếu {Math.max(0, comp.requestedQty - comp.inStockQty)}
+                                                                        </span>
+                                                                    )}
+                                                                </td>
+                                                            </tr>
+                                                        ))}
+                                                    </React.Fragment>
+                                                ) : (
+                                                    <tr key={it.productId} className="hover:bg-slate-50/70">
+                                                        <td className="px-3 py-2 font-medium text-slate-900">{it.productName}</td>
+                                                        <td className="px-3 py-2 font-mono text-xs text-slate-600 tabular-nums">{it.productCode}</td>
+                                                        <td className="px-3 py-2 text-right font-mono font-semibold text-slate-900 tabular-nums">{it.requestedQty}</td>
+                                                        <td className="px-3 py-2 text-right font-mono font-semibold text-slate-900 tabular-nums">{it.inStockQty}</td>
+                                                        <td className="px-3 py-2 text-right text-xs">
+                                                            {it.isSufficient ? (
+                                                                <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+                                                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                                                                    Đủ hàng
+                                                                </span>
+                                                            ) : (
+                                                                <span className="inline-flex items-center gap-1.5 text-rose-700 font-medium tabular-nums">
+                                                                    <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
+                                                                    Thiếu {it.requestedQty - it.inStockQty}
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                )
+                                            )
                                         ) : (
                                             (appraisalOrder.items || []).map((it) => (
                                                 <tr key={it.id}>

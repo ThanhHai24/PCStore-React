@@ -1,6 +1,8 @@
 import { adminOrderService } from './adminOrderService';
 import { adminGoodsReceiptService } from './adminGoodsReceiptService';
 import { deliveryService, type DeliveryResponse, type DeliveryStatus } from './deliveryService';
+import { getProductById } from './productService';
+import type { ProductResponse } from '../types/adminProduct';
 import type { OrderResponse, OrderStatus } from '../types/adminOrder';
 import type {
   OrderFulfillmentRecord,
@@ -258,7 +260,9 @@ export const orderFulfillmentService = {
 
   /**
    * GIAI ĐOẠN 2 - BƯỚC 2: Kiểm tra số lượng tồn kho khả dụng thực tế từ Backend
-   * (Đếm trực tiếp số serial trạng thái IN_STOCK qua GET /api/product-serials/by-product/{productId})
+   * - Sản phẩm thường: đếm serial IN_STOCK của chính sản phẩm đó.
+   * - Bộ PC có cấu hình linh kiện (productType === 'PC' & items.length > 0):
+   *   không tính tồn kho cho dòng bộ PC, mà kiểm tra tồn kho theo từng linh kiện cấu thành.
    */
   async checkStockAvailability(order: OrderResponse): Promise<{
     isAvailable: boolean;
@@ -269,13 +273,59 @@ export const orderFulfillmentService = {
       requestedQty: number;
       inStockQty: number;
       isSufficient: boolean;
+      isPcBundle?: boolean;
+      components?: {
+        productId: number;
+        productName: string;
+        productCode: string;
+        requestedQty: number;
+        inStockQty: number;
+        isSufficient: boolean;
+      }[];
     }[];
   }> {
     const items = order.items || [];
-    const uniqueProductIds = Array.from(new Set(items.map((it) => it.productId)));
+    const uniqueOrderProductIds = Array.from(new Set(items.map((it) => it.productId)));
+
+    // 1. Nạp chi tiết sản phẩm để nhận diện bộ PC có danh sách linh kiện cấu thành
+    const productDetailEntries = await Promise.all(
+      uniqueOrderProductIds.map(async (productId) => {
+        try {
+          const detail = await getProductById(productId);
+          return [productId, detail] as const;
+        } catch {
+          return [productId, null as ProductResponse | null] as const;
+        }
+      })
+    );
+    const productDetailMap = new Map<number, ProductResponse | null>(productDetailEntries);
+
+    // 2. Gom toàn bộ leaf productIds cần kiểm tra serial IN_STOCK (linh kiện con của PC + sản phẩm thường)
+    const leafProductIds = new Set<number>();
+    const totalDemandByLeaf = new Map<number, number>();
+
+    items.forEach((item) => {
+      const detail = productDetailMap.get(item.productId);
+      const isPcBundle =
+        detail?.productType === 'PC' &&
+        Array.isArray(detail.items) &&
+        detail.items.length > 0;
+
+      if (isPcBundle && detail?.items) {
+        detail.items.forEach((comp) => {
+          const compNeed = Math.max(1, Number(comp.quantity) || 1) * Math.max(1, item.quantity || 1);
+          leafProductIds.add(comp.productId);
+          totalDemandByLeaf.set(comp.productId, (totalDemandByLeaf.get(comp.productId) || 0) + compNeed);
+        });
+      } else {
+        const need = Math.max(1, item.quantity || 1);
+        leafProductIds.add(item.productId);
+        totalDemandByLeaf.set(item.productId, (totalDemandByLeaf.get(item.productId) || 0) + need);
+      }
+    });
 
     const stockEntries = await Promise.all(
-      uniqueProductIds.map(async (productId) => {
+      Array.from(leafProductIds).map(async (productId) => {
         const res = await adminGoodsReceiptService.getActiveSerialsByProduct(productId, {
           status: 'IN_STOCK',
           page: 0,
@@ -288,19 +338,61 @@ export const orderFulfillmentService = {
     const stockMap = new Map<number, number>(stockEntries);
 
     const itemsCheck = items.map((item) => {
+      const detail = productDetailMap.get(item.productId);
+      const isPcBundle =
+        detail?.productType === 'PC' &&
+        Array.isArray(detail.items) &&
+        detail.items.length > 0;
+
+      if (isPcBundle && detail?.items) {
+        let minBuildableSets = Number.POSITIVE_INFINITY;
+        const components = detail.items.map((comp) => {
+          const unitCompQty = Math.max(1, Number(comp.quantity) || 1);
+          const requestedQty = unitCompQty * Math.max(1, item.quantity || 1);
+          const inStockQty = stockMap.get(comp.productId) ?? 0;
+          const totalDemand = totalDemandByLeaf.get(comp.productId) ?? requestedQty;
+          const isSufficient = inStockQty >= totalDemand;
+          minBuildableSets = Math.min(minBuildableSets, Math.floor(inStockQty / unitCompQty));
+          return {
+            productId: comp.productId,
+            productName: comp.productName || `Linh kiện #${comp.productId}`,
+            productCode: comp.productCode || `SP-${comp.productId}`,
+            requestedQty,
+            inStockQty,
+            isSufficient,
+          };
+        });
+
+        const buildableQty = Number.isFinite(minBuildableSets) ? minBuildableSets : 0;
+        return {
+          productId: item.productId,
+          productName: item.productName,
+          productCode: item.productCode,
+          requestedQty: item.quantity,
+          inStockQty: buildableQty,
+          isSufficient: components.every((c) => c.isSufficient),
+          isPcBundle: true,
+          components,
+        };
+      }
+
       const inStockQty = stockMap.get(item.productId) ?? 0;
+      const totalDemand = totalDemandByLeaf.get(item.productId) ?? item.quantity;
       return {
         productId: item.productId,
         productName: item.productName,
         productCode: item.productCode,
         requestedQty: item.quantity,
         inStockQty,
-        isSufficient: inStockQty >= item.quantity,
+        isSufficient: inStockQty >= totalDemand,
+        isPcBundle: false,
       };
     });
 
     return {
-      isAvailable: itemsCheck.every((it) => it.isSufficient),
+      isAvailable: itemsCheck.every((it) =>
+        it.isPcBundle && it.components ? it.components.every((c) => c.isSufficient) : it.isSufficient
+      ),
       itemsCheck,
     };
   },

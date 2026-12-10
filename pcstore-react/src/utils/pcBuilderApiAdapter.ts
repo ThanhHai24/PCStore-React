@@ -38,7 +38,20 @@ function normalizeText(value?: string | null): string {
   return (value || '').toLowerCase().trim();
 }
 
+function isVgaCategoryText(text: string): boolean {
+  return (
+    /\bvga\b/.test(text) ||
+    /\bgpu\b/.test(text) ||
+    text.includes('card màn hình') ||
+    text.includes('card-man-hinh') ||
+    text.includes('card đồ họa') ||
+    text.includes('card-do-hoa') ||
+    text.includes('graphics card')
+  );
+}
+
 function isExcludedCategoryText(text: string): boolean {
+  const isVga = isVgaCategoryText(text);
   const excludedKeywords = [
     'laptop',
     'notebook',
@@ -78,7 +91,12 @@ function isExcludedCategoryText(text: string): boolean {
     'nguyên bộ',
     'máy tính để bàn',
   ];
-  return excludedKeywords.some((kw) => text.includes(kw));
+  return excludedKeywords.some((kw) => {
+    if (isVga && (kw === 'màn hình' || kw === 'man-hinh')) {
+      return false;
+    }
+    return text.includes(kw);
+  });
 }
 
 /**

@@ -325,7 +325,9 @@ export default function WarehouseInventoryList() {
                         productName: p.name || '',
                         productCode: p.code || '',
                         slug: p.slug || '',
-                        imageUrl: p.imageUrl || null,
+                        imageUrl: p.imageUrl
+                            ? p.imageUrl.split(';').map((u) => u.trim()).find(Boolean) || null
+                            : null,
                         productType: String(p.productType || 'COMPONENT'),
                         status: p.status as BackendProductStatus,
                         price,

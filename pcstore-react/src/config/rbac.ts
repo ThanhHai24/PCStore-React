@@ -639,7 +639,7 @@ export const ADMIN_ROUTE_RULES: AdminRouteRule[] = [
     permission: PERMISSIONS.INVENTORY_REPORTS_VIEW,
   },
   {
-    prefixes: ['/admin/analytics/customers'],
+    prefixes: ['/admin/analytics/customers', '/admin/analytics/mining'],
     permission: PERMISSIONS.CUSTOMER_ANALYTICS_VIEW,
   },
   {

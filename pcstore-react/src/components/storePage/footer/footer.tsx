@@ -529,7 +529,7 @@ export const Footer: React.FC = () => {
             </div>
 
             {/* 5. FIXED SIDE BANNERS (Flush against screen edges) */}
-            <div className="hidden xl:block">
+            <div className="hidden 2xl:block">
                 {/* Left Banner */}
                 {showLeftBanner && (
                     <div

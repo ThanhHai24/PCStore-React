@@ -58,13 +58,10 @@ import { formatDate as formatDateUtil } from '../../../utils/date';
 export default function ProductWarrantyList() {
     const navigate = useNavigate();
     const { addToast } = useToast();
-    const { hasPermission, hasAnyPermission } = usePermission();
+    const { hasPermission } = usePermission();
 
     const canActivateWarranty = hasPermission(PERMISSIONS.PRODUCT_WARRANTY_ACTIVATE);
-    const canIntakeWarranty = hasAnyPermission([
-        PERMISSIONS.WARRANTY_REQUESTS_CONFIRM,
-        PERMISSIONS.PRODUCT_WARRANTY_ACTIVATE,
-    ]);
+    const canIntakeWarranty = hasPermission(PERMISSIONS.WARRANTY_REQUESTS_CONFIRM);
     const canViewWarrantyHistory = hasPermission(PERMISSIONS.WARRANTY_HISTORY_VIEW);
 
     // Data State

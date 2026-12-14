@@ -21,6 +21,8 @@ import {
 import type { Product } from '../../../types/product';
 import type { ReviewItem, CommentItem, ReviewSummary } from '../../../types/review';
 import { useAuth } from '../../../context/AuthContext';
+import { usePermission } from '../../../hooks/usePermission';
+import { PERMISSIONS } from '../../../config/rbac';
 import { uploadImage, validateImageFile } from '../../../services/imgbbService';
 import { DragAndDropUpload } from '../../admin/common/dragAndDropUpload';
 import {
@@ -48,14 +50,12 @@ const RATING_LABELS: Record<number, string> = {
 
 export const ProductReviews: React.FC<ProductReviewsProps> = ({ product, onStatsChange }) => {
     const { user, isAuthenticated } = useAuth();
+    const { hasPermission } = usePermission();
     const navigate = useNavigate();
     const location = useLocation();
     const sectionRef = useRef<HTMLDivElement>(null);
 
-    const isAdmin =
-        user?.role === 'ADMIN' ||
-        user?.role === 'MANAGER' ||
-        (typeof user?.role === 'string' && user.role.startsWith('STAFF'));
+    const isAdmin = hasPermission(PERMISSIONS.REVIEWS_REPLY);
 
     // Data states
     const [reviewsList, setReviewsList] = useState<ReviewItem[]>([]);

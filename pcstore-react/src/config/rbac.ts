@@ -269,10 +269,6 @@ const STRICT_ADMIN_PERMISSIONS: Permission[] = [
   PERMISSIONS.PRODUCT_WARRANTY_VIEW,
   PERMISSIONS.PRODUCT_WARRANTY_ACTIVATE,
 
-  // Đánh giá sản phẩm (tránh mồ côi trang)
-  PERMISSIONS.REVIEWS_VIEW,
-  PERMISSIONS.REVIEWS_REPLY,
-
   PERMISSIONS.STOREFRONT_ACCESS,
 ];
 
@@ -327,7 +323,6 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     PERMISSIONS.INVOICES_RECORD_PAYMENT,
 
     PERMISSIONS.WARRANTY_HISTORY_VIEW,
-    PERMISSIONS.SYSTEM_LOGS_VIEW,
 
     // Dùng chung: xem thông tin phương thức thanh toán
     PERMISSIONS.PAYMENT_METHODS_VIEW,
@@ -357,9 +352,8 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     PERMISSIONS.PACKAGING_VIEW,
     PERMISSIONS.PACKAGING_STATUS,
 
-    // Bàn giao ĐVVC: Xem, Tạo bàn giao & Đổi trạng thái
+    // Bàn giao ĐVVC: Chỉ xem & đổi trạng thái (Thêm mới/Chỉnh sửa thuộc Quản lý cửa hàng - STT 23.3-23.4)
     PERMISSIONS.HANDOVERS_VIEW,
-    PERMISSIONS.HANDOVERS_CREATE,
     PERMISSIONS.HANDOVERS_STATUS,
 
     // Linh kiện thay thế: Xem & Yêu cầu
@@ -488,7 +482,7 @@ export const ADMIN_ROUTE_RULES: AdminRouteRule[] = [
   },
   {
     prefixes: ['/admin/payment', '/admin/payments'],
-    permission: PERMISSIONS.PAYMENT_METHODS_VIEW,
+    permission: PERMISSIONS.PAYMENT_METHODS_EDIT,
     menuPermission: PERMISSIONS.PAYMENT_METHODS_EDIT,
   },
   {

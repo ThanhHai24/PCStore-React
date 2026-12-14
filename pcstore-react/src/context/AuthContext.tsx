@@ -343,10 +343,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updateProfile = async (payload: UpdateProfilePayload): Promise<User> => {
     if (!user) throw new Error('Chưa đăng nhập');
+    const saved = await authService.updateProfile({
+      fullName: (payload.fullName ?? user.fullName) || undefined,
+      phoneNumber: (payload.phone ?? user.phone) || undefined,
+    });
     const updatedUser: User = {
       ...user,
-      fullName: payload.fullName ?? user.fullName,
-      phone: payload.phone ?? user.phone,
+      fullName: saved.fullName ?? payload.fullName ?? user.fullName,
+      phone: saved.phoneNumber ?? payload.phone ?? user.phone,
+      email: saved.email ?? user.email,
+      emailVerified: saved.emailVerified ?? user.emailVerified,
       avatar: payload.avatar ?? user.avatar,
     };
     setUser(updatedUser);

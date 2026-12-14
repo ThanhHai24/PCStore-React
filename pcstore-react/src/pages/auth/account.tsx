@@ -163,14 +163,20 @@ export const Account: React.FC = () => {
     };
     useDocumentTitle(accountTabTitleMap[activeTab]);
 
+    const isStaffAccount = isAdminPortalRole(user?.role);
+
     // Auto-switch tab based on query param (?tab=orders | ?tab=wishlist)
     useEffect(() => {
         const params = new URLSearchParams(location.search);
         const tab = params.get('tab');
-        if (tab === 'orders' || tab === 'edit' || tab === 'password' || tab === 'info' || tab === 'wishlist') {
+        if (tab === 'edit' || tab === 'password' || tab === 'info') {
             setActiveTab(tab);
+        } else if (!isStaffAccount && (tab === 'orders' || tab === 'wishlist')) {
+            setActiveTab(tab);
+        } else if (isStaffAccount && (activeTab === 'orders' || activeTab === 'wishlist')) {
+            setActiveTab('info');
         }
-    }, [location.search]);
+    }, [location.search, isStaffAccount, activeTab]);
 
     // Edit Profile state
     const [fullName, setFullName] = useState(user?.fullName || '');
@@ -794,57 +800,61 @@ export const Account: React.FC = () => {
                             <span>Thông tin tài khoản</span>
                         </button>
 
-                        {/* Tab 2: Orders */}
-                        <button
-                            onClick={() => setActiveTab('orders')}
-                            className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                                activeTab === 'orders'
-                                    ? 'bg-blue-600 text-white shadow-sm'
-                                    : 'text-gray-600 hover:bg-gray-50'
-                            }`}
-                        >
-                            <div className="flex items-center space-x-2">
-                                <Package className="w-4 h-4" />
-                                <span>Đơn hàng của tôi</span>
-                            </div>
-                            {myOrders.length > 0 && (
-                                <span
-                                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                                        activeTab === 'orders'
-                                            ? 'bg-white text-blue-600'
-                                            : 'bg-blue-100 text-blue-700'
-                                    }`}
-                                >
-                                    {myOrders.length}
-                                </span>
-                            )}
-                        </button>
+                        {/* Tab 2: Orders (Customer only - STT 55) */}
+                        {!isStaffAccount && (
+                            <button
+                                onClick={() => setActiveTab('orders')}
+                                className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                                    activeTab === 'orders'
+                                        ? 'bg-blue-600 text-white shadow-sm'
+                                        : 'text-gray-600 hover:bg-gray-50'
+                                }`}
+                            >
+                                <div className="flex items-center space-x-2">
+                                    <Package className="w-4 h-4" />
+                                    <span>Đơn hàng của tôi</span>
+                                </div>
+                                {myOrders.length > 0 && (
+                                    <span
+                                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                                            activeTab === 'orders'
+                                                ? 'bg-white text-blue-600'
+                                                : 'bg-blue-100 text-blue-700'
+                                        }`}
+                                    >
+                                        {myOrders.length}
+                                    </span>
+                                )}
+                            </button>
+                        )}
 
-                        {/* Tab: Wishlist */}
-                        <button
-                            onClick={() => setActiveTab('wishlist')}
-                            className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                                activeTab === 'wishlist'
-                                    ? 'bg-blue-600 text-white shadow-sm'
-                                    : 'text-gray-600 hover:bg-gray-50'
-                            }`}
-                        >
-                            <div className="flex items-center space-x-2">
-                                <Heart className={`w-4 h-4 ${activeTab === 'wishlist' ? 'fill-white text-white' : 'text-rose-500 fill-rose-500'}`} />
-                                <span>Sản phẩm yêu thích</span>
-                            </div>
-                            {wishlist.length > 0 && (
-                                <span
-                                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                                        activeTab === 'wishlist'
-                                            ? 'bg-white text-blue-600'
-                                            : 'bg-rose-100 text-rose-700'
-                                    }`}
-                                >
-                                    {wishlist.length}
-                                </span>
-                            )}
-                        </button>
+                        {/* Tab: Wishlist (Customer only - STT 61) */}
+                        {!isStaffAccount && (
+                            <button
+                                onClick={() => setActiveTab('wishlist')}
+                                className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                                    activeTab === 'wishlist'
+                                        ? 'bg-blue-600 text-white shadow-sm'
+                                        : 'text-gray-600 hover:bg-gray-50'
+                                }`}
+                            >
+                                <div className="flex items-center space-x-2">
+                                    <Heart className={`w-4 h-4 ${activeTab === 'wishlist' ? 'fill-white text-white' : 'text-rose-500 fill-rose-500'}`} />
+                                    <span>Sản phẩm yêu thích</span>
+                                </div>
+                                {wishlist.length > 0 && (
+                                    <span
+                                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                                            activeTab === 'wishlist'
+                                                ? 'bg-white text-blue-600'
+                                                : 'bg-rose-100 text-rose-700'
+                                        }`}
+                                    >
+                                        {wishlist.length}
+                                    </span>
+                                )}
+                            </button>
+                        )}
 
                         {/* Tab 3: Edit */}
                         <button

@@ -299,4 +299,36 @@ export const authService = {
       throw new Error(data?.detail || data?.message || 'Không thể đổi mật khẩu. Vui lòng kiểm tra mật khẩu hiện tại và mã OTP.');
     }
   },
+
+  /**
+   * Cập nhật thông tin cá nhân của tài khoản đang đăng nhập (PUT /api/auth/me - STT 6)
+   */
+  async updateProfile(payload: {
+    fullName?: string;
+    phoneNumber?: string;
+    address?: string;
+  }): Promise<{
+    id: number;
+    username: string;
+    fullName?: string;
+    email?: string;
+    emailVerified?: boolean;
+    phoneNumber?: string;
+    address?: string;
+    role?: string;
+    status?: string;
+  }> {
+    const response = await fetchWithAuth(API_ENDPOINTS.AUTH.ME, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(
+        data?.detail || data?.message || 'Không thể cập nhật thông tin tài khoản. Vui lòng thử lại.'
+      );
+    }
+    return data;
+  },
 };

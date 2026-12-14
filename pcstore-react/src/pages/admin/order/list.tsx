@@ -1428,7 +1428,6 @@ export default function OrderList() {
                                     {
                                         key: 'status-update',
                                         label: 'Cập nhật trạng thái đơn',
-                                        description: 'Thay đổi tiến độ xử lý đơn hàng',
                                         icon: RefreshCw,
                                         variant: 'warning',
                                         onClick: (e) =>
@@ -1437,7 +1436,6 @@ export default function OrderList() {
                                     {
                                         key: 'print-order',
                                         label: 'In hóa đơn / phiếu giao hàng',
-                                        description: 'Xuất bản in hóa đơn cho khách',
                                         icon: Printer,
                                         variant: 'primary',
                                         onClick: (e) => handlePrintOrder(order, e),

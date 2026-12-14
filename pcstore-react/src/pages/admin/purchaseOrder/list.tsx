@@ -1476,7 +1476,6 @@ export default function PurchaseOrderList() {
                             {
                                 key: 'approve-po',
                                 label: 'Phê duyệt đơn nhập',
-                                description: 'Xác nhận chuyển sang Đã duyệt (APPROVED)',
                                 icon: Check,
                                 variant: 'success',
                                 hidden: !canChangePOStatus || !isDraft,
@@ -1485,7 +1484,6 @@ export default function PurchaseOrderList() {
                             {
                                 key: 'create-gr',
                                 label: 'Lập phiếu nhập kho (GR)',
-                                description: 'Tạo phiếu nhập kho từ đơn PO này',
                                 icon: Ticket,
                                 variant: 'success',
                                 hidden: !canCreateReceipt || !isApproved,
@@ -1497,7 +1495,6 @@ export default function PurchaseOrderList() {
                             {
                                 key: 'mark-received',
                                 label: 'Hoàn tất (Đã nhận đủ)',
-                                description: 'Đánh dấu đơn đã nhận đủ hàng',
                                 icon: CheckCircle2,
                                 variant: 'success',
                                 hidden: !canChangePOStatus || !canMarkReceived,
@@ -1506,7 +1503,6 @@ export default function PurchaseOrderList() {
                             {
                                 key: 'cancel-po',
                                 label: 'Hủy đơn đặt hàng',
-                                description: 'Hủy đơn khi chưa phát sinh phiếu nhập kho',
                                 icon: Ban,
                                 variant: 'danger',
                                 hidden: !canChangePOStatus || !canCancelOrder,
@@ -1516,7 +1512,6 @@ export default function PurchaseOrderList() {
                         ]}
                         onDelete={canDeletePO && isDraft ? (e) => handleOpenDelete(order, e) : undefined}
                         deleteLabel="Xóa đơn nháp"
-                        deleteDescription="Xóa mềm đơn nháp này (mã đơn vẫn được lưu lịch sử)"
                     />
                 );
             },

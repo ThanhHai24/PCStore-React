@@ -1424,7 +1424,6 @@ export default function GoodsReceiptList() {
                         {
                             key: 'send-pending',
                             label: 'Chuyển sang Đang kiểm hàng',
-                            description: 'Gửi sang trạng thái PENDING',
                             icon: Send,
                             variant: 'primary',
                             hidden: !canEditReceipt || item.status !== 'DRAFT',
@@ -1433,7 +1432,6 @@ export default function GoodsReceiptList() {
                         {
                             key: 'confirm-inbound',
                             label: 'Xác nhận hoàn tất nhập kho',
-                            description: 'Cập nhật tồn kho & Serial (CONFIRMED)',
                             icon: CheckCircle2,
                             variant: 'success',
                             hidden: !canEditReceipt || item.status !== 'PENDING',
@@ -1442,7 +1440,6 @@ export default function GoodsReceiptList() {
                         {
                             key: 'reject-inbound',
                             label: 'Từ chối nhận hàng',
-                            description: 'Từ chối lô hàng này (REJECTED)',
                             icon: XCircle,
                             variant: 'danger',
                             hidden: !canEditReceipt || item.status !== 'PENDING',
@@ -1454,7 +1451,6 @@ export default function GoodsReceiptList() {
                         canDeleteReceipt && item.status === 'DRAFT' ? () => setDeleteTargetReceipt(item) : undefined
                     }
                     deleteLabel="Xóa phiếu nhập nháp"
-                    deleteDescription="Xóa phiếu nhập đang ở trạng thái nháp"
                 />
             ),
         },

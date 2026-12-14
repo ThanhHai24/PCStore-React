@@ -489,11 +489,10 @@ export const ReviewCommentList: React.FC = () => {
                             {[1, 2, 3, 4, 5].map((s) => (
                                 <Star
                                     key={s}
-                                    className={`w-3.5 h-3.5 ${
-                                        s <= item.rating
+                                    className={`w-3.5 h-3.5 ${s <= item.rating
                                             ? 'fill-amber-400 text-amber-400'
                                             : 'fill-slate-200 text-slate-200'
-                                    }`}
+                                        }`}
                                 />
                             ))}
                         </div>
@@ -563,7 +562,6 @@ export const ReviewCommentList: React.FC = () => {
                         })
                     }
                     deleteLabel="Xóa đánh giá"
-                    deleteDescription="Xóa bài đánh giá này khỏi sản phẩm"
                 />
             ),
         },
@@ -711,7 +709,6 @@ export const ReviewCommentList: React.FC = () => {
                         })
                     }
                     deleteLabel="Xóa bình luận"
-                    deleteDescription="Xóa câu hỏi / bình luận này"
                 />
             ),
         },
@@ -725,9 +722,6 @@ export const ReviewCommentList: React.FC = () => {
                     <h1 className="text-2xl font-semibold text-slate-900 tracking-tight truncate">
                         Quản lý đánh giá & bình luận
                     </h1>
-                    <p className="text-xs text-slate-500 mt-1">
-                        Theo dõi đánh giá sao từ khách hàng đã mua và phản hồi câu hỏi tư vấn trực tuyến
-                    </p>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
@@ -754,18 +748,16 @@ export const ReviewCommentList: React.FC = () => {
                     role="tab"
                     aria-selected={activeTab === 'reviews'}
                     onClick={() => setActiveTab('reviews')}
-                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
-                        activeTab === 'reviews'
+                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${activeTab === 'reviews'
                             ? 'bg-white text-slate-900 font-semibold border border-slate-200'
                             : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent'
-                    }`}
+                        }`}
                 >
                     <Star className={`w-3.5 h-3.5 ${activeTab === 'reviews' ? 'text-amber-500' : 'text-slate-400'}`} />
                     <span>Đánh giá sản phẩm</span>
                     <span
-                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${
-                            activeTab === 'reviews' ? 'bg-slate-100 text-slate-800' : 'bg-slate-200/70 text-slate-600'
-                        }`}
+                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${activeTab === 'reviews' ? 'bg-slate-100 text-slate-800' : 'bg-slate-200/70 text-slate-600'
+                            }`}
                     >
                         {totalReviews}
                     </span>
@@ -775,18 +767,16 @@ export const ReviewCommentList: React.FC = () => {
                     role="tab"
                     aria-selected={activeTab === 'comments'}
                     onClick={() => setActiveTab('comments')}
-                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
-                        activeTab === 'comments'
+                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${activeTab === 'comments'
                             ? 'bg-white text-slate-900 font-semibold border border-slate-200'
                             : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent'
-                    }`}
+                        }`}
                 >
                     <MessageSquare className={`w-3.5 h-3.5 ${activeTab === 'comments' ? 'text-blue-600' : 'text-slate-400'}`} />
                     <span>Hỏi đáp & Bình luận</span>
                     <span
-                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${
-                            activeTab === 'comments' ? 'bg-slate-100 text-slate-800' : 'bg-slate-200/70 text-slate-600'
-                        }`}
+                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${activeTab === 'comments' ? 'bg-slate-100 text-slate-800' : 'bg-slate-200/70 text-slate-600'
+                            }`}
                     >
                         {totalRootComments}
                     </span>
@@ -950,11 +940,10 @@ export const ReviewCommentList: React.FC = () => {
                                         {[1, 2, 3, 4, 5].map((s) => (
                                             <Star
                                                 key={s}
-                                                className={`w-3.5 h-3.5 ${
-                                                    s <= selectedReview.rating
+                                                className={`w-3.5 h-3.5 ${s <= selectedReview.rating
                                                         ? 'fill-amber-400 text-amber-400'
                                                         : 'fill-slate-200 text-slate-200'
-                                                }`}
+                                                    }`}
                                             />
                                         ))}
                                     </div>
@@ -1126,11 +1115,10 @@ export const ReviewCommentList: React.FC = () => {
                                         return (
                                             <div
                                                 key={rep.id}
-                                                className={`p-3.5 space-y-1.5 ${
-                                                    rep.isAdminAuthor
+                                                className={`p-3.5 space-y-1.5 ${rep.isAdminAuthor
                                                         ? 'bg-slate-50/60'
                                                         : 'bg-white'
-                                                }`}
+                                                    }`}
                                             >
                                                 <div className="flex items-center justify-between gap-2">
                                                     <div className="flex items-center gap-2 flex-wrap">
@@ -1359,9 +1347,9 @@ export const ReviewCommentList: React.FC = () => {
                 itemPreview={
                     deleteTarget
                         ? {
-                              title: deleteTarget.title,
-                              subtitle: deleteTarget.subtitle,
-                          }
+                            title: deleteTarget.title,
+                            subtitle: deleteTarget.subtitle,
+                        }
                         : undefined
                 }
                 confirmText="Xóa vĩnh viễn"

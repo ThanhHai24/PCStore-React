@@ -744,10 +744,6 @@ export default function BrandList() {
                                 brand.status === 'ACTIVE'
                                     ? 'Ẩn thương hiệu'
                                     : 'Kích hoạt thương hiệu',
-                            description:
-                                brand.status === 'ACTIVE'
-                                    ? 'Tạm ẩn thương hiệu trên cửa hàng'
-                                    : 'Hiển thị lại thương hiệu',
                             icon: brand.status === 'ACTIVE' ? EyeOff : CheckCircle2,
                             variant: brand.status === 'ACTIVE' ? 'warning' : 'success',
                             onClick: (e) => handleToggleStatus(brand, e),
@@ -755,7 +751,6 @@ export default function BrandList() {
                     ]}
                     onDelete={(e) => handleDeleteBrand(brand, e)}
                     deleteLabel="Xóa thương hiệu"
-                    deleteDescription="Xóa thương hiệu khỏi hệ thống"
                 />
             ),
         },
@@ -871,9 +866,6 @@ export default function BrandList() {
                             {totalElements} thương hiệu
                         </span>
                     </div>
-                    <p className="text-xs text-slate-500 mt-1">
-                        Quản lý hãng sản xuất và nhà cung cấp linh kiện máy tính
-                    </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                     <button
@@ -972,7 +964,7 @@ export default function BrandList() {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsAddModalOpen(false)}
-                        onSubmit={() => {}}
+                        onSubmit={() => { }}
                         submitType="submit"
                         cancelText="Hủy"
                         isSubmitting={isSubmitting}
@@ -998,7 +990,7 @@ export default function BrandList() {
                     footer={
                         <AdminModalFooter
                             onCancel={() => setIsEditModalOpen(false)}
-                            onSubmit={() => {}}
+                            onSubmit={() => { }}
                             submitType="submit"
                             cancelText="Hủy"
                             isSubmitting={isSubmitting}

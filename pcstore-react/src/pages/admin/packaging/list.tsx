@@ -954,7 +954,6 @@ export default function PackagingList() {
                                       {
                                           key: 'print-packing',
                                           label: 'In phiếu đóng gói',
-                                          description: 'Xuất bản in phiếu đóng gói đơn hàng',
                                           icon: Printer,
                                           variant: 'primary',
                                           onClick: () => {

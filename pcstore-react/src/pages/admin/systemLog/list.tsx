@@ -757,9 +757,6 @@ export default function SystemLogList() {
                     <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
                         Nhật ký hệ thống
                     </h1>
-                    <p className="text-xs text-slate-500 mt-1">
-                        Giám sát và kiểm toán thao tác người dùng, thay đổi dữ liệu và sự kiện bảo mật trên hệ thống.
-                    </p>
                 </div>
 
                 {/* Header Action Buttons (border-first, rounded-md) */}
@@ -767,9 +764,8 @@ export default function SystemLogList() {
                     {/* Auto-refresh selector */}
                     <div className="inline-flex items-center bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-xs text-slate-700 gap-1.5">
                         <span
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                autoRefreshSecs > 0 ? 'bg-emerald-500' : 'bg-slate-300'
-                            }`}
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${autoRefreshSecs > 0 ? 'bg-emerald-500' : 'bg-slate-300'
+                                }`}
                         />
                         <label htmlFor="auto-refresh-select" className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
                             Tự động:
@@ -803,11 +799,10 @@ export default function SystemLogList() {
                     <button
                         type="button"
                         onClick={() => setShowAnalytics(!showAnalytics)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-medium text-xs rounded-md border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
-                            showAnalytics
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-medium text-xs rounded-md border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${showAnalytics
                                 ? 'bg-blue-50 text-blue-700 border-blue-200'
                                 : 'bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 border-slate-200'
-                        }`}
+                            }`}
                         title="Xem biểu đồ phân tích"
                     >
                         <BarChart3 className="w-3.5 h-3.5" />
@@ -1087,11 +1082,10 @@ export default function SystemLogList() {
                     <button
                         type="button"
                         onClick={() => setShowAdvancedFilters((prev) => !prev)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border whitespace-nowrap transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
-                            showAdvancedFilters || activeAdvancedCount > 0
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border whitespace-nowrap transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${showAdvancedFilters || activeAdvancedCount > 0
                                 ? 'bg-blue-50 text-blue-700 border-blue-200'
                                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
-                        }`}
+                            }`}
                         title="Bộ lọc nâng cao (Mã HTTP, Vai trò, Khoảng ngày tùy chọn)"
                     >
                         <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -1601,7 +1595,7 @@ export default function SystemLogList() {
                     <AdminModalFooter
                         onCancel={() => setIsPurgeModalOpen(false)}
                         cancelText="Hủy"
-                        onSubmit={() => {}}
+                        onSubmit={() => { }}
                         submitType="submit"
                         submitVariant="danger"
                         submitText="Dọn dẹp"
@@ -1663,7 +1657,7 @@ export default function SystemLogList() {
                     <AdminModalFooter
                         onCancel={() => setIsAddTestModalOpen(false)}
                         cancelText="Hủy"
-                        onSubmit={() => {}}
+                        onSubmit={() => { }}
                         submitType="submit"
                         submitText="Thêm"
                     />

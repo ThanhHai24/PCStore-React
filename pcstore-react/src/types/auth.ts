@@ -57,6 +57,10 @@ export interface CurrentUserResponse {
   username: string;
   authorities: string[];
   emailVerified: boolean;
+  fullName?: string;
+  email?: string;
+  phoneNumber?: string;
+  avatar?: string;
 }
 
 export const AUTH_ROLES = {

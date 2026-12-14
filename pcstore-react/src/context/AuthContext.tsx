@@ -173,6 +173,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     tryRecoverSession();
   }, []);
 
+  // Sync latest user info from GET /api/auth/me when authenticated on mount
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    authService
+      .getMe()
+      .then((me) => {
+        if (!active || !me) return;
+        setUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                id: me.id != null ? String(me.id) : prev.id,
+                username: me.username || prev.username,
+                fullName: me.fullName || prev.fullName,
+                email: me.email || prev.email,
+                phone: me.phoneNumber || prev.phone,
+                avatar: me.avatar || prev.avatar,
+                emailVerified:
+                  typeof me.emailVerified === 'boolean' ? me.emailVerified : prev.emailVerified,
+              }
+            : prev
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
   const login = async (payload: LoginPayload): Promise<User> => {
     setLoading(true);
     try {
@@ -202,7 +232,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       setUser(loggedUser);
 
-      // Đồng bộ id & emailVerified từ GET /api/auth/me (non-blocking)
+      // Đồng bộ thông tin từ GET /api/auth/me (non-blocking)
       authService
         .getMe(response.accessToken)
         .then((me) => {
@@ -210,8 +240,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             prev
               ? {
                   ...prev,
-                  id: String(me.id),
-                  emailVerified: me.emailVerified,
+                  id: me.id != null ? String(me.id) : prev.id,
+                  username: me.username || prev.username,
+                  fullName: me.fullName || prev.fullName,
+                  email: me.email || prev.email,
+                  phone: me.phoneNumber || prev.phone,
+                  avatar: me.avatar || prev.avatar,
+                  emailVerified:
+                    typeof me.emailVerified === 'boolean' ? me.emailVerified : prev.emailVerified,
                 }
               : prev
           );

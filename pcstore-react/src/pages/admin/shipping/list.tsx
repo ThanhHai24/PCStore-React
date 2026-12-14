@@ -121,10 +121,13 @@ export default function DeliveryList() {
             const q = searchQuery.toLowerCase().trim();
             const matchSearch =
                 !q ||
-                r.orderCode.toLowerCase().includes(q) ||
-                r.customerName.toLowerCase().includes(q) ||
-                r.customerPhone.includes(q) ||
-                r.carrierInfo?.trackingNumber.toLowerCase().includes(q);
+                (r.orderCode || '').toLowerCase().includes(q) ||
+                (r.customerName || '').toLowerCase().includes(q) ||
+                (r.recipientName || '').toLowerCase().includes(q) ||
+                (r.customerPhone || '').includes(q) ||
+                (r.recipientPhone || '').includes(q) ||
+                (r.carrierInfo?.trackingNumber || '').toLowerCase().includes(q) ||
+                (r.carrierInfo?.carrierName || '').toLowerCase().includes(q);
 
             if (!matchSearch) return false;
 
@@ -348,7 +351,6 @@ export default function DeliveryList() {
                                       {
                                           key: 'print-delivery',
                                           label: 'In biên bản giao nhận',
-                                          description: 'Xuất bản in biên bản hoàn tất giao hàng',
                                           icon: Printer,
                                           variant: 'primary',
                                           onClick: () => {
@@ -366,32 +368,50 @@ export default function DeliveryList() {
     ];
 
     // Filter fields
-    const filterFields: FilterField[] = [
-        {
-            id: 'carrier',
-            label: 'Đơn vị vận chuyển',
-            type: 'select',
-            options: [
-                { label: 'Tất cả ĐVVC', value: 'ALL' },
-                ...POPULAR_LOGISTICS_CARRIERS.map((c) => ({
-                    label: c.name,
-                    value: c.name,
+    const filterFields: FilterField[] = useMemo(() => {
+        const carrierNames = new Set(POPULAR_LOGISTICS_CARRIERS.map((c) => c.name));
+        fulfillments.forEach((r) => {
+            if (r.carrierInfo?.carrierName) {
+                carrierNames.add(r.carrierInfo.carrierName);
+            }
+        });
+
+        return [
+            {
+                id: 'carrier',
+                label: 'Đơn vị vận chuyển',
+                type: 'select',
+                placeholder: 'Tất cả ĐVVC',
+                icon: Truck,
+                options: Array.from(carrierNames).map((name) => ({
+                    label: name,
+                    value: name,
                 })),
-            ],
-        },
-        {
-            id: 'status',
-            label: 'Trạng thái giao nhận',
-            type: 'select',
-            options: [
-                { label: 'Tất cả trạng thái', value: 'ALL' },
-                { label: 'Đang vận chuyển (SHIPPING_IN_TRANSIT)', value: 'SHIPPING_IN_TRANSIT' },
-                { label: 'Đang phát hàng (OUT_FOR_DELIVERY)', value: 'OUT_FOR_DELIVERY' },
-                { label: 'Đã nhận hàng thành công (DELIVERED_SUCCESS)', value: 'DELIVERED_SUCCESS' },
-                { label: 'Hoàn tất quy trình bán hàng (COMPLETED)', value: 'COMPLETED' },
-            ],
-        },
-    ];
+            },
+            {
+                id: 'status',
+                label: 'Trạng thái giao nhận',
+                type: 'select',
+                placeholder: 'Tất cả trạng thái',
+                icon: Clock,
+                options: [
+                    { label: 'Đã bàn giao ĐVVC', value: 'HANDED_OVER_TO_CARRIER' },
+                    { label: 'Đang vận chuyển', value: 'SHIPPING_IN_TRANSIT' },
+                    { label: 'Đang phát hàng', value: 'OUT_FOR_DELIVERY' },
+                    { label: 'Đã giao thành công', value: 'DELIVERED_SUCCESS' },
+                    { label: 'Hoàn tất', value: 'COMPLETED' },
+                ],
+            },
+        ];
+    }, [fulfillments]);
+
+    // Filter values passed to AdminFilter (chỉ truyền các giá trị đang kích hoạt thực tế)
+    const filterValues = useMemo(() => {
+        const vals: Record<string, string> = {};
+        if (carrierFilter && carrierFilter !== 'ALL') vals.carrier = carrierFilter;
+        if (statusFilter && statusFilter !== 'ALL') vals.status = statusFilter;
+        return vals;
+    }, [carrierFilter, statusFilter]);
 
     return (
         <div className="space-y-5">
@@ -440,7 +460,7 @@ export default function DeliveryList() {
                     onSearch={(q) => setSearchQuery(q)}
                     searchPlaceholder="Tìm kiếm theo mã đơn, mã vận đơn, khách hàng, số điện thoại..."
                     fields={filterFields}
-                    values={{ status: statusFilter, carrier: carrierFilter }}
+                    values={filterValues}
                     onFilterChange={(vals) => {
                         setStatusFilter(vals.status || 'ALL');
                         setCarrierFilter(vals.carrier || 'ALL');

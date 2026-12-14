@@ -667,7 +667,6 @@ export default function WarrantyPolicyList() {
                     editLabel="Chỉnh sửa chính sách"
                     onDelete={() => handleDeleteClick(item)}
                     deleteLabel="Xóa chính sách"
-                    deleteDescription="Xóa chính sách bảo hành này"
                 />
             ),
         },

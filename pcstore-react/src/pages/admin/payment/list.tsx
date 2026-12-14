@@ -360,15 +360,15 @@ export default function PaymentManagementList() {
                 setDetailTxn((prev) =>
                     prev
                         ? {
-                              ...prev,
-                              status:
-                                  statusUpper === 'SUCCESS'
-                                      ? 'SUCCESS'
-                                      : statusUpper === 'FAILED'
-                                      ? 'FAILED'
-                                      : prev.status,
-                              paidAt: res.paidAt ?? prev.paidAt,
-                          }
+                            ...prev,
+                            status:
+                                statusUpper === 'SUCCESS'
+                                    ? 'SUCCESS'
+                                    : statusUpper === 'FAILED'
+                                        ? 'FAILED'
+                                        : prev.status,
+                            paidAt: res.paidAt ?? prev.paidAt,
+                        }
                         : prev
                 );
             }
@@ -420,10 +420,10 @@ export default function PaymentManagementList() {
                     setDetailTxn((prev) =>
                         prev
                             ? {
-                                  ...prev,
-                                  status: 'SUCCESS',
-                                  paidAt: updated.paidAt || new Date().toISOString(),
-                              }
+                                ...prev,
+                                status: 'SUCCESS',
+                                paidAt: updated.paidAt || new Date().toISOString(),
+                            }
                             : prev
                     );
                 }
@@ -571,9 +571,8 @@ export default function PaymentManagementList() {
             headerClassName: 'w-[145px]',
             render: (txn) => (
                 <div
-                    className={`text-xs font-semibold tabular-nums whitespace-nowrap ${
-                        txn.status === 'FAILED' ? 'text-slate-400 line-through' : 'text-slate-900'
-                    }`}
+                    className={`text-xs font-semibold tabular-nums whitespace-nowrap ${txn.status === 'FAILED' ? 'text-slate-400 line-through' : 'text-slate-900'
+                        }`}
                 >
                     {formatVND(txn.amount)}
                 </div>
@@ -628,26 +627,26 @@ export default function PaymentManagementList() {
                         },
                         ...(canEditPayment && txn.status === 'PENDING' && txn.method === 'COD'
                             ? [
-                                  {
-                                      key: 'confirm-cod',
-                                      label: 'Xác nhận đã thu tiền COD',
-                                      icon: CheckCircle2,
-                                      onClick: () => setConfirmAction({ type: 'CONFIRM_COD', txn }),
-                                  },
-                              ]
+                                {
+                                    key: 'confirm-cod',
+                                    label: 'Xác nhận đã thu tiền COD',
+                                    icon: CheckCircle2,
+                                    onClick: () => setConfirmAction({ type: 'CONFIRM_COD', txn }),
+                                },
+                            ]
                             : []),
                         ...(canEditPayment && txn.status === 'PENDING' && txn.method === 'ZALOPAY'
                             ? [
-                                  {
-                                      key: 'sync-zalopay',
-                                      label:
-                                          syncingId === txn.id
-                                              ? 'Đang đồng bộ ZaloPay...'
-                                              : 'Đồng bộ trạng thái ZaloPay',
-                                      icon: RefreshCw,
-                                      onClick: () => handleSyncZaloPay(txn),
-                                  },
-                              ]
+                                {
+                                    key: 'sync-zalopay',
+                                    label:
+                                        syncingId === txn.id
+                                            ? 'Đang đồng bộ ZaloPay...'
+                                            : 'Đồng bộ trạng thái ZaloPay',
+                                    icon: RefreshCw,
+                                    onClick: () => handleSyncZaloPay(txn),
+                                },
+                            ]
                             : []),
                         {
                             key: 'copy',
@@ -685,9 +684,6 @@ export default function PaymentManagementList() {
                     <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
                         Quản lý thanh toán
                     </h1>
-                    <p className="text-xs text-slate-500 mt-1">
-                        Giám sát giao dịch COD &amp; ZaloPay Sandbox, xác nhận thu tiền COD và đồng bộ trạng thái trực tiếp từ hệ thống.
-                    </p>
                 </div>
 
                 {/* Header Actions */}
@@ -708,11 +704,10 @@ export default function PaymentManagementList() {
                             <button
                                 type="button"
                                 onClick={() => setShowAnalytics(!showAnalytics)}
-                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-medium text-xs rounded-md border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
-                                    showAnalytics
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-medium text-xs rounded-md border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${showAnalytics
                                         ? 'bg-blue-50 text-blue-700 border-blue-200'
                                         : 'bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 border-slate-200'
-                                }`}
+                                    }`}
                             >
                                 <BarChart3 className="w-3.5 h-3.5" />
                                 <span>Biểu đồ</span>
@@ -742,11 +737,10 @@ export default function PaymentManagementList() {
                     role="tab"
                     aria-selected={activeSection === 'TRANSACTIONS'}
                     onClick={() => setActiveSection('TRANSACTIONS')}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
-                        activeSection === 'TRANSACTIONS'
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${activeSection === 'TRANSACTIONS'
                             ? 'bg-white text-slate-900 font-semibold border border-slate-200'
                             : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent'
-                    }`}
+                        }`}
                 >
                     <ArrowLeftRight className={`w-3.5 h-3.5 ${activeSection === 'TRANSACTIONS' ? 'text-blue-600' : 'text-slate-400'}`} />
                     <span>Giao dịch thanh toán</span>
@@ -759,11 +753,10 @@ export default function PaymentManagementList() {
                     role="tab"
                     aria-selected={activeSection === 'METHODS'}
                     onClick={() => setActiveSection('METHODS')}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
-                        activeSection === 'METHODS'
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${activeSection === 'METHODS'
                             ? 'bg-white text-slate-900 font-semibold border border-slate-200'
                             : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent'
-                    }`}
+                        }`}
                 >
                     <Settings className={`w-3.5 h-3.5 ${activeSection === 'METHODS' ? 'text-blue-600' : 'text-slate-400'}`} />
                     <span>Phương thức thanh toán</span>
@@ -943,11 +936,10 @@ export default function PaymentManagementList() {
                             <button
                                 type="button"
                                 onClick={() => setShowAdvancedFilters((prev) => !prev)}
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border whitespace-nowrap transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${
-                                    showAdvancedFilters || activeAdvancedCount > 0
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border whitespace-nowrap transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ${showAdvancedFilters || activeAdvancedCount > 0
                                         ? 'bg-blue-50 text-blue-700 border-blue-200'
                                         : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
-                                }`}
+                                    }`}
                                 title="Bộ lọc khoảng ngày tùy chọn"
                             >
                                 <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -1129,16 +1121,14 @@ export default function PaymentManagementList() {
                                                 </div>
 
                                                 <span
-                                                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium border shrink-0 ${
-                                                        isActive
+                                                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium border shrink-0 ${isActive
                                                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                                             : 'bg-slate-100 text-slate-600 border-slate-200'
-                                                    }`}
+                                                        }`}
                                                 >
                                                     <span
-                                                        className={`w-1.5 h-1.5 rounded-full ${
-                                                            isActive ? 'bg-emerald-500' : 'bg-slate-400'
-                                                        }`}
+                                                        className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-slate-400'
+                                                            }`}
                                                     />
                                                     {isActive ? 'Đang hoạt động' : 'Tạm ngưng'}
                                                 </span>
@@ -1367,7 +1357,7 @@ export default function PaymentManagementList() {
                     ) : (
                         <AdminModalFooter
                             onCancel={() => setIsCreateOpen(false)}
-                            onSubmit={() => {}}
+                            onSubmit={() => { }}
                             submitType="submit"
                             cancelText="Hủy"
                             isSubmitting={creating}

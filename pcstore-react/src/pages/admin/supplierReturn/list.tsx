@@ -1099,7 +1099,6 @@ export default function SupplierReturnList() {
                             {
                                 key: 'print',
                                 label: 'In biên bản xuất hoàn & Bàn giao ĐVVC',
-                                description: 'Xuất bản in biên bản bàn giao',
                                 icon: Printer,
                                 variant: 'primary',
                                 onClick: () => {

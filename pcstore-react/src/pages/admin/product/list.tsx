@@ -1376,10 +1376,6 @@ export default function ProductList() {
                         {
                             key: 'toggle-stock',
                             label: p.status === 'ACTIVE' ? 'Đổi sang Hết hàng' : 'Đổi sang Đang bán',
-                            description:
-                                p.status === 'ACTIVE'
-                                    ? 'Tạm ngừng nhận đặt mua'
-                                    : 'Mở bán lại sản phẩm này',
                             icon: p.status === 'ACTIVE' ? EyeOff : CheckCircle2,
                             variant: p.status === 'ACTIVE' ? 'warning' : 'success',
                             onClick: (e) => handleToggleStockStatus(p, e),
@@ -1387,7 +1383,6 @@ export default function ProductList() {
                     ]}
                     onDelete={(e) => handleDeleteProduct(p, e)}
                     deleteLabel="Xóa sản phẩm"
-                    deleteDescription="Xóa sản phẩm khỏi danh mục"
                 />
             ),
         },

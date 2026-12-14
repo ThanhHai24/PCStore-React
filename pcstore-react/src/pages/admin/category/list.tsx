@@ -977,10 +977,6 @@ export const CategoryList: React.FC = () => {
                                 cat.status === 'ACTIVE'
                                     ? 'Tạm ẩn danh mục'
                                     : 'Hiển thị danh mục',
-                            description:
-                                cat.status === 'ACTIVE'
-                                    ? 'Ẩn danh mục trên thanh menu'
-                                    : 'Kích hoạt hiển thị danh mục',
                             icon: cat.status === 'ACTIVE' ? EyeOff : Eye,
                             variant: cat.status === 'ACTIVE' ? 'warning' : 'success',
                             onClick: () => handleOpenToggleStatusModal(cat),
@@ -988,7 +984,6 @@ export const CategoryList: React.FC = () => {
                     ]}
                     onDelete={() => handleOpenDeleteModal(cat)}
                     deleteLabel="Xóa danh mục"
-                    deleteDescription="Xóa danh mục khỏi hệ thống"
                 />
             ),
         },
@@ -1026,9 +1021,6 @@ export const CategoryList: React.FC = () => {
                             {totalElements} danh mục
                         </span>
                     </div>
-                    <p className="text-xs text-slate-500 mt-1">
-                        Hệ thống phân cấp danh mục sản phẩm và trạng thái hiển thị
-                    </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                     <button
@@ -1136,7 +1128,7 @@ export const CategoryList: React.FC = () => {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsAddModalOpen(false)}
-                        onSubmit={() => {}}
+                        onSubmit={() => { }}
                         submitType="submit"
                         cancelText="Hủy"
                         isSubmitting={isSubmitting}
@@ -1403,7 +1395,7 @@ export const CategoryList: React.FC = () => {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsEditModalOpen(false)}
-                        onSubmit={() => {}}
+                        onSubmit={() => { }}
                         submitType="submit"
                         cancelText="Hủy"
                         isSubmitting={isSubmitting}

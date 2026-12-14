@@ -1070,7 +1070,6 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                         {
                             key: 'role',
                             label: 'Phân quyền chức vụ',
-                            description: 'Thay đổi chức vụ truy cập hệ thống',
                             icon: Key,
                             variant: 'primary',
                             onClick: () => handleOpenRoleModal(user),
@@ -1078,10 +1077,6 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                         {
                             key: 'toggle-status',
                             label: user.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản',
-                            description:
-                                user.status === 'ACTIVE'
-                                    ? 'Tạm ngưng quyền truy cập'
-                                    : 'Khôi phục quyền truy cập',
                             icon: user.status === 'ACTIVE' ? Lock : Unlock,
                             variant: user.status === 'ACTIVE' ? 'warning' : 'success',
                             onClick: () => handleOpenToggleStatusModal(user),
@@ -1089,7 +1084,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                     ]}
                     onDelete={() => handleOpenDeleteModal(user)}
                     deleteLabel="Xóa tài khoản"
-                    deleteDescription="Xóa nhân viên khỏi hệ thống"
+
                 />
             ),
         },
@@ -1177,7 +1172,6 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                 {
                                     key: 'role',
                                     label: 'Nâng quyền nhân viên',
-                                    description: 'Chuyển tài khoản khách thành nhân viên',
                                     icon: ShieldCheck,
                                     variant: 'primary' as const,
                                     onClick: () => handleOpenRoleModal(user),
@@ -1189,10 +1183,6 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                                 {
                                     key: 'toggle-status',
                                     label: user.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản',
-                                    description:
-                                        user.status === 'ACTIVE'
-                                            ? 'Tạm ngưng quyền đăng nhập'
-                                            : 'Khôi phục quyền đăng nhập',
                                     icon: user.status === 'ACTIVE' ? Lock : Unlock,
                                     variant: (user.status === 'ACTIVE' ? 'warning' : 'success') as 'warning' | 'success',
                                     onClick: () => handleOpenToggleStatusModal(user),
@@ -1202,7 +1192,6 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                     ]}
                     onDelete={canDeleteAccount ? () => handleOpenDeleteModal(user) : undefined}
                     deleteLabel="Xóa tài khoản"
-                    deleteDescription="Xóa khách hàng khỏi hệ thống"
                 />
             ),
         },
@@ -1398,11 +1387,6 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                     <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
                         Quản lý tài khoản
                     </h1>
-                    <p className="text-xs text-slate-500 mt-1">
-                        {isStaffTab
-                            ? 'Quản lý tài khoản nhân viên, phân quyền chức vụ và trạng thái truy cập.'
-                            : 'Quản lý danh sách khách hàng, thông tin liên hệ và trạng thái tài khoản.'}
-                    </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                     <button

@@ -819,10 +819,6 @@ export default function SupplierList() {
                                 sup.status === 'ACTIVE'
                                     ? 'Ngừng hợp tác'
                                     : 'Kích hoạt hợp tác',
-                            description:
-                                sup.status === 'ACTIVE'
-                                    ? 'Tạm dừng giao dịch nhập hàng'
-                                    : 'Mở lại giao dịch với đối tác',
                             icon: sup.status === 'ACTIVE' ? XCircle : CheckCircle2,
                             variant: sup.status === 'ACTIVE' ? 'warning' : 'success',
                             onClick: (e) => handleToggleStatus(sup, e),
@@ -837,7 +833,6 @@ export default function SupplierList() {
                     ]}
                     onDelete={(e) => handleOpenDelete(sup, e)}
                     deleteLabel="Xóa nhà cung cấp"
-                    deleteDescription="Xóa mềm đối tác khỏi hệ thống"
                 />
             ),
         },

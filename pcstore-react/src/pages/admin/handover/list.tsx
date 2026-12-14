@@ -778,7 +778,6 @@ export default function HandoverList() {
                                                 {
                                                     key: 'print-handover',
                                                     label: 'In biên bản bàn giao',
-                                                    description: 'Xuất bản in biên bản bàn giao ĐVVC',
                                                     icon: Printer,
                                                     variant: 'primary',
                                                     onClick: () => {

@@ -283,11 +283,10 @@ function ProductMediaTab({
                         const file = e.dataTransfer.files?.[0];
                         if (file) onAvatarFileSelect(file);
                     }}
-                    className={`rounded-md border border-dashed px-3 py-3 text-center transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 ${
-                        isAvatarDragOver
+                    className={`rounded-md border border-dashed px-3 py-3 text-center transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 ${isAvatarDragOver
                             ? 'border-blue-600 bg-blue-50/50'
                             : 'border-slate-300 bg-white hover:border-blue-500 hover:bg-slate-50/60'
-                    }`}
+                        }`}
                 >
                     <Upload className="w-4 h-4 text-slate-500 mx-auto mb-1" />
                     <p className="text-xs text-slate-700">
@@ -324,9 +323,8 @@ function ProductMediaTab({
                     <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
                         Bộ sưu tập ảnh cấu hình
                         <span
-                            className={`text-xs font-medium tabular-nums ${
-                                isGalleryFull ? 'text-amber-700' : 'text-slate-500'
-                            }`}
+                            className={`text-xs font-medium tabular-nums ${isGalleryFull ? 'text-amber-700' : 'text-slate-500'
+                                }`}
                         >
                             ({gallery.length}/10)
                         </span>
@@ -360,11 +358,10 @@ function ProductMediaTab({
                                 onAddGalleryFiles(e.dataTransfer.files);
                             }
                         }}
-                        className={`rounded-md border border-dashed px-4 py-4 text-center transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 ${
-                            isGalleryDragOver
+                        className={`rounded-md border border-dashed px-4 py-4 text-center transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 ${isGalleryDragOver
                                 ? 'border-blue-600 bg-blue-50/50'
                                 : 'border-slate-300 bg-white hover:border-blue-500 hover:bg-slate-50/60'
-                        }`}
+                            }`}
                     >
                         <Upload className="w-5 h-5 text-slate-500 mx-auto mb-1.5" />
                         <p className="text-xs text-slate-700">
@@ -1462,10 +1459,6 @@ export default function PCConfigList() {
                         {
                             key: 'toggle-status',
                             label: p.status === 'ACTIVE' ? 'Tạm ẩn cấu hình' : 'Mở bán cấu hình',
-                            description:
-                                p.status === 'ACTIVE'
-                                    ? 'Ngừng hiển thị cấu hình trên cửa hàng'
-                                    : 'Hiển thị lại cấu hình PC',
                             icon: p.status === 'ACTIVE' ? EyeOff : Eye,
                             variant: p.status === 'ACTIVE' ? 'warning' : 'success',
                             onClick: () => handleToggleStatus(p),
@@ -1473,7 +1466,6 @@ export default function PCConfigList() {
                     ]}
                     onDelete={() => handleDeleteProduct(p)}
                     deleteLabel="Xóa cấu hình PC"
-                    deleteDescription="Xóa cấu hình PC khỏi hệ thống"
                 />
             ),
         },
@@ -1532,9 +1524,6 @@ export default function PCConfigList() {
                             {totalElements} cấu hình
                         </span>
                     </div>
-                    <p className="text-xs text-slate-500 mt-1">
-                        Quản lý cấu hình máy bộ, PC đồng bộ và danh sách linh kiện thành phần
-                    </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                     <button
@@ -1640,7 +1629,7 @@ export default function PCConfigList() {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsAddModalOpen(false)}
-                        onSubmit={() => {}}
+                        onSubmit={() => { }}
                         submitType="submit"
                         cancelText="Hủy"
                         isSubmitting={isSubmitting || isUploadingProductImage}
@@ -1861,7 +1850,7 @@ export default function PCConfigList() {
                     footer={
                         <AdminModalFooter
                             onCancel={() => setIsEditModalOpen(false)}
-                            onSubmit={() => {}}
+                            onSubmit={() => { }}
                             submitType="submit"
                             cancelText="Hủy"
                             isSubmitting={isSubmitting || isUploadingProductImage}

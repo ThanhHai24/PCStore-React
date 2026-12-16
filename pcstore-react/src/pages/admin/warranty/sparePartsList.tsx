@@ -18,6 +18,11 @@ import {
     Calendar,
     ArrowRight,
     Sparkles,
+    Plus,
+    X,
+    Trash2,
+    AlertCircle,
+    Loader2,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import { AdminTable, AdminActionDropdown, type Column } from '../../../components/admin/common/table';
@@ -25,13 +30,27 @@ import {
     AdminModal,
     AdminModalFooter,
     AdminSelect,
+    AdminInput,
     AdminButton,
     AdminLabel,
 } from '../../../components/admin/common/modal';
 import { useToast } from '../../../components/admin/common/toast';
 import { adminWarrantyService } from '../../../services/adminWarrantyService';
-import type { SparePartItem } from '../../../types/adminWarranty';
+import { adminGoodsReceiptService } from '../../../services/adminGoodsReceiptService';
+import type { SparePartItem, WarrantyRequestStatus } from '../../../types/adminWarranty';
+import type { ProductSerialResponse } from '../../../types/adminGoodsReceipt';
 import { formatVND } from '../../../utils/format';
+
+interface AssignedSerialEntry {
+    id?: number;
+    serialNumber: string;
+}
+
+const isPartAssignableStatus = (status: SparePartItem['status']) =>
+    status === 'PENDING' || status === 0 || status === 'RESERVED' || status === 1;
+
+const isRequestLockedStatus = (status?: WarrantyRequestStatus | null) =>
+    status === 'COMPLETED' || status === 3 || status === 'REJECTED' || status === 2;
 
 // Helper format VND
 export default function SparePartsList() {
@@ -53,11 +72,24 @@ export default function SparePartsList() {
     });
     const [quickStatusTab, setQuickStatusTab] = useState<string>('ALL');
 
-    // Modals
+    // Modals - Update Status
     const [selectedPart, setSelectedPart] = useState<SparePartItem | null>(null);
     const [isStatusModalOpen, setIsStatusModalOpen] = useState<boolean>(false);
     const [newStatus, setNewStatus] = useState<string>('INSTALLED');
     const [isUpdating, setIsUpdating] = useState<boolean>(false);
+
+    // Modals - Assign / Remove Serials
+    const [isSerialModalOpen, setIsSerialModalOpen] = useState<boolean>(false);
+    const [serialTargetPart, setSerialTargetPart] = useState<SparePartItem | null>(null);
+    const [loadingSerialModal, setLoadingSerialModal] = useState<boolean>(false);
+    const [availableSerials, setAvailableSerials] = useState<ProductSerialResponse[]>([]);
+    const [assignedSerialEntries, setAssignedSerialEntries] = useState<AssignedSerialEntry[]>([]);
+    const [selectedSerialNumbers, setSelectedSerialNumbers] = useState<string[]>([]);
+    const [serialScanInput, setSerialScanInput] = useState<string>('');
+    const [availableSerialSearch, setAvailableSerialSearch] = useState<string>('');
+    const [parentRequestStatus, setParentRequestStatus] = useState<WarrantyRequestStatus | null>(null);
+    const [isAssigningSerials, setIsAssigningSerials] = useState<boolean>(false);
+    const [removingSerialId, setRemovingSerialId] = useState<number | null>(null);
 
     // Fetch spare parts (server-side pagination & filtering)
     const fetchParts = useCallback(async () => {
@@ -91,12 +123,207 @@ export default function SparePartsList() {
     // KPI Metrics
     const stats = useMemo(() => {
         const total = totalElements || parts.length;
+        const pending = parts.filter((p) => p.status === 'PENDING' || p.status === 0).length;
         const reserved = parts.filter((p) => p.status === 'RESERVED' || p.status === 1).length;
         const installed = parts.filter((p) => p.status === 'INSTALLED' || p.status === 2).length;
         const returned = parts.filter((p) => p.status === 'RETURNED' || p.status === 3).length;
         const totalCost = parts.reduce((acc, cur) => acc + (cur.totalCost || 0), 0);
-        return { total, reserved, installed, returned, totalCost };
+        return { total, pending, reserved, installed, returned, totalCost };
     }, [parts, totalElements]);
+
+    // Load serial data for a specific spare part
+    const loadSerialModalData = useCallback(
+        async (part: SparePartItem) => {
+            setLoadingSerialModal(true);
+            try {
+                const [reqDetail, stockSerialPage] = await Promise.all([
+                    adminWarrantyService.getRequestById(part.warrantyRequestId),
+                    part.productId
+                        ? adminGoodsReceiptService.getActiveSerialsByProduct(part.productId, {
+                              status: 'IN_STOCK',
+                              page: 0,
+                              size: 200,
+                          })
+                        : Promise.resolve({ content: [] as ProductSerialResponse[] }),
+                ]);
+
+                setParentRequestStatus(reqDetail.status);
+                const matchedPart = reqDetail.parts?.find((p) => p.id === part.id);
+                const currentSerialNumbers = matchedPart?.serialNumbers ?? part.serialNumbers ?? [];
+                const currentSerialIds = matchedPart?.productSerialIds ?? [];
+
+                const entries: AssignedSerialEntry[] = currentSerialNumbers.map((sn, idx) => ({
+                    id: currentSerialIds[idx],
+                    serialNumber: sn,
+                }));
+
+                setAssignedSerialEntries(entries);
+                setSelectedSerialNumbers(currentSerialNumbers);
+                setAvailableSerials(
+                    (stockSerialPage.content || []).filter((s) => !s.terminated && !s.isTerminated)
+                );
+            } catch (error: any) {
+                addToast({
+                    type: 'error',
+                    title: 'Lỗi tải danh sách serial',
+                    message: error.message || 'Không thể tải serial tồn kho của linh kiện này',
+                });
+            } finally {
+                setLoadingSerialModal(false);
+            }
+        },
+        [addToast]
+    );
+
+    // Open Assign Serial Modal
+    const handleOpenSerialModal = (part: SparePartItem) => {
+        if (!part.productId) {
+            addToast({
+                type: 'warning',
+                title: 'Không cần gán serial',
+                message: 'Hạng mục dịch vụ sửa chữa không gắn sản phẩm kho nên không cần gán serial.',
+            });
+            return;
+        }
+        setSerialTargetPart(part);
+        setSerialScanInput('');
+        setAvailableSerialSearch('');
+        setAssignedSerialEntries([]);
+        setSelectedSerialNumbers(part.serialNumbers || []);
+        setAvailableSerials([]);
+        setParentRequestStatus(null);
+        setIsSerialModalOpen(true);
+        loadSerialModalData(part);
+    };
+
+    const handleCloseSerialModal = () => {
+        if (isAssigningSerials || removingSerialId !== null) return;
+        setIsSerialModalOpen(false);
+        setSerialTargetPart(null);
+    };
+
+    const handleAddScannedSerial = () => {
+        if (!serialTargetPart) return;
+        const clean = serialScanInput.trim();
+        if (!clean) return;
+
+        if (selectedSerialNumbers.some((s) => s.toLowerCase() === clean.toLowerCase())) {
+            addToast({
+                type: 'warning',
+                title: 'Trùng số serial',
+                message: `Serial "${clean}" đã có trong danh sách chọn.`,
+            });
+            setSerialScanInput('');
+            return;
+        }
+
+        if (selectedSerialNumbers.length >= serialTargetPart.quantity) {
+            addToast({
+                type: 'warning',
+                title: 'Đã đủ số lượng serial',
+                message: `Linh kiện này chỉ cần đúng ${serialTargetPart.quantity} serial. Hãy gỡ bớt serial cũ trước khi thêm mới.`,
+            });
+            return;
+        }
+
+        setSelectedSerialNumbers((prev) => [...prev, clean]);
+        setSerialScanInput('');
+    };
+
+    const handleToggleAvailableSerial = (serialNumber: string) => {
+        if (!serialTargetPart) return;
+        const exists = selectedSerialNumbers.includes(serialNumber);
+        if (exists) {
+            setSelectedSerialNumbers((prev) => prev.filter((s) => s !== serialNumber));
+            return;
+        }
+        if (selectedSerialNumbers.length >= serialTargetPart.quantity) {
+            addToast({
+                type: 'warning',
+                title: 'Đã đủ số lượng serial',
+                message: `Chỉ được chọn tối đa ${serialTargetPart.quantity} serial cho linh kiện này.`,
+            });
+            return;
+        }
+        setSelectedSerialNumbers((prev) => [...prev, serialNumber]);
+    };
+
+    const handleRemoveSelectedSerialChip = (serialNumber: string) => {
+        setSelectedSerialNumbers((prev) => prev.filter((s) => s !== serialNumber));
+    };
+
+    const handleConfirmAssignSerials = async () => {
+        if (!serialTargetPart) return;
+        if (selectedSerialNumbers.length !== serialTargetPart.quantity) {
+            addToast({
+                type: 'warning',
+                title: 'Số lượng serial chưa khớp',
+                message: `Cần chọn đúng ${serialTargetPart.quantity} serial (hiện có ${selectedSerialNumbers.length}).`,
+            });
+            return;
+        }
+
+        setIsAssigningSerials(true);
+        try {
+            await adminWarrantyService.assignSerialsToPart(
+                serialTargetPart.warrantyRequestId,
+                serialTargetPart.id,
+                selectedSerialNumbers
+            );
+            addToast({
+                type: 'success',
+                title: 'Đã gán serial thành công',
+                message: `Đã gán ${selectedSerialNumbers.length} serial cho "${serialTargetPart.productName}" (phiếu ${serialTargetPart.requestCode}).`,
+            });
+            setIsSerialModalOpen(false);
+            setSerialTargetPart(null);
+            fetchParts();
+        } catch (error: any) {
+            addToast({
+                type: 'error',
+                title: 'Gán serial thất bại',
+                message: error.message || 'Không thể gán serial cho linh kiện bảo hành',
+            });
+        } finally {
+            setIsAssigningSerials(false);
+        }
+    };
+
+    const handleRemoveAssignedSerial = async (entry: AssignedSerialEntry) => {
+        if (!serialTargetPart || !entry.id) return;
+        setRemovingSerialId(entry.id);
+        try {
+            await adminWarrantyService.removeSerialFromPart(
+                serialTargetPart.warrantyRequestId,
+                serialTargetPart.id,
+                entry.id
+            );
+            addToast({
+                type: 'success',
+                title: 'Đã gỡ serial về kho',
+                message: `Serial "${entry.serialNumber}" đã được hoàn trả về trạng thái IN_STOCK.`,
+            });
+            await Promise.all([loadSerialModalData(serialTargetPart), fetchParts()]);
+        } catch (error: any) {
+            addToast({
+                type: 'error',
+                title: 'Gỡ serial thất bại',
+                message: error.message || `Không thể gỡ serial "${entry.serialNumber}"`,
+            });
+        } finally {
+            setRemovingSerialId(null);
+        }
+    };
+
+    const filteredAvailableSerials = useMemo(() => {
+        const kw = availableSerialSearch.trim().toLowerCase();
+        if (!kw) return availableSerials;
+        return availableSerials.filter((s) => s.serialNumber.toLowerCase().includes(kw));
+    }, [availableSerials, availableSerialSearch]);
+
+    const isSerialModalLocked =
+        isRequestLockedStatus(parentRequestStatus) ||
+        (serialTargetPart ? !isPartAssignableStatus(serialTargetPart.status) : true);
 
     // Open Status Modal
     const handleOpenStatus = (part: SparePartItem) => {
@@ -227,11 +454,20 @@ export default function SparePartsList() {
                         {item.requestCode}
                     </div>
                     {item.serialNumbers && item.serialNumbers.length > 0 ? (
-                        <span className="inline-block font-mono text-[11px] text-slate-700 bg-slate-50 px-1.5 py-0.5 rounded-md border border-slate-200 tabular-nums">
-                            {item.serialNumbers.join(', ')}
-                        </span>
+                        <div className="flex flex-wrap gap-1">
+                            {item.serialNumbers.map((sn) => (
+                                <span
+                                    key={sn}
+                                    className="inline-block font-mono text-[11px] text-slate-700 bg-slate-50 px-1.5 py-0.5 rounded-md border border-slate-200 tabular-nums"
+                                >
+                                    {sn}
+                                </span>
+                            ))}
+                        </div>
                     ) : (
-                        <span className="text-[11px] text-slate-400">Chưa gắn serial</span>
+                        <span className="text-[11px] text-amber-600">
+                            {item.productId ? `Chưa gắn serial (0/${item.quantity})` : 'Không cần serial'}
+                        </span>
                     )}
                 </div>
             ),
@@ -279,20 +515,35 @@ export default function SparePartsList() {
             key: 'actions',
             header: 'Thao tác',
             align: 'right',
-            render: (item) => (
-                <AdminActionDropdown
-                    actions={[
-                        {
-                            key: 'change-status',
-                            label: 'Đổi trạng thái linh kiện',
-                            icon: RefreshCw,
-                            variant: 'primary',
-                            highlight: true,
-                            onClick: () => handleOpenStatus(item),
-                        },
-                    ]}
-                />
-            ),
+            render: (item) => {
+                const canAssign = Boolean(item.productId) && isPartAssignableStatus(item.status);
+                const actions = [];
+
+                if (canAssign) {
+                    actions.push({
+                        key: 'assign-serials',
+                        label:
+                            item.serialNumbers && item.serialNumbers.length > 0
+                                ? 'Đổi / Gỡ Serial'
+                                : 'Gán Serial từ kho',
+                        icon: Barcode,
+                        variant: 'primary' as const,
+                        highlight: true,
+                        onClick: () => handleOpenSerialModal(item),
+                    });
+                }
+
+                actions.push({
+                    key: 'change-status',
+                    label: 'Đổi trạng thái linh kiện',
+                    icon: RefreshCw,
+                    variant: canAssign ? ('default' as const) : ('primary' as const),
+                    highlight: !canAssign,
+                    onClick: () => handleOpenStatus(item),
+                });
+
+                return <AdminActionDropdown actions={actions} />;
+            },
         },
     ];
 
@@ -316,6 +567,7 @@ export default function SparePartsList() {
 
     const quickTabs = [
         { key: 'ALL', label: 'Tất cả linh kiện', count: stats.total },
+        { key: 'PENDING', label: 'Chờ gán serial', count: stats.pending },
         { key: 'RESERVED', label: 'Đang giữ kho', count: stats.reserved },
         { key: 'INSTALLED', label: 'Đã lắp vào máy', count: stats.installed },
         { key: 'RETURNED', label: 'Đã hoàn kho', count: stats.returned },
@@ -339,7 +591,7 @@ export default function SparePartsList() {
                         Quản lý linh kiện thay thế
                     </h1>
                     <p className="mt-0.5 text-sm text-slate-500 tabular-nums">
-                        {stats.total} linh kiện · {stats.reserved} đang giữ kho · {stats.installed} đã lắp · {formatVND(stats.totalCost)}
+                        {stats.total} linh kiện · {stats.pending} chờ gán serial · {stats.reserved} đang giữ kho · {stats.installed} đã lắp · {formatVND(stats.totalCost)}
                     </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -434,6 +686,241 @@ export default function SparePartsList() {
                     emptyText="Chưa có linh kiện thay thế nào trong danh sách"
                 />
             </div>
+
+            {/* Modal Assign / Remove Serials */}
+            <AdminModal
+                isOpen={isSerialModalOpen}
+                onClose={handleCloseSerialModal}
+                title="Gán Serial linh kiện bảo hành từ kho"
+                size="lg"
+                footer={
+                    <AdminModalFooter
+                        onCancel={handleCloseSerialModal}
+                        cancelText="Đóng"
+                        onSubmit={handleConfirmAssignSerials}
+                        isSubmitting={isAssigningSerials}
+                        isSubmitDisabled={
+                            loadingSerialModal ||
+                            isSerialModalLocked ||
+                            !serialTargetPart ||
+                            selectedSerialNumbers.length !== serialTargetPart.quantity
+                        }
+                        submitText={`Lưu gán Serial (${selectedSerialNumbers.length}/${serialTargetPart?.quantity ?? 0})`}
+                    />
+                }
+            >
+                <div className="space-y-4">
+                    {/* Part Summary */}
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 bg-slate-50/60 border border-slate-200 rounded-md text-xs">
+                        <div className="col-span-2">
+                            <div className="text-slate-500">Linh kiện</div>
+                            <div className="font-semibold text-slate-900 mt-0.5 truncate" title={serialTargetPart?.productName}>
+                                {serialTargetPart?.productName}
+                            </div>
+                            <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+                                {serialTargetPart?.productCode}
+                            </div>
+                        </div>
+                        <div>
+                            <div className="text-slate-500">Phiếu bảo hành</div>
+                            <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
+                                {serialTargetPart?.requestCode}
+                            </div>
+                        </div>
+                        <div>
+                            <div className="text-slate-500">Số lượng cần gán</div>
+                            <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
+                                {selectedSerialNumbers.length} / {serialTargetPart?.quantity ?? 0} serial
+                            </div>
+                            <div className="mt-0.5">
+                                {serialTargetPart && renderPartStatusIndicator(serialTargetPart.status)}
+                            </div>
+                        </div>
+                    </div>
+
+                    {loadingSerialModal ? (
+                        <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
+                            <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                            <span>Đang tải danh sách serial tồn kho...</span>
+                        </div>
+                    ) : (
+                        <>
+                            {isSerialModalLocked && (
+                                <div className="flex items-start gap-2 p-3 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                                    <span>
+                                        Phiếu bảo hành đã hoàn tất/từ chối hoặc linh kiện không ở trạng thái PENDING/RESERVED nên không thể thay đổi serial.
+                                    </span>
+                                </div>
+                            )}
+
+                            {/* Currently Assigned Serials in DB */}
+                            {assignedSerialEntries.length > 0 && (
+                                <div className="space-y-2">
+                                    <AdminLabel>Serial đang giữ cho linh kiện này ({assignedSerialEntries.length})</AdminLabel>
+                                    <div className="flex flex-wrap gap-2">
+                                        {assignedSerialEntries.map((entry) => (
+                                            <div
+                                                key={`${entry.id ?? 'sn'}-${entry.serialNumber}`}
+                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-blue-200 bg-blue-50/70 text-xs font-mono text-blue-900"
+                                            >
+                                                <span>{entry.serialNumber}</span>
+                                                {!isSerialModalLocked && entry.id && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={removingSerialId === entry.id}
+                                                        onClick={() => handleRemoveAssignedSerial(entry)}
+                                                        title="Gỡ serial này và hoàn trả về kho (IN_STOCK)"
+                                                        className="text-blue-600 hover:text-rose-600 transition-colors cursor-pointer disabled:opacity-50"
+                                                    >
+                                                        {removingSerialId === entry.id ? (
+                                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                        ) : (
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        )}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Scan / Manual Input */}
+                            {!isSerialModalLocked && (
+                                <div className="space-y-1.5">
+                                    <AdminLabel>Quét mã vạch hoặc nhập số Serial</AdminLabel>
+                                    <div className="flex items-center gap-2">
+                                        <div className="flex-1">
+                                            <AdminInput
+                                                value={serialScanInput}
+                                                onChange={(e) => setSerialScanInput(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        handleAddScannedSerial();
+                                                    }
+                                                }}
+                                                placeholder="Quét hoặc nhập số serial tồn kho rồi nhấn Enter..."
+                                            />
+                                        </div>
+                                        <AdminButton
+                                            variant="secondary"
+                                            icon={<Plus className="w-4 h-4" />}
+                                            onClick={handleAddScannedSerial}
+                                            disabled={!serialScanInput.trim()}
+                                        >
+                                            Thêm
+                                        </AdminButton>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Selected Serials Preview */}
+                            <div className="space-y-1.5">
+                                <div className="flex items-center justify-between">
+                                    <AdminLabel>
+                                        Serial sẽ gán ({selectedSerialNumbers.length}/{serialTargetPart?.quantity ?? 0})
+                                    </AdminLabel>
+                                    {serialTargetPart && selectedSerialNumbers.length !== serialTargetPart.quantity && (
+                                        <span className="text-[11px] text-amber-600 font-medium">
+                                            Cần chọn đủ {serialTargetPart.quantity} serial
+                                        </span>
+                                    )}
+                                </div>
+                                {selectedSerialNumbers.length > 0 ? (
+                                    <div className="flex flex-wrap gap-1.5 p-2.5 rounded-md border border-slate-200 bg-slate-50/50">
+                                        {selectedSerialNumbers.map((sn) => (
+                                            <span
+                                                key={sn}
+                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-xs text-slate-800"
+                                            >
+                                                <span>{sn}</span>
+                                                {!isSerialModalLocked && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRemoveSelectedSerialChip(sn)}
+                                                        className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                                                        title="Bỏ chọn serial"
+                                                    >
+                                                        <X className="w-3.5 h-3.5" />
+                                                    </button>
+                                                )}
+                                            </span>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="p-3 rounded-md border border-dashed border-slate-200 text-xs text-slate-400 text-center">
+                                        Chưa chọn serial nào. Hãy quét mã hoặc chọn từ danh sách tồn kho bên dưới.
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Available IN_STOCK Serials Picker */}
+                            {!isSerialModalLocked && (
+                                <div className="space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <AdminLabel>
+                                            Serial tồn kho khả dụng (IN_STOCK · {availableSerials.length})
+                                        </AdminLabel>
+                                        <div className="w-56">
+                                            <AdminInput
+                                                value={availableSerialSearch}
+                                                onChange={(e) => setAvailableSerialSearch(e.target.value)}
+                                                placeholder="Lọc nhanh số serial..."
+                                            />
+                                        </div>
+                                    </div>
+
+                                    {filteredAvailableSerials.length > 0 ? (
+                                        <div className="max-h-52 overflow-y-auto border border-slate-200 rounded-md divide-y divide-slate-100">
+                                            {filteredAvailableSerials.map((s) => {
+                                                const isSelected = selectedSerialNumbers.includes(s.serialNumber);
+                                                return (
+                                                    <button
+                                                        key={s.id}
+                                                        type="button"
+                                                        onClick={() => handleToggleAvailableSerial(s.serialNumber)}
+                                                        className={`w-full flex items-center justify-between px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                                                            isSelected
+                                                                ? 'bg-blue-50/70 text-blue-900'
+                                                                : 'bg-white hover:bg-slate-50 text-slate-800'
+                                                        }`}
+                                                    >
+                                                        <span className="font-mono font-medium tabular-nums">
+                                                            {s.serialNumber}
+                                                        </span>
+                                                        <span
+                                                            className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                                                                isSelected ? 'text-blue-600' : 'text-emerald-600'
+                                                            }`}
+                                                        >
+                                                            {isSelected ? (
+                                                                <>
+                                                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                                                    Đã chọn
+                                                                </>
+                                                            ) : (
+                                                                'Chọn'
+                                                            )}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : (
+                                        <div className="p-4 rounded-md border border-slate-200 bg-slate-50/40 text-xs text-slate-500 text-center">
+                                            {availableSerials.length === 0
+                                                ? 'Không có serial nào ở trạng thái IN_STOCK cho linh kiện này.'
+                                                : 'Không tìm thấy serial khớp từ khóa lọc.'}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </>
+                    )}
+                </div>
+            </AdminModal>
 
             {/* Modal Update Part Status */}
             <AdminModal

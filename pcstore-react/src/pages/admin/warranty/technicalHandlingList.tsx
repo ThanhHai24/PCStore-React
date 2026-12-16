@@ -22,6 +22,9 @@ import {
     ShieldCheck,
     Plus,
     Trash2,
+    Check,
+    Loader2,
+    X,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import {
@@ -56,6 +59,22 @@ const DEFAULT_TECHNICIANS = [
     { id: 15, name: 'Lê Hoàng Long (Kỹ thuật viên VGA & Main)', phone: '0966334455' },
     { id: 16, name: 'Nguyễn Văn Minh (Kỹ thuật viên hệ thống)', phone: '0933445566' },
 ];
+
+interface CatalogProductOption {
+    id: number;
+    name: string;
+    code?: string;
+    price: number;
+}
+
+interface DraftSparePart {
+    tempId: string;
+    productId: number;
+    productName: string;
+    productCode?: string;
+    quantity: number;
+    unitCost: number;
+}
 
 export default function TechnicalHandlingList() {
     const navigate = useNavigate();
@@ -93,28 +112,26 @@ export default function TechnicalHandlingList() {
     // Technicians & Spare parts state
     const [technicians, setTechnicians] = useState<Array<{ id: number; name: string; phone?: string }>>(DEFAULT_TECHNICIANS);
     const [sparePartProductId, setSparePartProductId] = useState<string>('');
+    const [selectedPartProduct, setSelectedPartProduct] = useState<CatalogProductOption | null>(null);
+    const [partSearchQuery, setPartSearchQuery] = useState<string>('');
+    const [partSearchResults, setPartSearchResults] = useState<CatalogProductOption[]>([]);
+    const [isSearchingPart, setIsSearchingPart] = useState<boolean>(false);
+    const [hasSearchedPart, setHasSearchedPart] = useState<boolean>(false);
+    const [isPartDropdownOpen, setIsPartDropdownOpen] = useState<boolean>(false);
+    const [highlightedPartIdx, setHighlightedPartIdx] = useState<number>(-1);
+    const partSearchSeqRef = useRef<number>(0);
+    const partPickerRef = useRef<HTMLDivElement>(null);
+    const partInputRef = useRef<HTMLInputElement>(null);
     const [sparePartQty, setSparePartQty] = useState<number>(1);
     const [sparePartCost, setSparePartCost] = useState<number>(0);
-    const [isAddingPart, setIsAddingPart] = useState<boolean>(false);
-    const [catalogProducts, setCatalogProducts] = useState<Array<{ id: number; name: string; code?: string; price?: number }>>([]);
+    const [pendingParts, setPendingParts] = useState<DraftSparePart[]>([]);
 
-    // Load catalog products & real technicians
+    const formatPartOptionLabel = useCallback((p: CatalogProductOption) => {
+        return `${p.code ? `[${p.code}] ` : ''}${p.name}`;
+    }, []);
+
+    // Load real technicians (products are searched on-demand only when user types)
     useEffect(() => {
-        adminProductService.getAllProducts({ size: 100 })
-            .then((res: any) => {
-                if (res?.content) {
-                    setCatalogProducts(
-                        res.content.map((p: any) => ({
-                            id: p.id,
-                            name: p.name,
-                            code: p.code,
-                            price: Number(p.price) || 0,
-                        }))
-                    );
-                }
-            })
-            .catch(() => { });
-
         adminUserService.getAllUsers({ size: 100 })
             .then((res: any) => {
                 if (res?.content && Array.isArray(res.content)) {
@@ -135,6 +152,77 @@ export default function TechnicalHandlingList() {
             })
             .catch(() => { });
     }, []);
+
+    // Debounced remote search for spare part products (only queries when user enters a keyword)
+    useEffect(() => {
+        if (!isHandlingOpen) return;
+
+        const trimmed = partSearchQuery.trim();
+        if (!trimmed) {
+            partSearchSeqRef.current += 1;
+            setPartSearchResults([]);
+            setIsSearchingPart(false);
+            setHasSearchedPart(false);
+            setHighlightedPartIdx(-1);
+            return;
+        }
+
+        if (selectedPartProduct && trimmed === formatPartOptionLabel(selectedPartProduct)) {
+            setIsSearchingPart(false);
+            return;
+        }
+
+        const seq = ++partSearchSeqRef.current;
+        setIsSearchingPart(true);
+
+        const timer = window.setTimeout(async () => {
+            try {
+                const res: any = await adminProductService.getAllProducts({
+                    keyword: trimmed,
+                    page: 0,
+                    size: 20,
+                });
+                if (seq !== partSearchSeqRef.current) return;
+                const items: CatalogProductOption[] = (res?.content || []).map((p: any) => ({
+                    id: Number(p.id),
+                    name: p.name,
+                    code: p.code,
+                    price: Number(p.price) || 0,
+                }));
+                setPartSearchResults(items);
+                setHasSearchedPart(true);
+                setHighlightedPartIdx(items.length > 0 ? 0 : -1);
+            } catch (err: any) {
+                if (seq !== partSearchSeqRef.current) return;
+                setPartSearchResults([]);
+                setHasSearchedPart(true);
+                setHighlightedPartIdx(-1);
+                addToast({
+                    type: 'error',
+                    title: 'Lỗi tìm kiếm linh kiện',
+                    message: err?.message || 'Không thể tìm kiếm sản phẩm / linh kiện.',
+                });
+            } finally {
+                if (seq === partSearchSeqRef.current) {
+                    setIsSearchingPart(false);
+                }
+            }
+        }, 350);
+
+        return () => window.clearTimeout(timer);
+    }, [partSearchQuery, isHandlingOpen, selectedPartProduct, formatPartOptionLabel, addToast]);
+
+    // Close spare part search dropdown on outside click
+    useEffect(() => {
+        if (!isPartDropdownOpen) return;
+        const handleClickOutside = (event: MouseEvent) => {
+            if (partPickerRef.current && !partPickerRef.current.contains(event.target as Node)) {
+                setIsPartDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [isPartDropdownOpen]);
 
     // Fetch requests
     const fetchRequests = useCallback(async () => {
@@ -177,6 +265,7 @@ export default function TechnicalHandlingList() {
 
     // Open Handling Modal
     const handleOpenHandling = (r: WarrantyRequestItem) => {
+        partSearchSeqRef.current += 1;
         setSelectedRequest(r);
         setTechId(r.technicianId ? String(r.technicianId) : '');
         setFaultType(r.faultType || 'MANUFACTURER');
@@ -184,11 +273,43 @@ export default function TechnicalHandlingList() {
         setSolution(r.solution || '');
         setStatus(String(r.status));
         setSparePartProductId('');
+        setSelectedPartProduct(null);
+        setPartSearchQuery('');
+        setPartSearchResults([]);
+        setIsSearchingPart(false);
+        setHasSearchedPart(false);
+        setIsPartDropdownOpen(false);
+        setHighlightedPartIdx(-1);
         setSparePartQty(1);
         setSparePartCost(0);
+        setPendingParts([]);
         handlingValidation.resetErrors();
         partValidation.resetErrors();
         setIsHandlingOpen(true);
+    };
+
+    const handleSelectPartProduct = (product: CatalogProductOption) => {
+        setSelectedPartProduct(product);
+        setSparePartProductId(String(product.id));
+        setPartSearchQuery(formatPartOptionLabel(product));
+        setSparePartCost(product.price);
+        setIsPartDropdownOpen(false);
+        setHighlightedPartIdx(-1);
+        partValidation.clearFieldError('sparePartProductId');
+    };
+
+    const handleClearPartProduct = () => {
+        partSearchSeqRef.current += 1;
+        setSelectedPartProduct(null);
+        setSparePartProductId('');
+        setPartSearchQuery('');
+        setPartSearchResults([]);
+        setHasSearchedPart(false);
+        setIsSearchingPart(false);
+        setHighlightedPartIdx(-1);
+        setSparePartCost(0);
+        setIsPartDropdownOpen(true);
+        partInputRef.current?.focus();
     };
 
     const handlingFormRef = useRef<HTMLDivElement>(null);
@@ -199,7 +320,7 @@ export default function TechnicalHandlingList() {
         },
     });
 
-    // Submit Handling Update
+    // Submit Handling Update (also commits any draft spare parts added before saving)
     const handleSubmitHandling = async () => {
         if (!selectedRequest) return;
         if (!handlingValidation.validateAll({ techId })) return;
@@ -216,19 +337,37 @@ export default function TechnicalHandlingList() {
                 status: status as any,
             };
 
-            await adminWarrantyService.updateTechnicalHandling(input);
+            let latestRequest = await adminWarrantyService.updateTechnicalHandling(input);
+
+            if (pendingParts.length > 0) {
+                const remainingDrafts = [...pendingParts];
+                while (remainingDrafts.length > 0) {
+                    const part = remainingDrafts[0];
+                    latestRequest = await adminWarrantyService.addPartToRequest(selectedRequest.id, {
+                        productId: part.productId,
+                        productName: part.productName,
+                        quantity: part.quantity,
+                        unitCost: part.unitCost,
+                    });
+                    remainingDrafts.shift();
+                    setSelectedRequest({ ...latestRequest });
+                    setPendingParts([...remainingDrafts]);
+                }
+            }
+
             addToast({
                 type: 'success',
                 title: 'Cập nhật thành công',
                 message: `Đã lưu biên bản xử lý kỹ thuật cho ca ${selectedRequest.requestCode}`,
             });
+            setPendingParts([]);
             setIsHandlingOpen(false);
             fetchRequests();
         } catch (error: any) {
             addToast({
                 type: 'error',
                 title: 'Cập nhật thất bại',
-                message: error.message || 'Lỗi lưu thông tin kỹ thuật',
+                message: error?.response?.data?.message || error?.message || 'Lỗi lưu thông tin kỹ thuật',
             });
         } finally {
             setIsSubmitting(false);
@@ -251,35 +390,44 @@ export default function TechnicalHandlingList() {
         },
     });
 
-    // Add Spare Part to Request
-    const handleAddPart = async () => {
+    // Add Spare Part to local draft list (committed when user clicks Lưu)
+    const handleAddPart = () => {
         if (!selectedRequest) return;
         if (!partValidation.validateAll({ sparePartProductId, sparePartQty })) return;
         const parsedProductId = Number(sparePartProductId);
-
-        setIsAddingPart(true);
-        try {
-            const updated = await adminWarrantyService.addPartToRequest(selectedRequest.id, {
-                productId: parsedProductId,
-                quantity: Number(sparePartQty),
-                unitCost: Math.max(0, Number(sparePartCost) || 0),
-            });
-
-            setSelectedRequest({ ...updated });
-            setSparePartProductId('');
-            setSparePartQty(1);
-            setSparePartCost(0);
-            addToast({ type: 'success', title: 'Đã thêm linh kiện', message: 'Linh kiện đã được xuất cho ca này' });
-            fetchRequests();
-        } catch (error: any) {
-            addToast({
-                type: 'error',
-                title: 'Thêm linh kiện thất bại',
-                message: error?.response?.data?.message || error?.message || 'Không thể thêm linh kiện thay thế.',
-            });
-        } finally {
-            setIsAddingPart(false);
+        const product = selectedPartProduct || partSearchResults.find((p) => p.id === parsedProductId);
+        if (!product) {
+            partValidation.setFieldError('sparePartProductId', 'Vui lòng chọn linh kiện thay thế từ danh sách tìm kiếm');
+            return;
         }
+
+        const newDraft: DraftSparePart = {
+            tempId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            productId: product.id,
+            productName: product.name,
+            productCode: product.code,
+            quantity: Math.max(1, Number(sparePartQty) || 1),
+            unitCost: Math.max(0, Number(sparePartCost) || 0),
+        };
+
+        setPendingParts((prev) => [...prev, newDraft]);
+        partSearchSeqRef.current += 1;
+        setSelectedPartProduct(null);
+        setSparePartProductId('');
+        setPartSearchQuery('');
+        setPartSearchResults([]);
+        setHasSearchedPart(false);
+        setIsSearchingPart(false);
+        setIsPartDropdownOpen(false);
+        setHighlightedPartIdx(-1);
+        setSparePartQty(1);
+        setSparePartCost(0);
+        partValidation.resetErrors();
+    };
+
+    // Remove unsaved draft spare part before saving
+    const handleRemovePendingPart = (tempId: string) => {
+        setPendingParts((prev) => prev.filter((item) => item.tempId !== tempId));
     };
 
     // Export CSV
@@ -727,38 +875,187 @@ export default function TechnicalHandlingList() {
                         <div className="text-xs font-semibold text-slate-900 uppercase tracking-wider mb-3 flex items-center justify-between">
                             <span>Linh kiện xuất dùng cho ca này</span>
                             <span className="text-slate-500 font-normal normal-case tabular-nums">
-                                Đã có: {selectedRequest?.parts?.length || 0} món
+                                Đã lưu: {selectedRequest?.parts?.length || 0} món
+                                {pendingParts.length > 0 && (
+                                    <span className="ml-1.5 text-blue-600 font-medium">
+                                        · Chờ lưu: +{pendingParts.length} món
+                                    </span>
+                                )}
                             </span>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
-                            <div className="md:col-span-6">
-                                <AdminSelect
-                                    label="Chọn linh kiện từ kho"
-                                    placeholder="Chọn sản phẩm / linh kiện..."
-                                    required
-                                    value={sparePartProductId}
-                                    error={partValidation.errors.sparePartProductId}
-                                    onBlur={() =>
-                                        partValidation.handleBlur('sparePartProductId', {
-                                            sparePartProductId,
-                                            sparePartQty,
-                                        })
-                                    }
-                                    onChange={(e) => {
-                                        const val = e.target.value;
-                                        partValidation.clearFieldError('sparePartProductId');
-                                        setSparePartProductId(val);
-                                        const matched = catalogProducts.find((p) => String(p.id) === val);
-                                        if (matched && matched.price !== undefined) {
-                                            setSparePartCost(matched.price);
-                                        }
-                                    }}
-                                    options={catalogProducts.map((p) => ({
-                                        label: `${p.code ? `[${p.code}] ` : ''}${p.name}`,
-                                        value: String(p.id),
-                                    }))}
-                                />
+                            <div className="md:col-span-6" ref={partPickerRef}>
+                                <AdminLabel required>Chọn linh kiện từ kho</AdminLabel>
+                                <div className="relative">
+                                    <div
+                                        className={`flex items-center rounded-md border bg-white transition-colors ${
+                                            partValidation.errors.sparePartProductId
+                                                ? 'border-red-500 ring-1 ring-red-500'
+                                                : isPartDropdownOpen
+                                                  ? 'border-blue-600 ring-1 ring-blue-600'
+                                                  : 'border-slate-300 hover:border-slate-400'
+                                        }`}
+                                    >
+                                        <span className="inline-flex items-center pl-3 text-slate-400 shrink-0">
+                                            <Search className="w-4 h-4" />
+                                        </span>
+                                        <input
+                                            ref={partInputRef}
+                                            type="text"
+                                            value={partSearchQuery}
+                                            placeholder="Nhập tên hoặc mã linh kiện để tìm kiếm..."
+                                            aria-invalid={Boolean(partValidation.errors.sparePartProductId)}
+                                            aria-expanded={isPartDropdownOpen}
+                                            aria-autocomplete="list"
+                                            onFocus={() => setIsPartDropdownOpen(true)}
+                                            onBlur={() => {
+                                                window.setTimeout(() => {
+                                                    if (
+                                                        partPickerRef.current &&
+                                                        !partPickerRef.current.contains(document.activeElement)
+                                                    ) {
+                                                        partValidation.handleBlur('sparePartProductId', {
+                                                            sparePartProductId,
+                                                            sparePartQty,
+                                                        });
+                                                    }
+                                                }, 120);
+                                            }}
+                                            onChange={(e) => {
+                                                const nextVal = e.target.value;
+                                                setPartSearchQuery(nextVal);
+                                                setIsPartDropdownOpen(true);
+                                                if (selectedPartProduct) {
+                                                    setSelectedPartProduct(null);
+                                                    setSparePartProductId('');
+                                                }
+                                                if (partValidation.errors.sparePartProductId) {
+                                                    partValidation.clearFieldError('sparePartProductId');
+                                                }
+                                            }}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'ArrowDown') {
+                                                    e.preventDefault();
+                                                    if (!isPartDropdownOpen) {
+                                                        setIsPartDropdownOpen(true);
+                                                    } else if (partSearchResults.length > 0) {
+                                                        setHighlightedPartIdx((prev) =>
+                                                            (prev + 1) % partSearchResults.length
+                                                        );
+                                                    }
+                                                } else if (e.key === 'ArrowUp') {
+                                                    e.preventDefault();
+                                                    if (partSearchResults.length > 0) {
+                                                        setHighlightedPartIdx((prev) =>
+                                                            (prev - 1 + partSearchResults.length) %
+                                                            partSearchResults.length
+                                                        );
+                                                    }
+                                                } else if (e.key === 'Enter' && isPartDropdownOpen) {
+                                                    const target = partSearchResults[highlightedPartIdx];
+                                                    if (target) {
+                                                        e.preventDefault();
+                                                        handleSelectPartProduct(target);
+                                                    }
+                                                } else if (e.key === 'Escape' && isPartDropdownOpen) {
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                    setIsPartDropdownOpen(false);
+                                                }
+                                            }}
+                                            className="w-full px-2.5 py-2 font-sans text-sm text-slate-900 bg-transparent focus:outline-none placeholder:text-slate-400"
+                                        />
+                                        <div className="flex items-center pr-2.5 gap-1 shrink-0">
+                                            {isSearchingPart && (
+                                                <Loader2 className="w-4 h-4 text-blue-600 animate-spin" />
+                                            )}
+                                            {(partSearchQuery || selectedPartProduct) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={handleClearPartProduct}
+                                                    className="p-0.5 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                                                    title="Xóa tìm kiếm / chọn lại"
+                                                >
+                                                    <X className="w-3.5 h-3.5" />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {isPartDropdownOpen && (
+                                        <div
+                                            role="listbox"
+                                            className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white border border-slate-200 rounded-md shadow-lg max-h-60 overflow-y-auto p-1.5 space-y-0.5"
+                                        >
+                                            {isSearchingPart ? (
+                                                <div className="py-5 px-3 flex items-center justify-center gap-2 text-xs text-slate-500">
+                                                    <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                                                    <span>Đang tìm kiếm linh kiện...</span>
+                                                </div>
+                                            ) : !partSearchQuery.trim() ? (
+                                                <div className="py-5 px-3 text-center text-xs text-slate-400">
+                                                    Nhập tên hoặc mã SKU sản phẩm để tìm kiếm linh kiện trong kho
+                                                </div>
+                                            ) : hasSearchedPart && partSearchResults.length === 0 ? (
+                                                <div className="py-5 px-3 text-center text-xs text-slate-500">
+                                                    Không tìm thấy linh kiện phù hợp với từ khóa &ldquo;{partSearchQuery.trim()}&rdquo;
+                                                </div>
+                                            ) : (
+                                                partSearchResults.map((p, idx) => {
+                                                    const isSelected = String(p.id) === sparePartProductId;
+                                                    const isHighlighted = idx === highlightedPartIdx;
+                                                    return (
+                                                        <button
+                                                            key={p.id}
+                                                            type="button"
+                                                            role="option"
+                                                            aria-selected={isSelected}
+                                                            onMouseEnter={() => setHighlightedPartIdx(idx)}
+                                                            onMouseDown={(e) => {
+                                                                e.preventDefault();
+                                                                handleSelectPartProduct(p);
+                                                            }}
+                                                            className={`w-full text-left px-3 py-2 rounded-md transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                                                                isSelected
+                                                                    ? 'bg-blue-50 text-blue-700'
+                                                                    : isHighlighted
+                                                                      ? 'bg-slate-100 text-slate-900'
+                                                                      : 'text-slate-900 hover:bg-slate-50'
+                                                            }`}
+                                                        >
+                                                            <div className="min-w-0 flex-1">
+                                                                <div className="flex items-center gap-1.5 text-xs">
+                                                                    {p.code && (
+                                                                        <span className="font-mono font-semibold text-slate-600 shrink-0 tabular-nums">
+                                                                            [{p.code}]
+                                                                        </span>
+                                                                    )}
+                                                                    <span className="truncate font-medium">
+                                                                        {p.name}
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                            <div className="flex items-center gap-2 shrink-0">
+                                                                <span className="font-mono text-xs text-slate-600 tabular-nums">
+                                                                    {formatVND(p.price)}
+                                                                </span>
+                                                                {isSelected && (
+                                                                    <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                                                )}
+                                                            </div>
+                                                        </button>
+                                                    );
+                                                })
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                                {partValidation.errors.sparePartProductId && (
+                                    <p className="mt-1 text-xs text-red-600">
+                                        {partValidation.errors.sparePartProductId}
+                                    </p>
+                                )}
                             </div>
                             <div className="md:col-span-2">
                                 <AdminInput
@@ -785,12 +1082,12 @@ export default function TechnicalHandlingList() {
                                     className="font-mono tabular-nums"
                                 />
                             </div>
-                            <div className="md:col-span-2">
+                            <div className="md:col-span-2 md:pt-[26px]">
                                 <AdminButton
                                     variant="secondary"
                                     icon={<Plus className="w-3.5 h-3.5" />}
                                     onClick={handleAddPart}
-                                    isLoading={isAddingPart}
+                                    disabled={isSubmitting}
                                     className="w-full"
                                 >
                                     Thêm
@@ -798,23 +1095,77 @@ export default function TechnicalHandlingList() {
                             </div>
                         </div>
 
-                        {selectedRequest?.parts && selectedRequest.parts.length > 0 && (
+                        {((selectedRequest?.parts && selectedRequest.parts.length > 0) || pendingParts.length > 0) && (
                             <div className="mt-3 border border-slate-200 rounded-md overflow-hidden bg-white">
                                 <table className="w-full text-left text-sm">
                                     <thead className="bg-slate-50 text-slate-600 text-xs border-b border-slate-200">
                                         <tr>
                                             <th className="px-3 py-2 font-medium">Linh kiện</th>
                                             <th className="px-3 py-2 font-medium text-right">SL</th>
-                                            <th className="px-3 py-2 font-medium text-right">Serial</th>
+                                            <th className="px-3 py-2 font-medium text-right">Đơn giá</th>
+                                            <th className="px-3 py-2 font-medium text-right">Serial / Trạng thái</th>
+                                            <th className="px-3 py-2 font-medium text-right w-14">Xóa</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-200">
-                                        {selectedRequest.parts.map((p) => (
-                                            <tr key={p.id}>
-                                                <td className="px-3 py-2 font-medium text-slate-900">{p.productName}</td>
-                                                <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-900">{p.quantity}</td>
+                                        {selectedRequest?.parts?.map((p) => (
+                                            <tr key={`saved-${p.id}`}>
+                                                <td className="px-3 py-2 font-medium text-slate-900">
+                                                    <div>{p.productName}</div>
+                                                    {p.productCode && (
+                                                        <div className="text-[11px] font-mono text-slate-500 tabular-nums">
+                                                            {p.productCode}
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-900">
+                                                    {p.quantity}
+                                                </td>
+                                                <td className="px-3 py-2 text-right font-mono text-xs tabular-nums text-slate-700">
+                                                    {formatVND(p.unitCost)}
+                                                </td>
                                                 <td className="px-3 py-2 text-right font-mono text-xs text-slate-600 tabular-nums">
                                                     {p.serialNumbers?.join(', ') || 'Chưa gắn serial'}
+                                                </td>
+                                                <td className="px-3 py-2 text-right">
+                                                    <span className="text-[11px] text-slate-400">—</span>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                        {pendingParts.map((p) => (
+                                            <tr key={p.tempId} className="bg-blue-50/40">
+                                                <td className="px-3 py-2 font-medium text-slate-900">
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <span>{p.productName}</span>
+                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-100 text-blue-700">
+                                                            Chưa lưu
+                                                        </span>
+                                                    </div>
+                                                    {p.productCode && (
+                                                        <div className="text-[11px] font-mono text-slate-500 tabular-nums">
+                                                            {p.productCode}
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-900">
+                                                    {p.quantity}
+                                                </td>
+                                                <td className="px-3 py-2 text-right font-mono text-xs tabular-nums text-slate-700">
+                                                    {formatVND(p.unitCost)}
+                                                </td>
+                                                <td className="px-3 py-2 text-right text-xs text-blue-600">
+                                                    Chờ lưu phiếu
+                                                </td>
+                                                <td className="px-3 py-2 text-right">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRemovePendingPart(p.tempId)}
+                                                        disabled={isSubmitting}
+                                                        className="p-1 rounded text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                                                        title="Xóa linh kiện chưa lưu"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
                                                 </td>
                                             </tr>
                                         ))}

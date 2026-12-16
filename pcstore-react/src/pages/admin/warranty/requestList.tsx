@@ -23,6 +23,8 @@ import {
     Calendar,
     ArrowRight,
     Tag,
+    Loader2,
+    X,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import {
@@ -34,7 +36,6 @@ import {
     AdminModal,
     AdminModalFooter,
     AdminInput,
-    AdminSelect,
     AdminButton,
     AdminLabel,
     AdminTextarea,
@@ -78,11 +79,26 @@ export default function WarrantyRequestList() {
 
     // Create Form State
     const [warrantyCandidates, setWarrantyCandidates] = useState<ProductWarrantyItem[]>([]);
+    const [selectedWarranty, setSelectedWarranty] = useState<ProductWarrantyItem | null>(null);
     const [selectedWarrantyId, setSelectedWarrantyId] = useState<string>('');
+    const [warrantySearchQuery, setWarrantySearchQuery] = useState<string>('');
+    const [isSearchingWarranty, setIsSearchingWarranty] = useState<boolean>(false);
+    const [hasSearchedWarranty, setHasSearchedWarranty] = useState<boolean>(false);
+    const [isWarrantyDropdownOpen, setIsWarrantyDropdownOpen] = useState<boolean>(false);
+    const [highlightedWarrantyIdx, setHighlightedWarrantyIdx] = useState<number>(-1);
+    const warrantySearchSeqRef = useRef<number>(0);
+    const warrantyPickerRef = useRef<HTMLDivElement>(null);
+    const warrantyInputRef = useRef<HTMLInputElement>(null);
     const [issueDescription, setIssueDescription] = useState<string>('');
     const [intakeAccessories, setIntakeAccessories] = useState<string>('Thân máy, vỏ hộp, adapter');
     const [deviceCondition, setDeviceCondition] = useState<string>('Tem ốc nguyên vẹn, trầy nhẹ không đáng kể');
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+    const formatWarrantyOptionLabel = useCallback((w: ProductWarrantyItem) => {
+        const product = w.productName || 'Thiết bị';
+        const customer = w.customerName ? ` (Khách: ${w.customerName})` : '';
+        return `[${w.serialNumber}] - ${product}${customer}`;
+    }, []);
 
     // Copy helper
     const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -123,24 +139,111 @@ export default function WarrantyRequestList() {
         fetchRequests();
     }, [fetchRequests]);
 
-    // Fetch candidates when create modal opens
-    const handleOpenCreate = async () => {
-        try {
-            const res = await adminWarrantyService.getAllWarranties({ size: 100 });
-            setWarrantyCandidates(res.content || []);
-            setSelectedWarrantyId('');
-            setIssueDescription('');
-            setIntakeAccessories('Thân máy, vỏ hộp, phụ kiện theo máy');
-            setDeviceCondition('Ngoại quan đẹp, tem bảo hành niêm phong nguyên vẹn');
-            createValidation.resetErrors();
-            setIsCreateOpen(true);
-        } catch (err: any) {
-            addToast({
-                type: 'error',
-                title: 'Lỗi tải danh sách bảo hành',
-                message: err?.response?.data?.message || err?.message || 'Không thể tải danh sách bảo hành đã cấp.',
-            });
+    // Open create modal without pre-fetching all warranties
+    const handleOpenCreate = () => {
+        warrantySearchSeqRef.current += 1;
+        setWarrantyCandidates([]);
+        setSelectedWarranty(null);
+        setSelectedWarrantyId('');
+        setWarrantySearchQuery('');
+        setIsSearchingWarranty(false);
+        setHasSearchedWarranty(false);
+        setIsWarrantyDropdownOpen(false);
+        setHighlightedWarrantyIdx(-1);
+        setIssueDescription('');
+        setIntakeAccessories('Thân máy, vỏ hộp, phụ kiện theo máy');
+        setDeviceCondition('Ngoại quan đẹp, tem bảo hành niêm phong nguyên vẹn');
+        createValidation.resetErrors();
+        setIsCreateOpen(true);
+    };
+
+    // Debounced remote search for warranty devices (only queries when user enters a keyword)
+    useEffect(() => {
+        if (!isCreateOpen) return;
+
+        const trimmed = warrantySearchQuery.trim();
+        if (!trimmed) {
+            warrantySearchSeqRef.current += 1;
+            setWarrantyCandidates([]);
+            setIsSearchingWarranty(false);
+            setHasSearchedWarranty(false);
+            setHighlightedWarrantyIdx(-1);
+            return;
         }
+
+        // Skip querying again if the input text matches the already-selected warranty
+        if (selectedWarranty && trimmed === formatWarrantyOptionLabel(selectedWarranty)) {
+            setIsSearchingWarranty(false);
+            return;
+        }
+
+        const seq = ++warrantySearchSeqRef.current;
+        setIsSearchingWarranty(true);
+
+        const timer = window.setTimeout(async () => {
+            try {
+                const res = await adminWarrantyService.getAllWarranties({
+                    keyword: trimmed,
+                    page: 0,
+                    size: 20,
+                });
+                if (seq !== warrantySearchSeqRef.current) return;
+                const items = res.content || [];
+                setWarrantyCandidates(items);
+                setHasSearchedWarranty(true);
+                setHighlightedWarrantyIdx(items.length > 0 ? 0 : -1);
+            } catch (err: any) {
+                if (seq !== warrantySearchSeqRef.current) return;
+                setWarrantyCandidates([]);
+                setHasSearchedWarranty(true);
+                setHighlightedWarrantyIdx(-1);
+                addToast({
+                    type: 'error',
+                    title: 'Lỗi tìm kiếm thiết bị',
+                    message: err?.response?.data?.message || err?.message || 'Không thể tìm kiếm thiết bị bảo hành.',
+                });
+            } finally {
+                if (seq === warrantySearchSeqRef.current) {
+                    setIsSearchingWarranty(false);
+                }
+            }
+        }, 350);
+
+        return () => window.clearTimeout(timer);
+    }, [warrantySearchQuery, isCreateOpen, selectedWarranty, formatWarrantyOptionLabel, addToast]);
+
+    // Close warranty search dropdown on outside click
+    useEffect(() => {
+        if (!isWarrantyDropdownOpen) return;
+        const handleClickOutside = (event: MouseEvent) => {
+            if (warrantyPickerRef.current && !warrantyPickerRef.current.contains(event.target as Node)) {
+                setIsWarrantyDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [isWarrantyDropdownOpen]);
+
+    const handleSelectWarrantyCandidate = (item: ProductWarrantyItem) => {
+        setSelectedWarranty(item);
+        setSelectedWarrantyId(String(item.id));
+        setWarrantySearchQuery(formatWarrantyOptionLabel(item));
+        setIsWarrantyDropdownOpen(false);
+        setHighlightedWarrantyIdx(-1);
+        createValidation.clearFieldError('selectedWarrantyId');
+    };
+
+    const handleClearWarrantySelection = () => {
+        warrantySearchSeqRef.current += 1;
+        setSelectedWarranty(null);
+        setSelectedWarrantyId('');
+        setWarrantySearchQuery('');
+        setWarrantyCandidates([]);
+        setHasSearchedWarranty(false);
+        setIsSearchingWarranty(false);
+        setHighlightedWarrantyIdx(-1);
+        setIsWarrantyDropdownOpen(true);
+        warrantyInputRef.current?.focus();
     };
 
     const createFormRef = useRef<HTMLFormElement>(null);
@@ -162,7 +265,7 @@ export default function WarrantyRequestList() {
 
         setIsSubmitting(true);
         try {
-            const chosen = warrantyCandidates.find((w) => String(w.id) === selectedWarrantyId);
+            const chosen = selectedWarranty || warrantyCandidates.find((w) => String(w.id) === selectedWarrantyId);
             const input: WarrantyRequestCreateInput = {
                 warrantyId: Number(selectedWarrantyId),
                 customerId: chosen?.customerId || 1,
@@ -445,7 +548,7 @@ export default function WarrantyRequestList() {
         { id: 'technical', label: 'Tiến độ & Linh kiện', icon: Wrench },
     ];
 
-    const activeCandidate = warrantyCandidates.find((w) => String(w.id) === selectedWarrantyId);
+    const activeCandidate = selectedWarranty;
 
     return (
         <div className="space-y-5">
@@ -573,23 +676,194 @@ export default function WarrantyRequestList() {
             >
                 <div className="space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
-                        <div className="md:col-span-12">
+                        <div className="md:col-span-12" ref={warrantyPickerRef}>
                             <AdminLabel required>Chọn thiết bị / Số serial cần bảo hành</AdminLabel>
-                            <AdminSelect
-                                required
-                                placeholder="Chọn thiết bị / Số serial cần bảo hành..."
-                                value={selectedWarrantyId}
-                                error={createValidation.errors.selectedWarrantyId}
-                                onBlur={() => createValidation.handleBlur('selectedWarrantyId', { selectedWarrantyId, issueDescription })}
-                                onChange={(e) => {
-                                    createValidation.clearFieldError('selectedWarrantyId');
-                                    setSelectedWarrantyId(e.target.value);
-                                }}
-                                options={warrantyCandidates.map((w) => ({
-                                    label: `[${w.serialNumber}] - ${w.productName} (Khách: ${w.customerName})`,
-                                    value: String(w.id),
-                                }))}
-                            />
+                            <div className="relative">
+                                <div
+                                    className={`flex items-center rounded-md border bg-white transition-colors ${
+                                        createValidation.errors.selectedWarrantyId
+                                            ? 'border-red-500 ring-1 ring-red-500'
+                                            : isWarrantyDropdownOpen
+                                              ? 'border-blue-600 ring-1 ring-blue-600'
+                                              : 'border-slate-300 hover:border-slate-400'
+                                    }`}
+                                >
+                                    <span className="inline-flex items-center pl-3 text-slate-400 shrink-0">
+                                        <Search className="w-4 h-4" />
+                                    </span>
+                                    <input
+                                        ref={warrantyInputRef}
+                                        type="text"
+                                        value={warrantySearchQuery}
+                                        placeholder="Nhập số serial, tên sản phẩm, tên hoặc SĐT khách hàng để tìm..."
+                                        aria-invalid={Boolean(createValidation.errors.selectedWarrantyId)}
+                                        aria-expanded={isWarrantyDropdownOpen}
+                                        aria-autocomplete="list"
+                                        onFocus={() => setIsWarrantyDropdownOpen(true)}
+                                        onBlur={() => {
+                                            // Defer blur validation so clicking an option completes first
+                                            window.setTimeout(() => {
+                                                if (
+                                                    warrantyPickerRef.current &&
+                                                    !warrantyPickerRef.current.contains(document.activeElement)
+                                                ) {
+                                                    createValidation.handleBlur('selectedWarrantyId', {
+                                                        selectedWarrantyId,
+                                                        issueDescription,
+                                                    });
+                                                }
+                                            }, 120);
+                                        }}
+                                        onChange={(e) => {
+                                            const nextVal = e.target.value;
+                                            setWarrantySearchQuery(nextVal);
+                                            setIsWarrantyDropdownOpen(true);
+                                            if (selectedWarranty) {
+                                                setSelectedWarranty(null);
+                                                setSelectedWarrantyId('');
+                                            }
+                                            if (createValidation.errors.selectedWarrantyId) {
+                                                createValidation.clearFieldError('selectedWarrantyId');
+                                            }
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'ArrowDown') {
+                                                e.preventDefault();
+                                                if (!isWarrantyDropdownOpen) {
+                                                    setIsWarrantyDropdownOpen(true);
+                                                } else if (warrantyCandidates.length > 0) {
+                                                    setHighlightedWarrantyIdx((prev) =>
+                                                        (prev + 1) % warrantyCandidates.length
+                                                    );
+                                                }
+                                            } else if (e.key === 'ArrowUp') {
+                                                e.preventDefault();
+                                                if (warrantyCandidates.length > 0) {
+                                                    setHighlightedWarrantyIdx((prev) =>
+                                                        (prev - 1 + warrantyCandidates.length) %
+                                                        warrantyCandidates.length
+                                                    );
+                                                }
+                                            } else if (e.key === 'Enter' && isWarrantyDropdownOpen) {
+                                                const target = warrantyCandidates[highlightedWarrantyIdx];
+                                                if (target) {
+                                                    e.preventDefault();
+                                                    handleSelectWarrantyCandidate(target);
+                                                }
+                                            } else if (e.key === 'Escape' && isWarrantyDropdownOpen) {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                setIsWarrantyDropdownOpen(false);
+                                            }
+                                        }}
+                                        className="w-full px-2.5 py-2 font-sans text-sm text-slate-900 bg-transparent focus:outline-none placeholder:text-slate-400"
+                                    />
+                                    <div className="flex items-center pr-2.5 gap-1 shrink-0">
+                                        {isSearchingWarranty && (
+                                            <Loader2 className="w-4 h-4 text-blue-600 animate-spin" />
+                                        )}
+                                        {(warrantySearchQuery || selectedWarranty) && (
+                                            <button
+                                                type="button"
+                                                onClick={handleClearWarrantySelection}
+                                                className="p-0.5 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                                                title="Xóa tìm kiếm / chọn lại"
+                                            >
+                                                <X className="w-3.5 h-3.5" />
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {isWarrantyDropdownOpen && (
+                                    <div
+                                        role="listbox"
+                                        className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white border border-slate-200 rounded-md shadow-lg max-h-64 overflow-y-auto p-1.5 space-y-0.5"
+                                    >
+                                        {isSearchingWarranty ? (
+                                            <div className="py-6 px-3 flex items-center justify-center gap-2 text-xs text-slate-500">
+                                                <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                                                <span>Đang tìm kiếm thiết bị bảo hành...</span>
+                                            </div>
+                                        ) : !warrantySearchQuery.trim() ? (
+                                            <div className="py-5 px-3 text-center text-xs text-slate-400">
+                                                Nhập số serial, tên sản phẩm, tên hoặc SĐT khách hàng để tìm thiết bị
+                                            </div>
+                                        ) : hasSearchedWarranty && warrantyCandidates.length === 0 ? (
+                                            <div className="py-6 px-3 text-center text-xs text-slate-500">
+                                                Không tìm thấy thiết bị bảo hành phù hợp với từ khóa &ldquo;{warrantySearchQuery.trim()}&rdquo;
+                                            </div>
+                                        ) : (
+                                            warrantyCandidates.map((w, idx) => {
+                                                const isSelected = String(w.id) === selectedWarrantyId;
+                                                const isHighlighted = idx === highlightedWarrantyIdx;
+                                                return (
+                                                    <button
+                                                        key={w.id}
+                                                        type="button"
+                                                        role="option"
+                                                        aria-selected={isSelected}
+                                                        onMouseEnter={() => setHighlightedWarrantyIdx(idx)}
+                                                        onMouseDown={(e) => {
+                                                            e.preventDefault();
+                                                            handleSelectWarrantyCandidate(w);
+                                                        }}
+                                                        className={`w-full text-left px-3 py-2 rounded-md transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                                                            isSelected
+                                                                ? 'bg-blue-50 text-blue-700'
+                                                                : isHighlighted
+                                                                  ? 'bg-slate-100 text-slate-900'
+                                                                  : 'text-slate-900 hover:bg-slate-50'
+                                                        }`}
+                                                    >
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="flex items-center gap-1.5 text-xs">
+                                                                <span className="font-mono font-semibold text-slate-900 shrink-0 tabular-nums">
+                                                                    [{w.serialNumber}]
+                                                                </span>
+                                                                <span className="truncate font-medium">
+                                                                    {w.productName || 'Thiết bị'}
+                                                                </span>
+                                                            </div>
+                                                            <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-500 truncate">
+                                                                <span className="truncate">
+                                                                    Khách: {w.customerName || '—'}
+                                                                </span>
+                                                                {w.customerPhone && (
+                                                                    <span className="font-mono tabular-nums shrink-0">
+                                                                        · {w.customerPhone}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                        <div className="flex items-center gap-2 shrink-0">
+                                                            <span
+                                                                className={`text-[11px] font-medium tabular-nums ${
+                                                                    w.remainingDays > 0
+                                                                        ? 'text-emerald-700'
+                                                                        : 'text-rose-600'
+                                                                }`}
+                                                            >
+                                                                {w.remainingDays > 0
+                                                                    ? `Còn ${w.remainingDays} ngày`
+                                                                    : 'Hết hạn'}
+                                                            </span>
+                                                            {isSelected && (
+                                                                <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                                            )}
+                                                        </div>
+                                                    </button>
+                                                );
+                                            })
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                            {createValidation.errors.selectedWarrantyId && (
+                                <p className="mt-1 text-xs text-red-600">
+                                    {createValidation.errors.selectedWarrantyId}
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -616,7 +890,7 @@ export default function WarrantyRequestList() {
                                     {activeCandidate.remainingDays} ngày
                                 </div>
                                 <div className="text-[11px] text-slate-500 tabular-nums">
-                                    Hết hạn: {activeCandidate.endDate.slice(0, 10)}
+                                    Hết hạn: {activeCandidate.endDate ? activeCandidate.endDate.slice(0, 10) : '—'}
                                 </div>
                             </div>
                             <div>

@@ -10,7 +10,7 @@ export type MiningDataOrigin = 'REAL' | 'DEMO_BENCHMARK';
 
 export type SequenceGranularity = 'CATEGORY' | 'PRODUCT';
 
-export type MiningRunStatus = 'RUNNING' | 'SUCCESS' | 'FAILED' | 'SKIPPED' | string;
+export type MiningRunStatus = 'RUNNING' | 'SUCCESS' | 'FAILED' | 'SKIPPED_INSUFFICIENT_DATA' | string;
 
 export interface MiningRunRequest {
   modelType: MiningModelType;

@@ -8,6 +8,7 @@ import {
   ChevronRight,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   RotateCcw,
 } from 'lucide-react';
 import {
@@ -60,6 +61,27 @@ const MODEL_LABELS: Record<MiningModelType, string> = {
   RFM_CLUSTERING: 'Phân cụm RFM',
 };
 
+const RCM_SYNCED_MODELS: ReadonlySet<MiningModelType> = new Set([
+  'PRODUCT_CLUSTERING',
+  'ASSOCIATION_RULE',
+]);
+
+const RUN_STATUS_META: Record<string, { label: string; dot: string }> = {
+  SUCCESS: { label: 'Thành công', dot: 'bg-emerald-600' },
+  RUNNING: { label: 'Đang chạy', dot: 'bg-blue-600' },
+  SKIPPED_INSUFFICIENT_DATA: { label: 'Chưa đủ dữ liệu', dot: 'bg-amber-500' },
+  FAILED: { label: 'Thất bại', dot: 'bg-red-600' },
+};
+
+function useDebouncedValue<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState<T>(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
 const CLUSTER_DOTS = ['bg-blue-600', 'bg-emerald-600', 'bg-amber-500', 'bg-slate-600'];
 
 const formatDateTime = (iso?: string | null): string => formatDateTimeUtil(iso, '---');
@@ -83,7 +105,9 @@ function TableSkeleton({ cols, rows = 5 }: { cols: number; rows?: number }) {
 export default function DataMiningPage() {
   const [activeTab, setActiveTab] = useState<MiningTabId>('PRODUCT_CLUSTERING');
   const [loading, setLoading] = useState<boolean>(true);
-  const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [loadingRules, setLoadingRules] = useState<boolean>(false);
+  const [loadingRuns, setLoadingRuns] = useState<boolean>(false);
+  const [notice, setNotice] = useState<{ type: 'success' | 'warning' | 'error'; text: string } | null>(null);
 
   // Core data from BE (strictly no mock data)
   const [productClusters, setProductClusters] = useState<ProductClusterSummaryResponse | null>(null);
@@ -93,69 +117,114 @@ export default function DataMiningPage() {
   const [patterns, setPatterns] = useState<SequentialPatternResponse[]>([]);
   const [rfmSummary, setRfmSummary] = useState<CustomerClusterSummaryResponse | null>(null);
   const [runs, setRuns] = useState<MiningRunResponse[]>([]);
+  const [activeRunMeta, setActiveRunMeta] = useState<Partial<Record<MiningModelType, MiningRunResponse>>>({});
   const [rcmStatus, setRcmStatus] = useState<RecommendationModelInfoResponse | null>(null);
 
   // Filter & Parameter states
   const [productClusterFilterId, setProductClusterFilterId] = useState<number | undefined>(undefined);
   const [productKeyword, setProductKeyword] = useState<string>('');
+  const debouncedProductKeyword = useDebouncedValue(productKeyword, 300);
   const [productPage, setProductPage] = useState<number>(0);
 
   const [ruleMinLift, setRuleMinLift] = useState<string>('');
   const [ruleMinConf, setRuleMinConf] = useState<string>('');
+  const debouncedRuleMinLift = useDebouncedValue(ruleMinLift, 300);
+  const debouncedRuleMinConf = useDebouncedValue(ruleMinConf, 300);
 
   const [rfmClusterFilterId, setRfmClusterFilterId] = useState<number | 'ALL'>('ALL');
 
   const [registryModelFilter, setRegistryModelFilter] = useState<MiningModelType | 'ALL'>('ALL');
   const [registryOriginFilter, setRegistryOriginFilter] = useState<MiningDataOrigin | 'ALL'>('ALL');
 
-  // Run execution parameters
-  const [runOrigin, setRunOrigin] = useState<MiningDataOrigin>('REAL');
-  const [runK, setRunK] = useState<number>(4);
-  const [runMinSupport, setRunMinSupport] = useState<number>(0.025);
-  const [runMinConfidence, setRunMinConfidence] = useState<number>(0.3);
-  const [runMinLift, setRunMinLift] = useState<number>(1.2);
-  const [runGranularity, setRunGranularity] = useState<SequenceGranularity>('CATEGORY');
+  // Run execution parameters — tách riêng theo từng thuật toán để không xung đột tham số
+  const [prodK, setProdK] = useState<number>(4);
+
+  const [assocOrigin, setAssocOrigin] = useState<MiningDataOrigin>('REAL');
+  const [assocMinSupport, setAssocMinSupport] = useState<number>(0.025);
+  const [assocMinConfidence, setAssocMinConfidence] = useState<number>(0.3);
+  const [assocMinLift, setAssocMinLift] = useState<number>(1.2);
+
+  const [seqOrigin, setSeqOrigin] = useState<MiningDataOrigin>('REAL');
+  const [seqGranularity, setSeqGranularity] = useState<SequenceGranularity>('CATEGORY');
+  const [seqMinSupport, setSeqMinSupport] = useState<number>(0.15);
+
+  const [rfmOrigin, setRfmOrigin] = useState<MiningDataOrigin>('REAL');
+  const [rfmK, setRfmK] = useState<number>(4);
+
   const [runningModel, setRunningModel] = useState<MiningModelType | null>(null);
   const [activatingRunId, setActivatingRunId] = useState<number | null>(null);
   const [refreshingRcm, setRefreshingRcm] = useState<boolean>(false);
 
-  const loadAll = useCallback(async () => {
+  const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
-      const [prodRes, rulesRes, patRes, rfmRes, runsRes, rcmRes] = await Promise.allSettled([
+      const [prodRes, patRes, rfmRes, allRunsRes, rcmRes] = await Promise.allSettled([
         adminMiningService.getProductClusters(),
-        adminMiningService.getAssociationRules({
-          minLift: ruleMinLift ? Number(ruleMinLift) : undefined,
-          minConfidence: ruleMinConf ? Number(ruleMinConf) : undefined,
-          limit: 50,
-        }),
         adminMiningService.getSequentialPatterns({ limit: 50 }),
         adminMiningService.getCustomerClustersSummary(),
-        adminMiningService.listRuns({
-          modelType: registryModelFilter === 'ALL' ? undefined : registryModelFilter,
-          dataOrigin: registryOriginFilter === 'ALL' ? undefined : registryOriginFilter,
-          limit: 30,
-        }),
+        adminMiningService.listRuns({ limit: 50 }),
         recommendationService.getModelStatus(),
       ]);
 
       setProductClusters(prodRes.status === 'fulfilled' ? prodRes.value : null);
-      setRules(rulesRes.status === 'fulfilled' && Array.isArray(rulesRes.value) ? rulesRes.value : []);
       setPatterns(patRes.status === 'fulfilled' && Array.isArray(patRes.value) ? patRes.value : []);
       setRfmSummary(rfmRes.status === 'fulfilled' ? rfmRes.value : null);
-      setRuns(runsRes.status === 'fulfilled' && Array.isArray(runsRes.value) ? runsRes.value : []);
       setRcmStatus(rcmRes.status === 'fulfilled' ? rcmRes.value : null);
+
+      if (allRunsRes.status === 'fulfilled' && Array.isArray(allRunsRes.value)) {
+        const activeMap: Partial<Record<MiningModelType, MiningRunResponse>> = {};
+        for (const r of allRunsRes.value) {
+          if (r.active && !activeMap[r.modelType]) {
+            activeMap[r.modelType] = r;
+          }
+        }
+        setActiveRunMeta(activeMap);
+      }
     } finally {
       setLoading(false);
     }
-  }, [ruleMinLift, ruleMinConf, registryModelFilter, registryOriginFilter]);
+  }, []);
+
+  const loadRules = useCallback(async () => {
+    setLoadingRules(true);
+    try {
+      const parsedLift = debouncedRuleMinLift.trim() ? Number(debouncedRuleMinLift) : undefined;
+      const parsedConf = debouncedRuleMinConf.trim() ? Number(debouncedRuleMinConf) : undefined;
+      const res = await adminMiningService.getAssociationRules({
+        minLift: parsedLift !== undefined && Number.isFinite(parsedLift) ? parsedLift : undefined,
+        minConfidence: parsedConf !== undefined && Number.isFinite(parsedConf) ? parsedConf : undefined,
+        limit: 50,
+      });
+      setRules(Array.isArray(res) ? res : []);
+    } catch {
+      setRules([]);
+    } finally {
+      setLoadingRules(false);
+    }
+  }, [debouncedRuleMinLift, debouncedRuleMinConf]);
+
+  const loadRuns = useCallback(async () => {
+    setLoadingRuns(true);
+    try {
+      const res = await adminMiningService.listRuns({
+        modelType: registryModelFilter === 'ALL' ? undefined : registryModelFilter,
+        dataOrigin: registryOriginFilter === 'ALL' ? undefined : registryOriginFilter,
+        limit: 30,
+      });
+      setRuns(Array.isArray(res) ? res : []);
+    } catch {
+      setRuns([]);
+    } finally {
+      setLoadingRuns(false);
+    }
+  }, [registryModelFilter, registryOriginFilter]);
 
   const loadProductClusterItems = useCallback(async () => {
     setLoadingProductItems(true);
     try {
       const res = await adminMiningService.getProductClusterItems({
         clusterId: productClusterFilterId,
-        keyword: productKeyword.trim() || undefined,
+        keyword: debouncedProductKeyword.trim() || undefined,
         page: productPage,
         size: 10,
       });
@@ -165,11 +234,23 @@ export default function DataMiningPage() {
     } finally {
       setLoadingProductItems(false);
     }
-  }, [productClusterFilterId, productKeyword, productPage]);
+  }, [productClusterFilterId, debouncedProductKeyword, productPage]);
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([loadOverview(), loadRules(), loadRuns(), loadProductClusterItems()]);
+  }, [loadOverview, loadRules, loadRuns, loadProductClusterItems]);
 
   useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+    loadOverview();
+  }, [loadOverview]);
+
+  useEffect(() => {
+    loadRules();
+  }, [loadRules]);
+
+  useEffect(() => {
+    loadRuns();
+  }, [loadRuns]);
 
   useEffect(() => {
     loadProductClusterItems();
@@ -179,24 +260,53 @@ export default function DataMiningPage() {
     setRunningModel(modelType);
     setNotice(null);
     try {
-      const res = await adminMiningService.runMining({
-        modelType,
-        dataOrigin: modelType === 'PRODUCT_CLUSTERING' ? 'REAL' : runOrigin,
-        k: modelType === 'PRODUCT_CLUSTERING' || modelType === 'RFM_CLUSTERING' ? runK : undefined,
-        minSupport:
-          modelType === 'ASSOCIATION_RULE' || modelType === 'SEQUENTIAL_PATTERN'
-            ? runMinSupport
-            : undefined,
-        minConfidence: modelType === 'ASSOCIATION_RULE' ? runMinConfidence : undefined,
-        minLift: modelType === 'ASSOCIATION_RULE' ? runMinLift : undefined,
-        granularity: modelType === 'SEQUENTIAL_PATTERN' ? runGranularity : undefined,
-        activateOnSuccess: true,
-      });
+      const payload =
+        modelType === 'PRODUCT_CLUSTERING'
+          ? {
+              modelType,
+              dataOrigin: 'REAL' as MiningDataOrigin,
+              k: prodK,
+              activateOnSuccess: true,
+            }
+          : modelType === 'ASSOCIATION_RULE'
+            ? {
+                modelType,
+                dataOrigin: assocOrigin,
+                minSupport: assocMinSupport,
+                minConfidence: assocMinConfidence,
+                minLift: assocMinLift,
+                activateOnSuccess: true,
+              }
+            : modelType === 'SEQUENTIAL_PATTERN'
+              ? {
+                  modelType,
+                  dataOrigin: seqOrigin,
+                  granularity: seqGranularity,
+                  minSupport: seqMinSupport,
+                  activateOnSuccess: true,
+                }
+              : {
+                  modelType,
+                  dataOrigin: rfmOrigin,
+                  k: rfmK,
+                  activateOnSuccess: true,
+                };
+
+      const res = await adminMiningService.runMining(payload);
+      const statusUpper = String(res.status).toUpperCase();
+      const statusMeta = RUN_STATUS_META[statusUpper];
+      const noticeType: 'success' | 'warning' | 'error' =
+        statusUpper === 'SUCCESS'
+          ? 'success'
+          : statusUpper === 'FAILED'
+            ? 'error'
+            : 'warning';
+
       setNotice({
-        type: 'success',
-        text: `Đã chạy ${MODEL_LABELS[modelType]} (Run #${res.id} · ${res.status}): ${formatNumber(res.recordCount)} bản ghi${res.note ? ` — ${res.note}` : ''}`,
+        type: noticeType,
+        text: `Đã chạy ${MODEL_LABELS[modelType]} (Run #${res.id} · ${statusMeta?.label ?? res.status}): ${formatNumber(res.recordCount)} bản ghi${res.note ? ` — ${res.note}` : ''}`,
       });
-      await Promise.all([loadAll(), loadProductClusterItems()]);
+      await refreshAll();
     } catch (err: any) {
       setNotice({
         type: 'error',
@@ -212,11 +322,14 @@ export default function DataMiningPage() {
     setNotice(null);
     try {
       const res = await adminMiningService.activateRun(runId);
+      const syncsRcm = RCM_SYNCED_MODELS.has(res.modelType);
       setNotice({
         type: 'success',
-        text: `Đã kích hoạt Run #${res.id} (${MODEL_LABELS[res.modelType]}) làm phiên bản active và đồng bộ cache gợi ý.`,
+        text: syncsRcm
+          ? `Đã kích hoạt Run #${res.id} (${MODEL_LABELS[res.modelType]}) làm phiên bản active và tự động đồng bộ cache gợi ý.`
+          : `Đã kích hoạt Run #${res.id} (${MODEL_LABELS[res.modelType]}) làm phiên bản active (chỉ dùng cho phân tích quản trị, không ảnh hưởng cache gợi ý).`,
       });
-      await Promise.all([loadAll(), loadProductClusterItems()]);
+      await refreshAll();
     } catch (err: any) {
       setNotice({
         type: 'error',
@@ -290,10 +403,7 @@ export default function DataMiningPage() {
 
         <button
           type="button"
-          onClick={() => {
-            loadAll();
-            loadProductClusterItems();
-          }}
+          onClick={refreshAll}
           disabled={loading}
           className="inline-flex items-center gap-1.5 h-8 px-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-medium transition-colors disabled:opacity-50 self-start sm:self-auto cursor-pointer"
         >
@@ -305,19 +415,23 @@ export default function DataMiningPage() {
       {/* ==================== INLINE FEEDBACK BANNER ==================== */}
       {notice && (
         <div
-          className={`px-4 py-2.5 rounded-md border text-xs flex items-center justify-between gap-2 ${
+          className={`px-4 py-2.5 rounded-md border text-xs flex items-start justify-between gap-3 ${
             notice.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-red-50 border-red-200 text-red-700'
+              : notice.type === 'warning'
+                ? 'bg-amber-50 border-amber-200 text-amber-800'
+                : 'bg-red-50 border-red-200 text-red-700'
           }`}
         >
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-start gap-2 min-w-0">
             {notice.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            ) : notice.type === 'warning' ? (
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             ) : (
-              <AlertCircle className="w-4 h-4 shrink-0" />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             )}
-            <span className="truncate">{notice.text}</span>
+            <span className="break-words">{notice.text}</span>
           </div>
           <button
             type="button"
@@ -345,19 +459,25 @@ export default function DataMiningPage() {
         <div className="p-4 flex flex-col justify-between gap-1 tabular-nums">
           <span className="text-xs font-medium text-slate-500">Luật mua kèm (FP-Growth)</span>
           <p className="text-2xl font-semibold text-slate-900 tracking-tight">
-            {formatNumber(rules.length)}
+            {formatNumber(activeRunMeta.ASSOCIATION_RULE?.recordCount ?? rules.length)}
           </p>
           <span className="text-xs text-slate-500">
-            Active rules · Origin {rcmStatus?.miningRuleOrigin || '---'}
+            {activeRunMeta.ASSOCIATION_RULE
+              ? `Active (${activeRunMeta.ASSOCIATION_RULE.dataOrigin}) · Gợi ý: ${rcmStatus?.miningRuleOrigin || 'NONE'}`
+              : `Chưa có phiên active · Gợi ý: ${rcmStatus?.miningRuleOrigin || 'NONE'}`}
           </span>
         </div>
 
         <div className="p-4 flex flex-col justify-between gap-1 tabular-nums">
           <span className="text-xs font-medium text-slate-500">Chuỗi hành vi (PrefixSpan)</span>
           <p className="text-2xl font-semibold text-slate-900 tracking-tight">
-            {formatNumber(patterns.length)}
+            {formatNumber(activeRunMeta.SEQUENTIAL_PATTERN?.recordCount ?? patterns.length)}
           </p>
-          <span className="text-xs text-slate-500">Mẫu hành trình mua nối tiếp</span>
+          <span className="text-xs text-slate-500">
+            {activeRunMeta.SEQUENTIAL_PATTERN
+              ? `Mẫu hành trình (${activeRunMeta.SEQUENTIAL_PATTERN.dataOrigin})`
+              : 'Mẫu hành trình mua nối tiếp'}
+          </span>
         </div>
 
         <div className="p-4 flex flex-col justify-between gap-1 tabular-nums">
@@ -430,8 +550,8 @@ export default function DataMiningPage() {
                     type="number"
                     min={2}
                     max={10}
-                    value={runK}
-                    onChange={(e) => setRunK(Math.min(10, Math.max(2, Number(e.target.value) || 4)))}
+                    value={prodK}
+                    onChange={(e) => setProdK(Math.min(10, Math.max(2, Number(e.target.value) || 4)))}
                     className="w-14 h-8 px-2 bg-white border border-slate-200 rounded-md text-xs text-slate-900 tabular-nums text-right focus:outline-none focus:border-blue-600"
                   />
                 </label>
@@ -686,8 +806,8 @@ export default function DataMiningPage() {
 
               <div className="flex flex-wrap items-center gap-2">
                 <select
-                  value={runOrigin}
-                  onChange={(e) => setRunOrigin(e.target.value as MiningDataOrigin)}
+                  value={assocOrigin}
+                  onChange={(e) => setAssocOrigin(e.target.value as MiningDataOrigin)}
                   aria-label="Nguồn dữ liệu"
                   className="h-8 px-2.5 bg-white border border-slate-200 rounded-md text-xs text-slate-700"
                 >
@@ -701,8 +821,8 @@ export default function DataMiningPage() {
                     step="0.005"
                     min={0.001}
                     max={1}
-                    value={runMinSupport}
-                    onChange={(e) => setRunMinSupport(Number(e.target.value) || 0.025)}
+                    value={assocMinSupport}
+                    onChange={(e) => setAssocMinSupport(Number(e.target.value) || 0.025)}
                     className="w-16 h-8 px-2 bg-white border border-slate-200 rounded-md text-xs tabular-nums text-right"
                   />
                 </label>
@@ -713,8 +833,8 @@ export default function DataMiningPage() {
                     step="0.05"
                     min={0.05}
                     max={1}
-                    value={runMinConfidence}
-                    onChange={(e) => setRunMinConfidence(Number(e.target.value) || 0.3)}
+                    value={assocMinConfidence}
+                    onChange={(e) => setAssocMinConfidence(Number(e.target.value) || 0.3)}
                     className="w-16 h-8 px-2 bg-white border border-slate-200 rounded-md text-xs tabular-nums text-right"
                   />
                 </label>
@@ -724,8 +844,8 @@ export default function DataMiningPage() {
                     type="number"
                     step="0.1"
                     min={0.5}
-                    value={runMinLift}
-                    onChange={(e) => setRunMinLift(Number(e.target.value) || 1.2)}
+                    value={assocMinLift}
+                    onChange={(e) => setAssocMinLift(Number(e.target.value) || 1.2)}
                     className="w-16 h-8 px-2 bg-white border border-slate-200 rounded-md text-xs tabular-nums text-right"
                   />
                 </label>
@@ -740,6 +860,16 @@ export default function DataMiningPage() {
                 </button>
               </div>
             </div>
+
+            {activeRunMeta.ASSOCIATION_RULE?.dataOrigin === 'DEMO_BENCHMARK' &&
+              (rcmStatus?.activeMiningRules ?? 0) === 0 && (
+                <div className="px-3.5 py-2 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>
+                    Phiên active hiện tại thuộc nguồn <strong>DEMO_BENCHMARK</strong>. Hệ thống gợi ý đang ở chế độ bảo vệ dữ liệu thật nên chỉ nạp luật nguồn <strong>REAL</strong> (trừ khi bật <code>app.recommendation.use-demo-mining-rules=true</code> ở BE).
+                  </span>
+                </div>
+              )}
 
             {/* Query Filter Bar */}
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -792,7 +922,7 @@ export default function DataMiningPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-800">
-                    {loading ? (
+                    {loadingRules ? (
                       <TableSkeleton cols={7} rows={5} />
                     ) : rules.length > 0 ? (
                       rules.map((rule, idx) => (
@@ -866,8 +996,8 @@ export default function DataMiningPage() {
 
               <div className="flex flex-wrap items-center gap-2">
                 <select
-                  value={runOrigin}
-                  onChange={(e) => setRunOrigin(e.target.value as MiningDataOrigin)}
+                  value={seqOrigin}
+                  onChange={(e) => setSeqOrigin(e.target.value as MiningDataOrigin)}
                   aria-label="Nguồn dữ liệu PrefixSpan"
                   className="h-8 px-2.5 bg-white border border-slate-200 rounded-md text-xs text-slate-700"
                 >
@@ -875,8 +1005,12 @@ export default function DataMiningPage() {
                   <option value="DEMO_BENCHMARK">DEMO_BENCHMARK</option>
                 </select>
                 <select
-                  value={runGranularity}
-                  onChange={(e) => setRunGranularity(e.target.value as SequenceGranularity)}
+                  value={seqGranularity}
+                  onChange={(e) => {
+                    const nextGran = e.target.value as SequenceGranularity;
+                    setSeqGranularity(nextGran);
+                    setSeqMinSupport(nextGran === 'CATEGORY' ? 0.15 : 0.08);
+                  }}
                   aria-label="Cấp độ chuỗi"
                   className="h-8 px-2.5 bg-white border border-slate-200 rounded-md text-xs text-slate-700"
                 >
@@ -890,8 +1024,10 @@ export default function DataMiningPage() {
                     step="0.01"
                     min={0.01}
                     max={1}
-                    value={runMinSupport}
-                    onChange={(e) => setRunMinSupport(Number(e.target.value) || 0.05)}
+                    value={seqMinSupport}
+                    onChange={(e) =>
+                      setSeqMinSupport(Number(e.target.value) || (seqGranularity === 'CATEGORY' ? 0.15 : 0.08))
+                    }
                     className="w-16 h-8 px-2 bg-white border border-slate-200 rounded-md text-xs tabular-nums text-right"
                   />
                 </label>
@@ -986,8 +1122,8 @@ export default function DataMiningPage() {
 
               <div className="flex flex-wrap items-center gap-2">
                 <select
-                  value={runOrigin}
-                  onChange={(e) => setRunOrigin(e.target.value as MiningDataOrigin)}
+                  value={rfmOrigin}
+                  onChange={(e) => setRfmOrigin(e.target.value as MiningDataOrigin)}
                   aria-label="Nguồn dữ liệu RFM"
                   className="h-8 px-2.5 bg-white border border-slate-200 rounded-md text-xs text-slate-700"
                 >
@@ -1000,8 +1136,8 @@ export default function DataMiningPage() {
                     type="number"
                     min={2}
                     max={10}
-                    value={runK}
-                    onChange={(e) => setRunK(Math.min(10, Math.max(2, Number(e.target.value) || 4)))}
+                    value={rfmK}
+                    onChange={(e) => setRfmK(Math.min(10, Math.max(2, Number(e.target.value) || 4)))}
                     className="w-14 h-8 px-2 bg-white border border-slate-200 rounded-md text-xs tabular-nums text-right"
                   />
                 </label>
@@ -1190,7 +1326,9 @@ export default function DataMiningPage() {
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
                     Cập nhật lần cuối: {formatDateTime(rcmStatus?.lastBuiltAt)} · Thời gian build:{' '}
-                    {rcmStatus?.buildTimeMs !== undefined ? `${rcmStatus.buildTimeMs}ms` : '---'}
+                    {rcmStatus?.buildTimeMs !== undefined ? `${rcmStatus.buildTimeMs}ms` : '---'} · Nguồn luật:{' '}
+                    <strong className="text-slate-700">{rcmStatus?.miningRuleOrigin || 'NONE'}</strong> ·{' '}
+                    {rcmStatus?.excludeSeedOrders === false ? 'Gồm đơn seed' : 'Tách bỏ đơn seed'}
                   </p>
                 </div>
 
@@ -1205,7 +1343,7 @@ export default function DataMiningPage() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 text-xs tabular-nums">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 text-xs tabular-nums">
                 <div className="p-3">
                   <div className="text-slate-500">SP đã lập chỉ mục</div>
                   <div className="text-base font-semibold text-slate-900 mt-0.5">
@@ -1219,13 +1357,19 @@ export default function DataMiningPage() {
                   </div>
                 </div>
                 <div className="p-3">
+                  <div className="text-slate-500">SP đã gắn cụm</div>
+                  <div className="text-base font-semibold text-blue-700 mt-0.5">
+                    {formatNumber(rcmStatus?.activeProductClusters)}
+                  </div>
+                </div>
+                <div className="p-3">
                   <div className="text-slate-500">Cặp mua kèm</div>
                   <div className="text-base font-semibold text-slate-900 mt-0.5">
                     {formatNumber(rcmStatus?.coPurchasePairs)}
                   </div>
                 </div>
                 <div className="p-3">
-                  <div className="text-slate-500">Luật Mining active</div>
+                  <div className="text-slate-500">Luật Mining nạp</div>
                   <div className="text-base font-semibold text-blue-700 mt-0.5">
                     {formatNumber(rcmStatus?.activeMiningRules)}
                   </div>
@@ -1255,7 +1399,7 @@ export default function DataMiningPage() {
                     Lịch sử phiên chạy &amp; Kích hoạt (Zero-Downtime Rollback)
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Kích hoạt lại bất kỳ phiên chạy thành công nào để áp dụng ngay vào hệ thống gợi ý.
+                    Kích hoạt lại phiên chạy thành công bất kỳ. Riêng <strong>Phân cụm sản phẩm</strong> và <strong>Luật mua kèm</strong> sẽ tự động đồng bộ cache sang Recommendation Engine.
                   </p>
                 </div>
 
@@ -1299,19 +1443,31 @@ export default function DataMiningPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-800">
-                    {loading ? (
+                    {loadingRuns ? (
                       <TableSkeleton cols={7} rows={5} />
                     ) : runs.length > 0 ? (
                       runs.map((run) => {
-                        const isSuccess = String(run.status).toUpperCase() === 'SUCCESS';
+                        const statusUpper = String(run.status).toUpperCase();
+                        const isSuccess = statusUpper === 'SUCCESS';
+                        const statusMeta = RUN_STATUS_META[statusUpper] ?? {
+                          label: run.status,
+                          dot: 'bg-slate-400',
+                        };
                         return (
                           <tr key={run.id} className="hover:bg-slate-50/80">
                             <td className="py-2.5 px-4 font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                               #{run.id}
                             </td>
                             <td className="py-2.5 px-4">
-                              <div className="font-medium text-slate-900">
-                                {MODEL_LABELS[run.modelType] || run.modelType}
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-medium text-slate-900">
+                                  {MODEL_LABELS[run.modelType] || run.modelType}
+                                </span>
+                                {RCM_SYNCED_MODELS.has(run.modelType) && (
+                                  <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-medium">
+                                    Đồng bộ gợi ý
+                                  </span>
+                                )}
                               </div>
                               <div className="text-[11px] text-slate-500">{run.algorithmName}</div>
                             </td>
@@ -1323,20 +1479,21 @@ export default function DataMiningPage() {
                             <td className="py-2.5 px-4 text-right tabular-nums font-medium">
                               {formatNumber(run.recordCount)}
                             </td>
-                            <td className="py-2.5 px-4 whitespace-nowrap">
-                              <div className="flex items-center gap-1.5">
-                                <span
-                                  className={`w-1.5 h-1.5 rounded-full ${
-                                    isSuccess ? 'bg-emerald-600' : 'bg-amber-500'
-                                  }`}
-                                />
-                                <span className="font-medium text-slate-700">{run.status}</span>
+                            <td className="py-2.5 px-4">
+                              <div className="flex items-center gap-1.5 whitespace-nowrap">
+                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusMeta.dot}`} />
+                                <span className="font-medium text-slate-700">{statusMeta.label}</span>
                                 {run.active && (
                                   <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
                                     ACTIVE
                                   </span>
                                 )}
                               </div>
+                              {run.note && (
+                                <div className="text-[11px] text-slate-500 mt-0.5 max-w-[280px] break-words">
+                                  {run.note}
+                                </div>
+                              )}
                             </td>
                             <td className="py-2.5 px-4 text-slate-600 tabular-nums whitespace-nowrap">
                               {formatDateTime(run.finishedAt || run.startedAt)}

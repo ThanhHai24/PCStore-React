@@ -134,11 +134,6 @@ export const Login: React.FC = () => {
                         required
                         htmlFor="login-password"
                         error={validation.errors.loginPassword}
-                        action={
-                            <Link to="/forgot-password" className="text-xs text-blue-600 font-medium hover:underline">
-                                Quên mật khẩu?
-                            </Link>
-                        }
                     >
                         <div className="relative">
                             <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
@@ -166,6 +161,12 @@ export const Login: React.FC = () => {
                             </button>
                         </div>
                     </FormField>
+
+                    <div className="flex justify-end -mt-2">
+                        <Link to="/forgot-password" className="text-xs text-blue-600 font-medium hover:underline">
+                            Quên mật khẩu?
+                        </Link>
+                    </div>
 
                     <button
                         type="submit"

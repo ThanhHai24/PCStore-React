@@ -60,6 +60,7 @@ import { FULFILLMENT_STATUS_MAP } from '../../../types/orderFulfillment';
 import type { OrderResponse } from '../../../types/adminOrder';
 import { formatVND } from '../../../utils/format';
 import { formatDateTime } from '../../../utils/date';
+import { getValidFirstImageUrl } from '../../../utils/image';
 
 // Format tiền VND
 // Format ngày giờ
@@ -136,6 +137,7 @@ export default function PackagingList() {
             parentPcName?: string;
         }>
     >([]);
+    const [failedImageKeys, setFailedImageKeys] = useState<Record<string, boolean>>({});
     const [activeSerials, setActiveSerials] = useState<AssignedOrderSerialItem[]>([]);
     const [inputBarcode, setInputBarcode] = useState('');
     const [fifoSuggestions, setFifoSuggestions] = useState<any[]>([]);
@@ -473,6 +475,7 @@ export default function PackagingList() {
             }
         }
         setTargetOrder(orderObj);
+        setFailedImageKeys({});
 
         // Tự động bung linh kiện cấu thành nếu trong đơn có sản phẩm PC và tải danh sách serial FIFO khả dụng
         if (orderObj?.items && orderObj.items.length > 0) {
@@ -490,8 +493,9 @@ export default function PackagingList() {
 
             await Promise.all(
                 orderObj.items.map(async (item) => {
+                    let prodDetail: Awaited<ReturnType<typeof getProductById>> | null = null;
                     try {
-                        const prodDetail = await getProductById(item.productId);
+                        prodDetail = await getProductById(item.productId);
                         if (
                             prodDetail?.productType === 'PC' &&
                             Array.isArray(prodDetail.items) &&
@@ -505,7 +509,7 @@ export default function PackagingList() {
                                     productId: comp.productId,
                                     productName: comp.productName || `Linh kiện #${comp.productId}`,
                                     productCode: comp.productCode || `SP-${comp.productId}`,
-                                    productImage: comp.imageUrl?.split(/[;,\n]/)[0]?.trim(),
+                                    productImage: getValidFirstImageUrl(comp.imageUrl) || undefined,
                                     unitPrice: Number(comp.price) || 0,
                                     quantity: compQty,
                                     parentPcName: item.productName,
@@ -516,13 +520,17 @@ export default function PackagingList() {
                     } catch {
                         // fallback to direct item slot
                     }
+                    const resolvedImage =
+                        getValidFirstImageUrl((item as any).productImage || item.productImageUrl) ||
+                        getValidFirstImageUrl(prodDetail?.imageUrl) ||
+                        undefined;
                     expandedSlots.push({
                         key: `${item.id}-${item.productId}`,
                         orderItemId: item.id,
                         productId: item.productId,
                         productName: item.productName,
                         productCode: item.productCode,
-                        productImage: (item as any).productImage || (item as any).productImageUrl,
+                        productImage: resolvedImage,
                         unitPrice: item.unitPrice,
                         quantity: item.quantity,
                     });
@@ -1157,7 +1165,9 @@ export default function PackagingList() {
                                       productId: it.productId,
                                       productName: it.productName,
                                       productCode: it.productCode,
-                                      productImage: (it as any).productImage || (it as any).productImageUrl,
+                                      productImage:
+                                          getValidFirstImageUrl((it as any).productImage || it.productImageUrl) ||
+                                          undefined,
                                       unitPrice: it.unitPrice,
                                       quantity: it.quantity,
                                       parentPcName: undefined as string | undefined,
@@ -1178,14 +1188,20 @@ export default function PackagingList() {
                                         {/* Product Row Header */}
                                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                             <div className="flex items-center gap-3 min-w-0">
-                                                {prod.productImage ? (
+                                                {prod.productImage && !failedImageKeys[prod.key] ? (
                                                     <img
                                                         src={prod.productImage}
                                                         alt={prod.productName}
-                                                        className="w-9 h-9 rounded-md object-cover border border-slate-200 shrink-0"
+                                                        onError={() =>
+                                                            setFailedImageKeys((prev) => ({
+                                                                ...prev,
+                                                                [prod.key]: true,
+                                                            }))
+                                                        }
+                                                        className="w-10 h-10 rounded-md object-contain bg-white p-0.5 border border-slate-200 shrink-0"
                                                     />
                                                 ) : (
-                                                    <div className="w-9 h-9 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                                                    <div className="w-10 h-10 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
                                                         <Package className="w-4 h-4" />
                                                     </div>
                                                 )}

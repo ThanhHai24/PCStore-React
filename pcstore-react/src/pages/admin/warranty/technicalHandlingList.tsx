@@ -25,12 +25,14 @@ import {
     Check,
     Loader2,
     X,
+    ArrowLeftRight,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import {
     AdminTable,
     AdminActionDropdown,
     type Column,
+    type AdminActionItem,
 } from '../../../components/admin/common/table';
 import {
     AdminModal,
@@ -52,6 +54,31 @@ import type {
     TechnicalHandlingUpdateInput,
 } from '../../../types/adminWarranty';
 import { formatVND } from '../../../utils/format';
+import { formatDateTime } from '../../../utils/date';
+import {
+    AssignTechnicianModal,
+    CompleteWarrantyModal,
+    ExchangeOneToOneModal,
+    RejectWarrantyModal,
+    getExchangePartState,
+} from './components/WarrantyStageModals';
+
+type NormalizedRequestStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED';
+
+function normalizeRequestStatus(st: WarrantyRequestItem['status']): NormalizedRequestStatus {
+    if (st === 'PENDING' || st === 0 || String(st) === '0') return 'PENDING';
+    if (st === 'IN_PROGRESS' || st === 1 || String(st) === '1') return 'IN_PROGRESS';
+    if (st === 'COMPLETED' || st === 3 || String(st) === '3') return 'COMPLETED';
+    return 'REJECTED';
+}
+
+function isExchangedRequest(item: WarrantyRequestItem): boolean {
+    return Boolean(
+        item.replacementSerialNumber ||
+            item.resolutionType === 'EXCHANGE_1_1' ||
+            item.resolutionType === 'NEW_EXCHANGE'
+    );
+}
 
 const DEFAULT_TECHNICIANS = [
     { id: 12, name: 'Trịnh Quốc Bảo (Kỹ thuật trưởng)', phone: '0981122334' },
@@ -97,7 +124,11 @@ export default function TechnicalHandlingList() {
 
     // Modals
     const [selectedRequest, setSelectedRequest] = useState<WarrantyRequestItem | null>(null);
+    const [isAssignOpen, setIsAssignOpen] = useState<boolean>(false);
     const [isHandlingOpen, setIsHandlingOpen] = useState<boolean>(false);
+    const [isCompleteOpen, setIsCompleteOpen] = useState<boolean>(false);
+    const [isExchangeOpen, setIsExchangeOpen] = useState<boolean>(false);
+    const [isRejectOpen, setIsRejectOpen] = useState<boolean>(false);
     const [isDetailOpen, setIsDetailOpen] = useState<boolean>(false);
     const [detailTab, setDetailTab] = useState<string>('diagnostic');
 
@@ -106,8 +137,8 @@ export default function TechnicalHandlingList() {
     const [faultType, setFaultType] = useState<string>('MANUFACTURER');
     const [inspectionNotes, setInspectionNotes] = useState<string>('');
     const [solution, setSolution] = useState<string>('');
-    const [status, setStatus] = useState<string>('IN_PROGRESS');
-    const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+    const [submittingAction, setSubmittingAction] = useState<'SAVE' | 'COMPLETED' | 'REJECTED' | null>(null);
+    const isSubmitting = submittingAction !== null;
 
     // Technicians & Spare parts state
     const [technicians, setTechnicians] = useState<Array<{ id: number; name: string; phone?: string }>>(DEFAULT_TECHNICIANS);
@@ -263,7 +294,32 @@ export default function TechnicalHandlingList() {
         return { total, pending, inProgress, completed };
     }, [requests, totalElements]);
 
-    // Open Handling Modal
+    // Open Stage Modals
+    const handleOpenAssign = (r: WarrantyRequestItem) => {
+        setSelectedRequest(r);
+        setIsAssignOpen(true);
+    };
+
+    const handleOpenComplete = (r: WarrantyRequestItem) => {
+        setSelectedRequest(r);
+        setIsCompleteOpen(true);
+    };
+
+    const handleOpenExchange = (r: WarrantyRequestItem) => {
+        setSelectedRequest(r);
+        setIsExchangeOpen(true);
+    };
+
+    const handleOpenReject = (r: WarrantyRequestItem) => {
+        setSelectedRequest(r);
+        setIsRejectOpen(true);
+    };
+
+    const handleStageSuccess = () => {
+        fetchRequests();
+    };
+
+    // Open Handling Modal (Stage 2: Diagnosis & Spare Parts)
     const handleOpenHandling = (r: WarrantyRequestItem) => {
         partSearchSeqRef.current += 1;
         setSelectedRequest(r);
@@ -271,7 +327,6 @@ export default function TechnicalHandlingList() {
         setFaultType(r.faultType || 'MANUFACTURER');
         setInspectionNotes(r.inspectionNotes || '');
         setSolution(r.solution || '');
-        setStatus(String(r.status));
         setSparePartProductId('');
         setSelectedPartProduct(null);
         setPartSearchQuery('');
@@ -313,20 +368,50 @@ export default function TechnicalHandlingList() {
     };
 
     const handlingFormRef = useRef<HTMLDivElement>(null);
-    const handlingValidation = useFormValidation<{ techId: string }>({
+    const handlingValidation = useFormValidation<{
+        techId: string;
+        inspectionNotes: string;
+        solution: string;
+    }>({
         containerRef: handlingFormRef,
         rules: {
             techId: (val) => (!val ? 'Vui lòng chọn kỹ thuật viên phụ trách' : undefined),
+            inspectionNotes: () => undefined,
+            solution: () => undefined,
         },
     });
 
-    // Submit Handling Update (also commits any draft spare parts added before saving)
-    const handleSubmitHandling = async () => {
+    // Submit Handling Update (save draft, complete, or reject)
+    const handleSubmitHandling = async (targetStatus?: 'COMPLETED' | 'REJECTED') => {
         if (!selectedRequest) return;
-        if (!handlingValidation.validateAll({ techId })) return;
-        setIsSubmitting(true);
+        const baseOk = handlingValidation.validateAll({ techId, inspectionNotes, solution });
+        if (!baseOk) return;
+
+        if (targetStatus === 'COMPLETED') {
+            let hasError = false;
+            if (!inspectionNotes.trim()) {
+                handlingValidation.setFieldError('inspectionNotes', 'Vui lòng nhập biên bản giám định trước khi hoàn thành');
+                hasError = true;
+            }
+            if (!solution.trim()) {
+                handlingValidation.setFieldError('solution', 'Vui lòng nhập biện pháp xử lý & kết quả kiểm thử trước khi hoàn thành');
+                hasError = true;
+            }
+            if (hasError) return;
+        } else if (targetStatus === 'REJECTED') {
+            if (!inspectionNotes.trim()) {
+                handlingValidation.setFieldError('inspectionNotes', 'Vui lòng nhập lý do từ chối bảo hành trong biên bản giám định');
+                return;
+            }
+        }
+
+        const nextStatus: NormalizedRequestStatus =
+            targetStatus ?? normalizeRequestStatus(selectedRequest.status);
+
+        setSubmittingAction(targetStatus ?? 'SAVE');
         try {
             const tech = technicians.find((t) => String(t.id) === techId);
+            const hasParts = (selectedRequest.parts?.length || 0) + (targetStatus === 'REJECTED' ? 0 : pendingParts.length) > 0;
             const input: TechnicalHandlingUpdateInput = {
                 requestId: selectedRequest.id,
                 technicianId: tech ? tech.id : (techId ? Number(techId) : undefined),
@@ -334,12 +419,16 @@ export default function TechnicalHandlingList() {
                 faultType: faultType as any,
                 inspectionNotes: inspectionNotes.trim(),
                 solution: solution.trim(),
-                status: status as any,
+                status: nextStatus,
+                ...(targetStatus === 'COMPLETED'
+                    ? { resolutionType: hasParts ? 'PART_REPLACEMENT' : 'REPAIR' }
+                    : {}),
             };
 
-            let latestRequest = await adminWarrantyService.updateTechnicalHandling(input);
+            let latestRequest: WarrantyRequestItem = selectedRequest;
 
-            if (pendingParts.length > 0) {
+            // Commit draft spare parts BEFORE updating status (skip if rejecting)
+            if (targetStatus !== 'REJECTED' && pendingParts.length > 0) {
                 const remainingDrafts = [...pendingParts];
                 while (remainingDrafts.length > 0) {
                     const part = remainingDrafts[0];
@@ -355,11 +444,28 @@ export default function TechnicalHandlingList() {
                 }
             }
 
-            addToast({
-                type: 'success',
-                title: 'Cập nhật thành công',
-                message: `Đã lưu biên bản xử lý kỹ thuật cho ca ${selectedRequest.requestCode}`,
-            });
+            latestRequest = await adminWarrantyService.updateTechnicalHandling(input);
+
+            const toastMeta =
+                targetStatus === 'COMPLETED'
+                    ? {
+                          type: 'success' as const,
+                          title: 'Hoàn thành bảo hành',
+                          message: `Phiếu ${selectedRequest.requestCode} đã chuyển sang Hoàn tất.`,
+                      }
+                    : targetStatus === 'REJECTED'
+                      ? {
+                            type: 'warning' as const,
+                            title: 'Đã từ chối bảo hành',
+                            message: `Phiếu ${selectedRequest.requestCode} đã chuyển sang Từ chối bảo hành.`,
+                        }
+                      : {
+                            type: 'success' as const,
+                            title: 'Cập nhật thành công',
+                            message: `Đã lưu biên bản xử lý kỹ thuật cho ca ${selectedRequest.requestCode}`,
+                        };
+
+            addToast(toastMeta);
             setPendingParts([]);
             setIsHandlingOpen(false);
             fetchRequests();
@@ -370,7 +476,7 @@ export default function TechnicalHandlingList() {
                 message: error?.response?.data?.message || error?.message || 'Lỗi lưu thông tin kỹ thuật',
             });
         } finally {
-            setIsSubmitting(false);
+            setSubmittingAction(null);
         }
     };
 
@@ -437,22 +543,38 @@ export default function TechnicalHandlingList() {
             return;
         }
 
-        const headers = ['Mã phiếu', 'Serial máy', 'Sản phẩm', 'Khách hàng', 'Kỹ thuật viên', 'Phân loại lỗi', 'Chẩn đoán', 'Biện pháp giải quyết', 'Trạng thái'];
-        const csvRows = requests.map((r) => [
-            `"${r.requestCode}"`,
-            `"${r.serialNumber}"`,
-            `"${r.productName.replace(/"/g, '""')}"`,
-            `"${r.customerName}"`,
-            `"${r.technicianName || 'Chưa phân công'}"`,
-            r.faultType === 'MANUFACTURER'
-                ? 'Lỗi nhà sản xuất'
-                : r.faultType === 'USER_DAMAGE'
-                    ? 'Lỗi người dùng / Ngoại lực'
-                    : 'Lỗi phần mềm / BIOS',
-            `"${(r.inspectionNotes || '').replace(/"/g, '""')}"`,
-            `"${(r.solution || '').replace(/"/g, '""')}"`,
-            r.status === 'COMPLETED' || r.status === 3 ? 'Hoàn tất' : 'Đang xử lý',
-        ]);
+        const headers = ['Mã phiếu', 'Serial máy', 'Serial đổi mới', 'Sản phẩm', 'Khách hàng', 'Kỹ thuật viên', 'Phân loại lỗi', 'Chẩn đoán', 'Biện pháp giải quyết', 'Trạng thái'];
+        const csvRows = requests.map((r) => {
+            const st = normalizeRequestStatus(r.status);
+            const statusLabel =
+                st === 'PENDING'
+                    ? 'Chờ nhận ca'
+                    : st === 'IN_PROGRESS'
+                      ? 'Đang xử lý'
+                      : st === 'COMPLETED'
+                        ? isExchangedRequest(r)
+                            ? 'Hoàn tất (Đổi mới 1:1)'
+                            : 'Hoàn tất'
+                        : 'Từ chối bảo hành';
+            return [
+                `"${r.requestCode}"`,
+                `"${r.serialNumber}"`,
+                `"${r.replacementSerialNumber || ''}"`,
+                `"${r.productName.replace(/"/g, '""')}"`,
+                `"${r.customerName}"`,
+                `"${r.technicianName || 'Chưa phân công'}"`,
+                r.faultType === 'MANUFACTURER'
+                    ? 'Lỗi nhà sản xuất'
+                    : r.faultType === 'USER_DAMAGE'
+                        ? 'Lỗi người dùng / Ngoại lực'
+                        : r.faultType === 'SOFTWARE'
+                            ? 'Lỗi phần mềm / BIOS'
+                            : 'Khác',
+                `"${(r.inspectionNotes || '').replace(/"/g, '""')}"`,
+                `"${(r.solution || '').replace(/"/g, '""')}"`,
+                `"${statusLabel}"`,
+            ];
+        });
 
         const csvContent = '\uFEFF' + [headers.join(','), ...csvRows.map((row) => row.join(','))].join('\n');
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -504,16 +626,40 @@ export default function TechnicalHandlingList() {
         {
             key: 'requestCode',
             header: 'Phiếu & Serial',
-            render: (item) => (
-                <div className="space-y-0.5 min-w-[145px]">
-                    <div className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
-                        {item.requestCode}
+            render: (item) => {
+                const st = normalizeRequestStatus(item.status);
+                const exState = getExchangePartState(item);
+                return (
+                    <div className="space-y-0.5 min-w-[155px]">
+                        <div className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                            {item.requestCode}
+                        </div>
+                        <div className="font-mono text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+                            SN: {item.serialNumber}
+                        </div>
+                        {exState.isExchangeRequested && (
+                            <div
+                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium whitespace-nowrap ${
+                                    exState.isWaitingWarehouse && st !== 'COMPLETED'
+                                        ? 'bg-blue-50 border-blue-200 text-blue-800'
+                                        : exState.isReadyToComplete && st !== 'COMPLETED'
+                                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                          : 'bg-amber-50 border-amber-200 text-amber-800'
+                                }`}
+                            >
+                                <ArrowLeftRight className="w-2.5 h-2.5 shrink-0" />
+                                <span>
+                                    {exState.isWaitingWarehouse && st !== 'COMPLETED'
+                                        ? 'Chờ kho gán SN đổi 1:1'
+                                        : exState.assignedSerial
+                                          ? `${st === 'COMPLETED' ? 'Đổi 1:1' : 'Sẵn sàng đổi 1:1'}: ${exState.assignedSerial}`
+                                          : 'Đổi mới 1:1'}
+                                </span>
+                            </div>
+                        )}
                     </div>
-                    <div className="font-mono text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
-                        SN: {item.serialNumber}
-                    </div>
-                </div>
-            ),
+                );
+            },
         },
         {
             key: 'productName',
@@ -597,26 +743,142 @@ export default function TechnicalHandlingList() {
             key: 'actions',
             header: 'Thao tác',
             align: 'right',
-            render: (item) => (
-                <AdminActionDropdown
-                    onView={async () => {
-                        setSelectedRequest(item);
-                        setDetailTab('diagnostic');
-                        setIsDetailOpen(true);
-                        try {
-                            const fresh = await adminWarrantyService.getRequestById(item.id);
-                            setSelectedRequest((prev) =>
-                                prev && prev.id === fresh.id ? { ...prev, ...fresh } : prev
-                            );
-                        } catch {
-                            // Keep optimistic row data if detail fetch fails
+            render: (item) => {
+                const st = normalizeRequestStatus(item.status);
+                const handleViewDetail = async () => {
+                    setSelectedRequest(item);
+                    setDetailTab('diagnostic');
+                    setIsDetailOpen(true);
+                    try {
+                        const fresh = await adminWarrantyService.getRequestById(item.id);
+                        setSelectedRequest((prev) =>
+                            prev && prev.id === fresh.id ? { ...prev, ...fresh } : prev
+                        );
+                    } catch {
+                        // Keep optimistic row data if detail fetch fails
+                    }
+                };
+
+                const actions: AdminActionItem[] = [
+                    {
+                        key: 'view',
+                        label: 'Xem chi tiết',
+                        icon: Eye,
+                        onClick: handleViewDetail,
+                    },
+                ];
+                const moreActions: AdminActionItem[] = [];
+
+                if (st === 'PENDING') {
+                    actions.push({
+                        key: 'assign',
+                        label: 'Nhận ca & Phân công',
+                        description: 'Giao KTV và chuyển sang Đang xử lý',
+                        icon: UserCheck,
+                        variant: 'primary',
+                        highlight: true,
+                        onClick: () => handleOpenAssign(item),
+                    });
+                    moreActions.push(
+                        {
+                            key: 'diagnose',
+                            label: 'Giám định & Xuất linh kiện',
+                            description: 'Cập nhật chẩn đoán và kê linh kiện',
+                            icon: Wrench,
+                            variant: 'primary',
+                            onClick: () => handleOpenHandling(item),
+                        },
+                        {
+                            key: 'exchange',
+                            label: 'Đổi mới 1:1 tại quầy',
+                            description: 'Thu hồi serial lỗi & xuất serial mới',
+                            icon: ArrowLeftRight,
+                            variant: 'warning',
+                            onClick: () => handleOpenExchange(item),
+                        },
+                        {
+                            key: 'complete',
+                            label: 'Hoàn tất & Nghiệm thu',
+                            description: 'Chốt hoàn tất trả thiết bị cho khách',
+                            icon: CheckCircle2,
+                            variant: 'success',
+                            onClick: () => handleOpenComplete(item),
+                        },
+                        {
+                            key: 'reject',
+                            label: 'Từ chối bảo hành',
+                            description: 'Đóng phiếu do không đủ điều kiện BH',
+                            icon: XCircle,
+                            variant: 'danger',
+                            dividerBefore: true,
+                            onClick: () => handleOpenReject(item),
                         }
-                    }}
-                    viewLabel="Xem chi tiết"
-                    onEdit={() => handleOpenHandling(item)}
-                    editLabel="Cập nhật xử lý kỹ thuật"
-                />
-            ),
+                    );
+                } else if (st === 'IN_PROGRESS') {
+                    const exState = getExchangePartState(item);
+                    actions.push({
+                        key: 'diagnose',
+                        label: 'Giám định & Linh kiện',
+                        description: 'Cập nhật chẩn đoán và xuất linh kiện',
+                        icon: Wrench,
+                        variant: 'primary',
+                        highlight: true,
+                        onClick: () => handleOpenHandling(item),
+                    });
+                    moreActions.push(
+                        {
+                            key: 'complete',
+                            label: 'Hoàn tất & Nghiệm thu',
+                            description: 'Chốt hoàn tất trả thiết bị cho khách',
+                            icon: CheckCircle2,
+                            variant: 'success',
+                            onClick: () => handleOpenComplete(item),
+                        },
+                        {
+                            key: 'exchange',
+                            label: exState.isReadyToComplete
+                                ? 'Hoàn tất đổi mới 1:1'
+                                : exState.isWaitingWarehouse
+                                  ? 'Đổi mới 1:1 (Chờ kho gán SN)'
+                                  : 'Đổi mới 1:1',
+                            description: exState.isReadyToComplete
+                                ? `Thủ kho đã gán SN ${exState.assignedSerial}`
+                                : exState.isWaitingWarehouse
+                                  ? 'Đang chờ Thủ kho gán Serial tại Kho linh kiện'
+                                  : 'Yêu cầu kho xuất máy hoặc đổi 1:1 tại quầy',
+                            icon: ArrowLeftRight,
+                            variant: exState.isReadyToComplete ? 'success' : 'warning',
+                            onClick: () => handleOpenExchange(item),
+                        },
+                        {
+                            key: 'reject',
+                            label: 'Từ chối bảo hành',
+                            description: 'Đóng phiếu do không đủ điều kiện BH',
+                            icon: XCircle,
+                            variant: 'danger',
+                            dividerBefore: true,
+                            onClick: () => handleOpenReject(item),
+                        }
+                    );
+                } else {
+                    moreActions.push({
+                        key: 'edit-notes',
+                        label: 'Cập nhật hồ sơ kỹ thuật',
+                        description: 'Điều chỉnh ghi chú giám định / giải pháp',
+                        icon: Edit,
+                        onClick: () => handleOpenHandling(item),
+                    });
+                }
+
+                return (
+                    <AdminActionDropdown
+                        actions={actions}
+                        moreActions={moreActions}
+                        maxInline={2}
+                        minMenuWidth={240}
+                    />
+                );
+            },
         },
     ];
 
@@ -763,21 +1025,63 @@ export default function TechnicalHandlingList() {
                 />
             </div>
 
-            {/* Modal Handling Update */}
+            {/* Modal Handling Update (Giai đoạn 2: Giám định & Linh kiện) */}
             <AdminModal
                 isOpen={isHandlingOpen}
-                onClose={() => setIsHandlingOpen(false)}
-                title={`Cập nhật thông tin xử lý kỹ thuật: ${selectedRequest?.requestCode}`}
+                onClose={() => !isSubmitting && setIsHandlingOpen(false)}
+                title={`Giám định kỹ thuật & Linh kiện: ${selectedRequest?.requestCode || ''}`}
                 size="lg"
-                footer={
-                    <AdminModalFooter
-                        onCancel={() => setIsHandlingOpen(false)}
-                        cancelText="Hủy"
-                        onSubmit={handleSubmitHandling}
-                        isSubmitting={isSubmitting}
-                        submitText="Lưu"
-                    />
-                }
+                footer={(() => {
+                    const currentSt = selectedRequest ? normalizeRequestStatus(selectedRequest.status) : null;
+                    const canTransition = currentSt === 'PENDING' || currentSt === 'IN_PROGRESS';
+                    return (
+                        <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                            <AdminButton
+                                type="button"
+                                variant="cancel"
+                                onClick={() => setIsHandlingOpen(false)}
+                                disabled={isSubmitting}
+                            >
+                                Hủy
+                            </AdminButton>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {canTransition && (
+                                    <AdminButton
+                                        type="button"
+                                        variant="danger"
+                                        icon={<XCircle className="w-4 h-4" />}
+                                        isLoading={submittingAction === 'REJECTED'}
+                                        disabled={isSubmitting}
+                                        onClick={() => handleSubmitHandling('REJECTED')}
+                                    >
+                                        Từ chối
+                                    </AdminButton>
+                                )}
+                                <AdminButton
+                                    type="button"
+                                    variant={canTransition ? 'secondary' : 'primary'}
+                                    isLoading={submittingAction === 'SAVE'}
+                                    disabled={isSubmitting}
+                                    onClick={() => handleSubmitHandling()}
+                                >
+                                    Lưu biên bản
+                                </AdminButton>
+                                {canTransition && (
+                                    <AdminButton
+                                        type="button"
+                                        variant="primary"
+                                        icon={<CheckCircle2 className="w-4 h-4" />}
+                                        isLoading={submittingAction === 'COMPLETED'}
+                                        disabled={isSubmitting}
+                                        onClick={() => handleSubmitHandling('COMPLETED')}
+                                    >
+                                        Hoàn thành
+                                    </AdminButton>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })()}
             >
                 <div ref={handlingFormRef} className="space-y-4">
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 bg-slate-50/60 rounded-md border border-slate-200 text-xs">
@@ -804,15 +1108,15 @@ export default function TechnicalHandlingList() {
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
-                        <div className="md:col-span-4">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                        <div className="md:col-span-6">
                             <AdminSelect
                                 label="Kỹ thuật viên phụ trách"
                                 placeholder="Chọn kỹ thuật viên..."
                                 required
                                 value={techId}
                                 error={handlingValidation.errors.techId}
-                                onBlur={() => handlingValidation.handleBlur('techId', { techId })}
+                                onBlur={() => handlingValidation.handleBlur('techId', { techId, inspectionNotes, solution })}
                                 onChange={(e) => {
                                     handlingValidation.clearFieldError('techId');
                                     setTechId(e.target.value);
@@ -821,7 +1125,7 @@ export default function TechnicalHandlingList() {
                             />
                         </div>
 
-                        <div className="md:col-span-4">
+                        <div className="md:col-span-6">
                             <AdminLabel required>Phân loại nguồn gốc lỗi</AdminLabel>
                             <AdminSelect
                                 value={faultType}
@@ -835,37 +1139,33 @@ export default function TechnicalHandlingList() {
                             />
                         </div>
 
-                        <div className="md:col-span-4">
-                            <AdminLabel required>Cập nhật trạng thái ca</AdminLabel>
-                            <AdminSelect
-                                value={status}
-                                onChange={(e) => setStatus(e.target.value)}
-                                options={[
-                                    { label: 'Chờ tiếp nhận / phân công (PENDING)', value: 'PENDING' },
-                                    { label: 'Đang kiểm tra & xử lý (IN_PROGRESS)', value: 'IN_PROGRESS' },
-                                    { label: 'Đã xử lý xong hoàn tất (COMPLETED)', value: 'COMPLETED' },
-                                    { label: 'Từ chối bảo hành (REJECTED)', value: 'REJECTED' },
-                                ]}
-                            />
-                        </div>
-
                         <div className="md:col-span-6">
-                            <AdminLabel required>Biên bản kiểm tra &amp; Giám định kỹ thuật</AdminLabel>
                             <AdminTextarea
+                                label="Biên bản kiểm tra & Giám định kỹ thuật"
+                                required
                                 rows={3}
                                 placeholder="Mô tả nguyên nhân chẩn đoán: Đo xung clock bị mất, tụ đường nguồn chập, cháy chip IO..."
                                 value={inspectionNotes}
-                                onChange={(e) => setInspectionNotes(e.target.value)}
+                                error={handlingValidation.errors.inspectionNotes}
+                                onChange={(e) => {
+                                    handlingValidation.clearFieldError('inspectionNotes');
+                                    setInspectionNotes(e.target.value);
+                                }}
                             />
                         </div>
 
                         <div className="md:col-span-6">
-                            <AdminLabel required>Biện pháp xử lý &amp; Kết quả kiểm thử</AdminLabel>
                             <AdminTextarea
+                                label="Biện pháp xử lý & Kết quả kiểm thử"
+                                required
                                 rows={3}
                                 placeholder="Đã thay thế linh kiện gì, chạy thử nghiệm bằng phần mềm test tải bao nhiêu lâu..."
                                 value={solution}
-                                onChange={(e) => setSolution(e.target.value)}
+                                error={handlingValidation.errors.solution}
+                                onChange={(e) => {
+                                    handlingValidation.clearFieldError('solution');
+                                    setSolution(e.target.value);
+                                }}
                             />
                         </div>
                     </div>
@@ -1222,6 +1522,39 @@ export default function TechnicalHandlingList() {
                                     </div>
                                 </div>
 
+                                {isExchangedRequest(selectedRequest) && (
+                                    <div className="p-3.5 rounded-md border border-amber-200 bg-amber-50/60 space-y-2">
+                                        <div className="flex items-center gap-1.5 font-semibold text-amber-900">
+                                            <ArrowLeftRight className="w-3.5 h-3.5 text-amber-700" />
+                                            <span>Thông tin đổi mới 1:1</span>
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                                            <div>
+                                                <div className="text-amber-800/80">Serial lỗi thu hồi</div>
+                                                <div className="font-mono font-semibold text-rose-700 tabular-nums mt-0.5">
+                                                    {selectedRequest.defectiveSerialNumber || selectedRequest.serialNumber}
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <div className="text-amber-800/80">Serial mới xuất đổi</div>
+                                                <div className="font-mono font-semibold text-emerald-700 tabular-nums mt-0.5">
+                                                    {selectedRequest.replacementSerialNumber || '—'}
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <div className="text-amber-800/80">Thời điểm đổi mới</div>
+                                                <div className="font-medium text-slate-800 mt-0.5 tabular-nums">
+                                                    {selectedRequest.exchangedAt
+                                                        ? formatDateTime(selectedRequest.exchangedAt)
+                                                        : selectedRequest.completedAt
+                                                          ? formatDateTime(selectedRequest.completedAt)
+                                                          : '—'}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
                                 <div className="divide-y divide-slate-200 border border-slate-200 rounded-md bg-white">
                                     <div className="px-4 py-3 space-y-1">
                                         <div className="text-slate-500 font-medium">Kết quả giám định</div>
@@ -1274,6 +1607,42 @@ export default function TechnicalHandlingList() {
                     </div>
                 )}
             </AdminModal>
+
+            {/* Giai đoạn 1: Tiếp nhận & Phân công kỹ thuật */}
+            <AssignTechnicianModal
+                isOpen={isAssignOpen}
+                request={selectedRequest}
+                technicians={technicians}
+                onClose={() => setIsAssignOpen(false)}
+                onSuccess={handleStageSuccess}
+            />
+
+            {/* Giai đoạn 3A: Hoàn tất & Nghiệm thu bảo hành */}
+            <CompleteWarrantyModal
+                isOpen={isCompleteOpen}
+                request={selectedRequest}
+                technicians={technicians}
+                onClose={() => setIsCompleteOpen(false)}
+                onSuccess={handleStageSuccess}
+            />
+
+            {/* Giai đoạn 3B: Đổi mới 1:1 tại quầy */}
+            <ExchangeOneToOneModal
+                isOpen={isExchangeOpen}
+                request={selectedRequest}
+                technicians={technicians}
+                onClose={() => setIsExchangeOpen(false)}
+                onSuccess={handleStageSuccess}
+            />
+
+            {/* Giai đoạn 3C: Từ chối bảo hành */}
+            <RejectWarrantyModal
+                isOpen={isRejectOpen}
+                request={selectedRequest}
+                technicians={technicians}
+                onClose={() => setIsRejectOpen(false)}
+                onSuccess={handleStageSuccess}
+            />
         </div>
     );
 }

@@ -352,8 +352,9 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     PERMISSIONS.PACKAGING_VIEW,
     PERMISSIONS.PACKAGING_STATUS,
 
-    // Bàn giao ĐVVC: Chỉ xem & đổi trạng thái (Thêm mới/Chỉnh sửa thuộc Quản lý cửa hàng - STT 23.3-23.4)
+    // Bàn giao ĐVVC: Xem, bàn giao (tạo vận đơn) & đổi trạng thái
     PERMISSIONS.HANDOVERS_VIEW,
+    PERMISSIONS.HANDOVERS_CREATE,
     PERMISSIONS.HANDOVERS_STATUS,
 
     // Linh kiện thay thế: Xem & Yêu cầu

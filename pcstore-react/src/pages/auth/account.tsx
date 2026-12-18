@@ -32,6 +32,8 @@ import {
     Trash2,
     ShoppingCart,
     Mail,
+    ChevronLeft,
+    ChevronRight,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
@@ -272,6 +274,11 @@ export const Account: React.FC = () => {
     // Orders state
     const [myOrders, setMyOrders] = useState<OrderResponse[]>([]);
     const [isLoadingOrders, setIsLoadingOrders] = useState<boolean>(false);
+    const [ordersPage, setOrdersPage] = useState<number>(0);
+    const [ordersPageSize, setOrdersPageSize] = useState<number>(5);
+    const [ordersTotalElements, setOrdersTotalElements] = useState<number>(0);
+    const [ordersTotalPages, setOrdersTotalPages] = useState<number>(0);
+    const ordersSectionRef = useRef<HTMLDivElement>(null);
     const [selectedOrderDetail, setSelectedOrderDetail] = useState<OrderResponse | null>(null);
     const [cancelModalOrder, setCancelModalOrder] = useState<OrderResponse | null>(null);
     const [isCancellingOrder, setIsCancellingOrder] = useState<boolean>(false);
@@ -406,16 +413,25 @@ export const Account: React.FC = () => {
     }, [previewUrl]);
 
     // Load customer orders when 'orders' tab is active
-    const fetchCustomerOrders = async () => {
+    const fetchCustomerOrders = async (
+        targetPage: number = ordersPage,
+        targetSize: number = ordersPageSize
+    ) => {
         setIsLoadingOrders(true);
         setOrderActionMsg(null);
         try {
             const data = await orderService.getMyOrders({
-                page: 0,
-                size: 50,
+                page: targetPage,
+                size: targetSize,
                 sort: ['createdDate,desc'],
             });
-            setMyOrders(data.content || []);
+            const content = data.content || [];
+            const totalElements = data.totalElements ?? content.length;
+            const totalPages =
+                data.totalPages ?? (totalElements > 0 ? Math.ceil(totalElements / targetSize) : 0);
+            setMyOrders(content);
+            setOrdersTotalElements(totalElements);
+            setOrdersTotalPages(totalPages);
         } catch (err: any) {
             console.error('Lỗi khi tải danh sách đơn hàng:', err);
             setOrderActionMsg({
@@ -429,9 +445,31 @@ export const Account: React.FC = () => {
 
     useEffect(() => {
         if (activeTab === 'orders' && user) {
-            fetchCustomerOrders();
+            fetchCustomerOrders(ordersPage, ordersPageSize);
         }
-    }, [activeTab, user]);
+    }, [activeTab, user, ordersPage, ordersPageSize]);
+
+    const handleOrdersPageChange = (nextPage: number) => {
+        if (nextPage < 0 || nextPage >= ordersTotalPages || nextPage === ordersPage) return;
+        setOrdersPage(nextPage);
+        ordersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
+    const getOrderPageNumbers = (): Array<number | 'ellipsis'> => {
+        if (ordersTotalPages <= 7) {
+            return Array.from({ length: ordersTotalPages }, (_, i) => i);
+        }
+        const pages: Array<number | 'ellipsis'> = [0];
+        const start = Math.max(1, ordersPage - 1);
+        const end = Math.min(ordersTotalPages - 2, ordersPage + 1);
+        if (start > 1) pages.push('ellipsis');
+        for (let i = start; i <= end; i++) {
+            pages.push(i);
+        }
+        if (end < ordersTotalPages - 2) pages.push('ellipsis');
+        pages.push(ordersTotalPages - 1);
+        return pages;
+    };
 
     const handleFileSelect = (file: File) => {
         const validation = validateImageFile(file, 32);
@@ -1048,12 +1086,17 @@ export const Account: React.FC = () => {
 
                     {/* TAB: MY ORDERS */}
                     {activeTab === 'orders' && (
-                        <div className="space-y-5">
+                        <div ref={ordersSectionRef} className="space-y-5">
                             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
                                 <div>
                                     <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
                                         <Package className="w-5 h-5 text-blue-600" />
                                         <span>Lịch Sử Đơn Hàng Của Bạn</span>
+                                        {ordersTotalElements > 0 && (
+                                            <span className="text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">
+                                                {ordersTotalElements}
+                                            </span>
+                                        )}
                                     </h3>
                                     <p className="text-xs text-gray-500 mt-0.5">
                                         Theo dõi tiến độ xử lý và chi tiết các đơn hàng bạn đã đặt
@@ -1061,7 +1104,7 @@ export const Account: React.FC = () => {
                                 </div>
                                 <button
                                     type="button"
-                                    onClick={fetchCustomerOrders}
+                                    onClick={() => fetchCustomerOrders(ordersPage, ordersPageSize)}
                                     disabled={isLoadingOrders}
                                     className="p-2 text-gray-500 hover:text-blue-600 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer"
                                     title="Tải lại đơn hàng"
@@ -1276,6 +1319,93 @@ export const Account: React.FC = () => {
                                             </div>
                                         </div>
                                     ))}
+
+                                    {/* Pagination */}
+                                    {ordersTotalElements > 0 && (
+                                        <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                            <div className="flex items-center gap-3 text-xs text-gray-500">
+                                                <span>
+                                                    Hiển thị{' '}
+                                                    <span className="font-semibold text-gray-800">
+                                                        {ordersPage * ordersPageSize + 1}–
+                                                        {Math.min(
+                                                            (ordersPage + 1) * ordersPageSize,
+                                                            ordersTotalElements
+                                                        )}
+                                                    </span>{' '}
+                                                    /{' '}
+                                                    <span className="font-semibold text-gray-800">
+                                                        {ordersTotalElements}
+                                                    </span>{' '}
+                                                    đơn hàng
+                                                </span>
+                                                <select
+                                                    aria-label="Số đơn hàng mỗi trang"
+                                                    value={ordersPageSize}
+                                                    onChange={(e) => {
+                                                        setOrdersPageSize(Number(e.target.value));
+                                                        setOrdersPage(0);
+                                                    }}
+                                                    className="text-xs border border-gray-200 rounded-lg px-2 py-1 bg-white text-gray-700 focus:outline-none focus:border-blue-500 cursor-pointer"
+                                                >
+                                                    <option value={5}>5 / trang</option>
+                                                    <option value={10}>10 / trang</option>
+                                                    <option value={20}>20 / trang</option>
+                                                </select>
+                                            </div>
+
+                                            {ordersTotalPages > 1 && (
+                                                <div className="flex items-center gap-1 flex-wrap">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleOrdersPageChange(ordersPage - 1)}
+                                                        disabled={ordersPage === 0 || isLoadingOrders}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                                        aria-label="Trang trước"
+                                                    >
+                                                        <ChevronLeft className="w-3.5 h-3.5" />
+                                                        <span>Trước</span>
+                                                    </button>
+
+                                                    {getOrderPageNumbers().map((p, idx) =>
+                                                        p === 'ellipsis' ? (
+                                                            <span
+                                                                key={`ellipsis-${idx}`}
+                                                                className="px-2 py-1 text-xs text-gray-400 select-none"
+                                                            >
+                                                                ...
+                                                            </span>
+                                                        ) : (
+                                                            <button
+                                                                key={p}
+                                                                type="button"
+                                                                onClick={() => handleOrdersPageChange(p)}
+                                                                disabled={isLoadingOrders}
+                                                                className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                                                                    p === ordersPage
+                                                                        ? 'bg-blue-600 text-white shadow-xs'
+                                                                        : 'border border-gray-200 text-gray-700 hover:bg-gray-50'
+                                                                }`}
+                                                            >
+                                                                {p + 1}
+                                                            </button>
+                                                        )
+                                                    )}
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleOrdersPageChange(ordersPage + 1)}
+                                                        disabled={ordersPage >= ordersTotalPages - 1 || isLoadingOrders}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                                        aria-label="Trang sau"
+                                                    >
+                                                        <span>Sau</span>
+                                                        <ChevronRight className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </div>

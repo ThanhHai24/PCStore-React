@@ -497,7 +497,7 @@ export default function DataMiningPage() {
         <div
           role="tablist"
           aria-label="Các phân hệ khai phá dữ liệu SPMF"
-          className="flex overflow-x-auto border-b border-slate-200 px-3"
+          className="flex overflow-x-auto overflow-y-hidden no-scrollbar border-b border-slate-200 px-3"
         >
           {TABS.map((tab) => {
             const isActive = activeTab === tab.id;

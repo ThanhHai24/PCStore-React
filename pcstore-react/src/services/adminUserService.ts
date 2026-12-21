@@ -59,6 +59,9 @@ export const adminUserService = {
     if (params.role && params.role !== 'ALL') {
       query.set('role', params.role);
     }
+    if (params.roles && params.roles.length > 0) {
+      params.roles.forEach((r) => query.append('roles', r));
+    }
     if (params.status && params.status !== 'ALL') {
       query.set('status', params.status);
     }

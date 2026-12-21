@@ -37,6 +37,7 @@ export interface AdminFilterProps {
     searchPlaceholder?: string;
     showSearch?: boolean;
     searchBarClassName?: string;
+    searchDebounceMs?: number;
 
     // Filter fields & values
     fields?: FilterField[];
@@ -116,6 +117,7 @@ export const AdminFilter: React.FC<AdminFilterProps> = ({
     searchPlaceholder = 'Tìm kiếm...',
     showSearch = true,
     searchBarClassName,
+    searchDebounceMs = 400,
     fields = [],
     values: externalValues,
     onChange,
@@ -195,6 +197,7 @@ export const AdminFilter: React.FC<AdminFilterProps> = ({
                             onSearch={onSearch}
                             placeholder={searchPlaceholder}
                             size="sm"
+                            debounceMs={searchDebounceMs}
                             className={searchBarClassName || "flex-1 min-w-0"}
                         />
                     )}

@@ -29,7 +29,6 @@ export const ProductDetail: React.FC = () => {
     const [product, setProduct] = useState<Product | null>(null);
     const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
     const [frequentlyBoughtProducts, setFrequentlyBoughtProducts] = useState<Product[]>([]);
-    const [compatibleProducts, setCompatibleProducts] = useState<Product[]>([]);
     const [recentlyViewedProducts, setRecentlyViewedProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
@@ -130,12 +129,11 @@ export const ProductDetail: React.FC = () => {
                 );
                 setRecentlyViewedProducts(recentList);
 
-                // 3. Lấy danh sách sản phẩm liên quan từ Recommendation API (Similar, Frequently Bought Together & For-Items)
+                // 3. Lấy danh sách sản phẩm liên quan và sản phẩm thường mua cùng từ Recommendation API
                 try {
-                    const [similarRes, fbtRes, forItemsRes] = await Promise.allSettled([
+                    const [similarRes, fbtRes] = await Promise.allSettled([
                         recommendationService.getSimilarProducts(rawProduct.id, 8),
                         recommendationService.getFrequentlyBoughtTogether(rawProduct.id, 8),
-                        recommendationService.getItemsRecommendations([rawProduct.id], 8),
                     ]);
 
                     let mappedSimilar: Product[] = [];
@@ -148,13 +146,6 @@ export const ProductDetail: React.FC = () => {
                     let mappedFbt: Product[] = [];
                     if (fbtRes.status === 'fulfilled' && fbtRes.value.length > 0) {
                         mappedFbt = fbtRes.value
-                            .filter((item) => String(item.productId) !== String(rawProduct.id))
-                            .map(mapRecommendationToProduct);
-                    }
-
-                    let mappedForItems: Product[] = [];
-                    if (forItemsRes.status === 'fulfilled' && forItemsRes.value.length > 0) {
-                        mappedForItems = forItemsRes.value
                             .filter((item) => String(item.productId) !== String(rawProduct.id))
                             .map(mapRecommendationToProduct);
                     }
@@ -193,7 +184,6 @@ export const ProductDetail: React.FC = () => {
                     if (isMounted) {
                         setRelatedProducts(mappedSimilar);
                         setFrequentlyBoughtProducts(mappedFbt);
-                        setCompatibleProducts(mappedForItems);
                     }
                 } catch (relErr) {
                     console.warn('Lỗi tải sản phẩm liên quan từ API gợi ý:', relErr);
@@ -305,13 +295,16 @@ export const ProductDetail: React.FC = () => {
                 </div>
             </div>
 
-            {/* Middle Row (Related & Recently Viewed Products) */}
+            {/* Middle Row (Related, Frequently Bought Together & Recently Viewed Products) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <div className="lg:col-span-8">
+                <div className="lg:col-span-8 space-y-6">
                     <RelatedProducts
+                        title="Sản phẩm liên quan"
                         products={relatedProducts}
-                        frequentlyBoughtTogether={frequentlyBoughtProducts}
-                        compatibleItems={compatibleProducts}
+                    />
+                    <RelatedProducts
+                        title="Sản phẩm thường mua cùng"
+                        products={frequentlyBoughtProducts}
                     />
                 </div>
                 <div className="lg:col-span-4">

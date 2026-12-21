@@ -717,6 +717,143 @@ export const orderFulfillmentService = {
   /**
    * Đồng bộ danh sách đơn hàng & vận đơn thực tế từ Backend
    */
+  /**
+   * Lấy danh sách vận đơn ORDER phân trang từ GET /api/deliveries (chỉ tải chi tiết đơn cho trang hiện tại)
+   */
+  async getDeliveriesPage(params: {
+    page?: number;
+    size?: number;
+    status?: DeliveryStatus;
+    carrierName?: string;
+    keyword?: string;
+    fromDate?: string;
+    toDate?: string;
+  } = {}): Promise<{
+    items: OrderFulfillmentRecord[];
+    totalElements: number;
+    totalPages: number;
+  }> {
+    const page = params.page ?? 0;
+    const size = params.size ?? 10;
+
+    const deliveryPage = await deliveryService.getDeliveries({
+      resourceType: 'ORDER',
+      page,
+      size,
+      status: params.status,
+      carrierName: params.carrierName,
+      keyword: params.keyword?.trim() || undefined,
+      fromDate: params.fromDate,
+      toDate: params.toDate,
+    });
+
+    const deliveries = deliveryPage?.content || [];
+    const orderEntries = await Promise.all(
+      deliveries.map(async (d) => {
+        const order = await adminOrderService.getOrderById(d.resourceId).catch(() => null);
+        return [d.resourceId, order] as const;
+      })
+    );
+    const orderMap = new Map<number, OrderResponse | null>(orderEntries);
+
+    const mapDeliveryStatus = (st: DeliveryStatus): OrderFulfillmentStatus => {
+      if (st === 'DELIVERED') return 'COMPLETED';
+      if (st === 'IN_TRANSIT') return 'SHIPPING_IN_TRANSIT';
+      if (st === 'RETURNED') return 'OUT_OF_STOCK_CANCELLED';
+      return 'HANDED_OVER_TO_CARRIER';
+    };
+
+    const items: OrderFulfillmentRecord[] = [];
+    for (const deliv of deliveries) {
+      const order = orderMap.get(deliv.resourceId);
+      const baseRec = order
+        ? this.ensureFulfillmentRecord(order)
+        : fulfillmentCache.get(deliv.resourceId);
+      if (!baseRec) continue;
+
+      const mappedStatus = mapDeliveryStatus(deliv.status);
+      const updated: OrderFulfillmentRecord = {
+        ...baseRec,
+        stage: 4,
+        stageName:
+          mappedStatus === 'COMPLETED'
+            ? 'GĐ 4: Hoàn tất quy trình bán hàng'
+            : 'GĐ 4: Vận chuyển (ĐVVC ngoài)',
+        fulfillmentStatus: mappedStatus,
+        backendStatus: deliv.status === 'DELIVERED' ? 'COMPLETED' : baseRec.backendStatus,
+        carrierInfo: {
+          ...(baseRec.carrierInfo || {
+            carrierName: deliv.carrierName || 'ĐVVC ngoài',
+            trackingNumber: deliv.trackingCode || `VD-${deliv.id}`,
+            handoverStaffName: 'Hệ thống',
+            handoverAt: deliv.createdDate || new Date().toISOString(),
+          }),
+          carrierName: deliv.carrierName || baseRec.carrierInfo?.carrierName || 'ĐVVC ngoài',
+          trackingNumber: deliv.trackingCode || baseRec.carrierInfo?.trackingNumber || `VD-${deliv.id}`,
+          shippingFee: deliv.shippingFee ?? baseRec.carrierInfo?.shippingFee ?? 0,
+        },
+      };
+      fulfillmentCache.set(deliv.resourceId, updated);
+      items.push(updated);
+    }
+
+    const totalElements = Number(deliveryPage?.totalElements ?? items.length);
+    const totalPages = Math.max(1, Number(deliveryPage?.totalPages ?? Math.ceil(totalElements / size)));
+    return { items, totalElements, totalPages };
+  },
+
+  /**
+   * Lấy danh sách đơn DELIVERING chờ bàn giao phân trang từ GET /api/orders
+   */
+  async getWaitingHandoverOrdersPage(params: {
+    page?: number;
+    size?: number;
+    keyword?: string;
+    type?: 'ONLINE' | 'IN_STORE';
+    fromDate?: string;
+    toDate?: string;
+  } = {}): Promise<{
+    items: OrderFulfillmentRecord[];
+    totalElements: number;
+    totalPages: number;
+  }> {
+    const page = params.page ?? 0;
+    const size = params.size ?? 10;
+
+    const ordersPage = await adminOrderService.getAllOrders({
+      status: 'DELIVERING',
+      page,
+      size,
+      keyword: params.keyword?.trim() || undefined,
+      type: params.type,
+      fromDate: params.fromDate,
+      toDate: params.toDate,
+      sort: ['createdDate,desc'],
+    });
+
+    const orders = ordersPage?.content || [];
+    const deliveryChecks = await Promise.all(
+      orders.map(async (o) => {
+        const deliv = await deliveryService.getDeliveryByResource('ORDER', o.id).catch(() => null);
+        return [o.id, deliv] as const;
+      })
+    );
+    const deliveryMap = new Map<number, DeliveryResponse | null>(deliveryChecks);
+
+    const items: OrderFulfillmentRecord[] = [];
+    for (const order of orders) {
+      const rec = this.ensureFulfillmentRecord(order);
+      const deliv = deliveryMap.get(order.id);
+      if (!deliv) {
+        items.push(rec);
+      }
+    }
+
+    const totalElements = Number(ordersPage?.totalElements ?? items.length);
+    const totalPages = Math.max(1, Number(ordersPage?.totalPages ?? Math.ceil(totalElements / size)));
+    return { items, totalElements, totalPages };
+  },
+
   async syncFromBackendDeliveries(): Promise<OrderFulfillmentRecord[]> {
     const [deliveryPage, ordersPage] = await Promise.all([
       deliveryService.getDeliveries({ resourceType: 'ORDER', page: 0, size: 100 }),

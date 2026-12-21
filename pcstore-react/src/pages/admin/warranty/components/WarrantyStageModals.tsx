@@ -28,6 +28,7 @@ import {
 import { useFormValidation, isBlank } from '../../../../hooks/useFormValidation';
 import { useToast } from '../../../../components/admin/common/toast';
 import { usePermission } from '../../../../hooks/usePermission';
+import { useAuth } from '../../../../context/AuthContext';
 import { PERMISSIONS } from '../../../../config/rbac';
 import { adminWarrantyService } from '../../../../services/adminWarrantyService';
 import { adminGoodsReceiptService } from '../../../../services/adminGoodsReceiptService';
@@ -144,9 +145,46 @@ export const AssignTechnicianModal: React.FC<BaseStageModalProps> = ({
     onSuccess,
 }) => {
     const { addToast } = useToast();
+    const { user } = useAuth();
     const [techId, setTechId] = useState<string>('');
     const [initialNotes, setInitialNotes] = useState<string>('');
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+    const availableTechnicians = useMemo(() => {
+        if (!user) return technicians;
+        const rawId = user.id != null ? String(user.id).trim() : '';
+        if (!rawId || !/^\d+$/.test(rawId)) return technicians;
+        const parsedId = Number(rawId);
+        if (technicians.some((t) => t.id === parsedId)) {
+            return technicians;
+        }
+        return [
+            {
+                id: parsedId,
+                name: user.fullName || user.username || `Nhân viên #${parsedId}`,
+                phone: user.phone || undefined,
+            },
+            ...technicians,
+        ];
+    }, [technicians, user]);
+
+    const currentTechId = useMemo(() => {
+        if (!user) return '';
+        const rawId = user.id != null ? String(user.id).trim() : '';
+        if (rawId && /^\d+$/.test(rawId)) {
+            return rawId;
+        }
+        const normalizedFullName = (user.fullName || '').trim().toLowerCase();
+        const normalizedUsername = (user.username || '').trim().toLowerCase();
+        const matched = availableTechnicians.find((t) => {
+            const name = t.name.trim().toLowerCase();
+            return (
+                (normalizedFullName && name === normalizedFullName) ||
+                (normalizedUsername && name === normalizedUsername)
+            );
+        });
+        return matched ? String(matched.id) : '';
+    }, [user, availableTechnicians]);
 
     const formRef = useRef<HTMLDivElement>(null);
     const validation = useFormValidation<{ techId: string }>({
@@ -158,11 +196,17 @@ export const AssignTechnicianModal: React.FC<BaseStageModalProps> = ({
 
     useEffect(() => {
         if (isOpen && request) {
-            setTechId(request.technicianId ? String(request.technicianId) : '');
+            setTechId(request.technicianId ? String(request.technicianId) : currentTechId);
             setInitialNotes(request.inspectionNotes || '');
             validation.resetErrors();
         }
     }, [isOpen, request]);
+
+    useEffect(() => {
+        if (isOpen && request && !request.technicianId && currentTechId) {
+            setTechId((prev) => prev || currentTechId);
+        }
+    }, [isOpen, request, currentTechId]);
 
     const handleSubmit = async () => {
         if (!request) return;
@@ -170,7 +214,7 @@ export const AssignTechnicianModal: React.FC<BaseStageModalProps> = ({
 
         setIsSubmitting(true);
         try {
-            const tech = technicians.find((t) => String(t.id) === techId);
+            const tech = availableTechnicians.find((t) => String(t.id) === techId);
             const updated = await adminWarrantyService.updateTechnicalHandling({
                 requestId: request.id,
                 technicianId: tech ? tech.id : Number(techId),
@@ -238,7 +282,7 @@ export const AssignTechnicianModal: React.FC<BaseStageModalProps> = ({
                                 validation.clearFieldError('techId');
                                 setTechId(e.target.value);
                             }}
-                            options={technicians.map((t) => ({ label: t.name, value: String(t.id) }))}
+                            options={availableTechnicians.map((t) => ({ label: t.name, value: String(t.id) }))}
                         />
                     </div>
 

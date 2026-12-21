@@ -577,7 +577,7 @@ export default function WarrantyRequestList() {
             </div>
 
             {/* Quick Status Tabs */}
-            <div className="flex items-center gap-5 overflow-x-auto border-b border-slate-200">
+            <div className="flex items-center gap-5 overflow-x-auto overflow-y-hidden no-scrollbar border-b border-slate-200">
                 {quickTabs.map((tab) => {
                     const isActive = quickStatusTab === tab.key;
                     return (

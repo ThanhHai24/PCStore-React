@@ -68,6 +68,7 @@ export interface UserStatusUpdateRequest {
 export interface GetUsersParams {
   keyword?: string;
   role?: string;
+  roles?: string[];
   status?: string;
   page?: number; // 0-based
   size?: number;

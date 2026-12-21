@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import type { Product } from '../../../types/product';
-import { getProducts, getProductById, formatProductToDetail } from '../../../services/productService';
+import { getProductById, formatProductToDetail } from '../../../services/productService';
+import { categoryService } from '../../../services/categoryService';
 import { useCart } from '../../../context/CartContext';
 import { Scale, ArrowLeftRight } from 'lucide-react';
 import CompareProductCard from '../../../components/storePage/compare/compareProductCard';
@@ -19,6 +20,41 @@ export const ProductCompare: React.FC = () => {
     const [product2, setProduct2] = useState<Product | null>(null);
     const [loading1, setLoading1] = useState<boolean>(false);
     const [loading2, setLoading2] = useState<boolean>(false);
+    const [categoryMap, setCategoryMap] = useState<Map<number, string>>(() => new Map());
+
+    // Load category names to display and match product categories
+    useEffect(() => {
+        let cancelled = false;
+        categoryService
+            .getCategories()
+            .then((res) => {
+                if (cancelled || !res?.content) return;
+                const map = new Map<number, string>();
+                res.content.forEach((cat) => map.set(cat.id, cat.name));
+                setCategoryMap(map);
+            })
+            .catch(() => {
+                // Ignore category fetch errors
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    // Enrich loaded products with category name once categories are fetched
+    useEffect(() => {
+        if (categoryMap.size === 0) return;
+        setProduct1((prev) =>
+            prev?.primaryCategoryId && categoryMap.has(prev.primaryCategoryId)
+                ? { ...prev, categoryName: categoryMap.get(prev.primaryCategoryId) }
+                : prev
+        );
+        setProduct2((prev) =>
+            prev?.primaryCategoryId && categoryMap.has(prev.primaryCategoryId)
+                ? { ...prev, categoryName: categoryMap.get(prev.primaryCategoryId) }
+                : prev
+        );
+    }, [categoryMap]);
 
     // Load product 1 from backend API
     useEffect(() => {
@@ -30,7 +66,10 @@ export const ProductCompare: React.FC = () => {
         setLoading1(true);
         getProductById(id1Param)
             .then((res) => {
-                if (!cancelled) setProduct1(formatProductToDetail(res));
+                if (!cancelled) {
+                    const catName = res.primaryCategoryId ? categoryMap.get(res.primaryCategoryId) : undefined;
+                    setProduct1(formatProductToDetail(res, catName));
+                }
             })
             .catch(() => {
                 if (!cancelled) setProduct1(null);
@@ -53,7 +92,10 @@ export const ProductCompare: React.FC = () => {
         setLoading2(true);
         getProductById(id2Param)
             .then((res) => {
-                if (!cancelled) setProduct2(formatProductToDetail(res));
+                if (!cancelled) {
+                    const catName = res.primaryCategoryId ? categoryMap.get(res.primaryCategoryId) : undefined;
+                    setProduct2(formatProductToDetail(res, catName));
+                }
             })
             .catch(() => {
                 if (!cancelled) setProduct2(null);
@@ -117,7 +159,7 @@ export const ProductCompare: React.FC = () => {
                         <span>So Sánh Cấu Hình & Thông Số Kỹ Thuật</span>
                     </h1>
                     <p className="text-xs text-gray-500 mt-1">
-                        Nhập tên để chọn 2 sản phẩm bất kỳ từ hệ thống và đối chiếu thông số kỹ thuật chi tiết.
+                        Nhập tên để chọn 2 sản phẩm từ hệ thống (ưu tiên gợi ý sản phẩm cùng loại) và đối chiếu thông số kỹ thuật chi tiết.
                     </p>
                 </div>
 
@@ -138,6 +180,8 @@ export const ProductCompare: React.FC = () => {
                         <CompareProductCard
                             slotNumber={1}
                             product={product1}
+                            compareWithProduct={product2}
+                            categoryMap={categoryMap}
                             loading={loading1}
                             onSelectProduct={handleSelectProduct1}
                             onClearProduct={handleClearProduct1}
@@ -158,6 +202,8 @@ export const ProductCompare: React.FC = () => {
                         <CompareProductCard
                             slotNumber={2}
                             product={product2}
+                            compareWithProduct={product1}
+                            categoryMap={categoryMap}
                             loading={loading2}
                             onSelectProduct={handleSelectProduct2}
                             onClearProduct={handleClearProduct2}

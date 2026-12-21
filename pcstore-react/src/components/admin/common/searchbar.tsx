@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Search, X } from 'lucide-react';
 
 export interface SearchBarProps {
@@ -11,6 +11,7 @@ export interface SearchBarProps {
     size?: 'sm' | 'md' | 'lg';
     disabled?: boolean;
     autoFocus?: boolean;
+    debounceMs?: number;
 }
 
 export const SearchBar: React.FC<SearchBarProps> = ({
@@ -23,30 +24,82 @@ export const SearchBar: React.FC<SearchBarProps> = ({
     size = 'md',
     disabled = false,
     autoFocus = false,
+    debounceMs = 400,
 }) => {
     const [internalValue, setInternalValue] = useState(externalValue || '');
+    const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const lastEmittedValueRef = useRef<string>(externalValue || '');
+    const onChangeRef = useRef(onChange);
 
     useEffect(() => {
-        if (externalValue !== undefined) {
+        onChangeRef.current = onChange;
+    }, [onChange]);
+
+    useEffect(() => {
+        if (externalValue !== undefined && externalValue !== lastEmittedValueRef.current) {
+            if (debounceTimerRef.current) {
+                clearTimeout(debounceTimerRef.current);
+                debounceTimerRef.current = null;
+            }
+            lastEmittedValueRef.current = externalValue;
             setInternalValue(externalValue);
         }
     }, [externalValue]);
 
+    useEffect(() => {
+        return () => {
+            if (debounceTimerRef.current) {
+                clearTimeout(debounceTimerRef.current);
+            }
+        };
+    }, []);
+
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const val = e.target.value;
         setInternalValue(val);
-        onChange?.(val);
+
+        if (debounceTimerRef.current) {
+            clearTimeout(debounceTimerRef.current);
+            debounceTimerRef.current = null;
+        }
+
+        if (debounceMs <= 0) {
+            lastEmittedValueRef.current = val;
+            onChangeRef.current?.(val);
+            return;
+        }
+
+        debounceTimerRef.current = setTimeout(() => {
+            debounceTimerRef.current = null;
+            lastEmittedValueRef.current = val;
+            onChangeRef.current?.(val);
+        }, debounceMs);
     };
 
     const handleClear = () => {
+        if (debounceTimerRef.current) {
+            clearTimeout(debounceTimerRef.current);
+            debounceTimerRef.current = null;
+        }
         setInternalValue('');
-        onChange?.('');
+        lastEmittedValueRef.current = '';
+        onChangeRef.current?.('');
         onClear?.();
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') {
-            onSearch?.(internalValue);
+            if (debounceTimerRef.current) {
+                clearTimeout(debounceTimerRef.current);
+                debounceTimerRef.current = null;
+            }
+            if (internalValue !== lastEmittedValueRef.current) {
+                lastEmittedValueRef.current = internalValue;
+                onChangeRef.current?.(internalValue);
+            }
+            if (onSearch && onSearch !== onChange) {
+                onSearch(internalValue);
+            }
         }
     };
 

@@ -435,6 +435,9 @@ export function formatProductToDetail(
     categoryName:
       categoryName ||
       (product.productType === 'PC' ? 'PC GAMING' : 'LINH KIỆN'),
+    primaryCategoryId: product.primaryCategoryId ?? undefined,
+    categoryIds: product.categoryIds,
+    productType: product.productType || undefined,
     brand: brandName || 'Chính hãng',
   };
 }

@@ -67,6 +67,10 @@ export const ReviewCommentList: React.FC = () => {
     // Pagination
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [pageSize, setPageSize] = useState<number>(10);
+    const [reviewsTotalElements, setReviewsTotalElements] = useState<number>(0);
+    const [reviewsTotalPages, setReviewsTotalPages] = useState<number>(1);
+    const [commentsTotalElements, setCommentsTotalElements] = useState<number>(0);
+    const [commentsTotalPages, setCommentsTotalPages] = useState<number>(1);
 
     // Selected Review Detail Modal
     const [selectedReview, setSelectedReview] = useState<ReviewItem | null>(null);
@@ -97,65 +101,67 @@ export const ReviewCommentList: React.FC = () => {
     // Lightbox image
     const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
-    // Fetch all products + their reviews and comments
+    const productInfoMap = React.useMemo(() => {
+        const map = new Map<string, { name?: string; image?: string }>();
+        products.forEach((prod) => {
+            map.set(String(prod.id), {
+                name: prod.name,
+                image: getValidFirstImageUrl(prod.imageUrl, getDefaultImageForProduct(prod)),
+            });
+        });
+        return map;
+    }, [products]);
+
+    // Load product dictionary & user directory once
+    useEffect(() => {
+        let cancelled = false;
+        Promise.all([
+            syncAdminUserDirectoryIfPossible(user?.role || 'ADMIN').catch(() => undefined),
+            getProducts({ page: 0, size: 100, sort: ['id,desc'] }).catch(() => ({ content: [] as ProductResponse[] })),
+        ]).then(([, prodRes]) => {
+            if (!cancelled) {
+                setProducts(prodRes.content || []);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [user?.role]);
+
+    // Fetch current page for active tab from Backend Admin paginated APIs
     const fetchAllData = useCallback(async () => {
         setLoading(true);
         try {
-            await syncAdminUserDirectoryIfPossible(user?.role || 'ADMIN');
-
-            const prodRes = await getProducts({ page: 0, size: 50, sort: ['id,desc'] });
-            const prodList = prodRes.content || [];
-            setProducts(prodList);
-
-            const reviewsCollector: ReviewItem[] = [];
-            const commentsCollector: CommentItem[] = [];
-
-            await Promise.all(
-                prodList.map(async (prod) => {
-                    const prodImg = getValidFirstImageUrl(
-                        prod.imageUrl,
-                        getDefaultImageForProduct(prod)
-                    );
-
-                    const [revSettled, cmtSettled] = await Promise.allSettled([
-                        reviewCommentService.getProductReviews(prod.id, 0, 50, {
-                            name: prod.name,
-                            image: prodImg,
-                        }),
-                        reviewCommentService.getProductComments(prod.id, 0, 50, {
-                            name: prod.name,
-                            image: prodImg,
-                        }),
-                    ]);
-
-                    if (revSettled.status === 'fulfilled') {
-                        reviewsCollector.push(...revSettled.value.reviews);
-                    }
-                    if (cmtSettled.status === 'fulfilled') {
-                        commentsCollector.push(
-                            ...cmtSettled.value.comments.filter((c) => !c.isDeleted)
-                        );
-                    }
-                })
-            );
-
-            reviewsCollector.sort(
-                (a, b) =>
-                    new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
-            );
-            commentsCollector.sort(
-                (a, b) =>
-                    new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
-            );
-
-            setAllReviews(reviewsCollector);
-            setAllComments(commentsCollector);
+            if (activeTab === 'reviews') {
+                const res = await reviewCommentService.getAdminReviewsPage({
+                    productId: filterValues.productId || undefined,
+                    rating: filterValues.rating || undefined,
+                    keyword: searchQuery.trim() || undefined,
+                    page: currentPage - 1,
+                    size: pageSize,
+                    productMap: productInfoMap,
+                });
+                setAllReviews(res.reviews);
+                setReviewsTotalElements(res.totalElements);
+                setReviewsTotalPages(res.totalPages);
+            } else {
+                const res = await reviewCommentService.getAdminCommentsPage({
+                    productId: filterValues.productId || undefined,
+                    keyword: searchQuery.trim() || undefined,
+                    page: currentPage - 1,
+                    size: pageSize,
+                    productMap: productInfoMap,
+                });
+                setAllComments(res.comments);
+                setCommentsTotalElements(res.totalElements);
+                setCommentsTotalPages(res.totalPages);
+            }
         } catch (err: any) {
             toast.error(err.message || 'Không thể tải dữ liệu đánh giá & bình luận.');
         } finally {
             setLoading(false);
         }
-    }, [user?.role, toast]);
+    }, [activeTab, filterValues.productId, filterValues.rating, searchQuery, currentPage, pageSize, productInfoMap, toast]);
 
     useEffect(() => {
         fetchAllData();
@@ -168,66 +174,29 @@ export const ReviewCommentList: React.FC = () => {
 
     // ==================== TAB COUNTERS ====================
 
-    const totalReviews = allReviews.length;
-    const totalRootComments = allComments.length;
+    const totalReviews = reviewsTotalElements || allReviews.length;
+    const totalRootComments = commentsTotalElements || allComments.length;
     const unansweredCommentsCount = allComments.filter(
         (c) => !c.replies.some((rep) => rep.isAdminAuthor)
     ).length;
 
     // ==================== FILTERED LISTS ====================
 
-    const filteredReviews = React.useMemo(() => {
-        return allReviews.filter((r) => {
-            if (filterValues.productId && String(r.productId) !== String(filterValues.productId)) {
-                return false;
-            }
-            if (filterValues.rating && Math.round(r.rating) !== Number(filterValues.rating)) {
-                return false;
-            }
-            if (searchQuery.trim()) {
-                const q = searchQuery.toLowerCase().trim();
-                const matchName = (r.userName || '').toLowerCase().includes(q);
-                const matchProduct = (r.productName || '').toLowerCase().includes(q);
-                const matchComment = (r.comment || '').toLowerCase().includes(q);
-                if (!matchName && !matchProduct && !matchComment) return false;
-            }
-            return true;
-        });
-    }, [allReviews, filterValues, searchQuery]);
+    const filteredReviews = allReviews;
 
     const filteredComments = React.useMemo(() => {
+        if (!filterValues.replyStatus) return allComments;
         return allComments.filter((c) => {
-            if (filterValues.productId && String(c.productId) !== String(filterValues.productId)) {
-                return false;
-            }
             const hasAdminReply = c.replies.some((rep) => rep.isAdminAuthor);
-            if (filterValues.replyStatus === 'UNANSWERED' && hasAdminReply) {
-                return false;
-            }
-            if (filterValues.replyStatus === 'ANSWERED' && !hasAdminReply) {
-                return false;
-            }
-            if (searchQuery.trim()) {
-                const q = searchQuery.toLowerCase().trim();
-                const matchUser = (c.userName || '').toLowerCase().includes(q);
-                const matchProduct = (c.productName || '').toLowerCase().includes(q);
-                const matchContent = (c.content || '').toLowerCase().includes(q);
-                if (!matchUser && !matchProduct && !matchContent) return false;
-            }
+            if (filterValues.replyStatus === 'UNANSWERED') return !hasAdminReply;
+            if (filterValues.replyStatus === 'ANSWERED') return hasAdminReply;
             return true;
         });
-    }, [allComments, filterValues, searchQuery]);
+    }, [allComments, filterValues.replyStatus]);
 
-    const currentDataList = activeTab === 'reviews' ? filteredReviews : filteredComments;
-    const totalPages = Math.max(1, Math.ceil(currentDataList.length / pageSize));
-    const paginatedReviews = filteredReviews.slice(
-        (currentPage - 1) * pageSize,
-        currentPage * pageSize
-    );
-    const paginatedComments = filteredComments.slice(
-        (currentPage - 1) * pageSize,
-        currentPage * pageSize
-    );
+    const totalPages = activeTab === 'reviews' ? reviewsTotalPages : commentsTotalPages;
+    const paginatedReviews = filteredReviews;
+    const paginatedComments = filteredComments;
 
     // ==================== ADMIN ACTIONS ====================
 
@@ -817,7 +786,7 @@ export const ReviewCommentList: React.FC = () => {
                     emptyText="Chưa có đánh giá sản phẩm nào khớp với bộ lọc."
                     currentPage={currentPage}
                     totalPages={totalPages}
-                    totalItems={filteredReviews.length}
+                    totalItems={reviewsTotalElements}
                     pageSize={pageSize}
                     onPageChange={setCurrentPage}
                     onPageSizeChange={setPageSize}
@@ -833,7 +802,7 @@ export const ReviewCommentList: React.FC = () => {
                     emptyText="Chưa có câu hỏi hay bình luận nào khớp với bộ lọc."
                     currentPage={currentPage}
                     totalPages={totalPages}
-                    totalItems={filteredComments.length}
+                    totalItems={filterValues.replyStatus ? filteredComments.length : commentsTotalElements}
                     pageSize={pageSize}
                     onPageChange={setCurrentPage}
                     onPageSizeChange={setPageSize}

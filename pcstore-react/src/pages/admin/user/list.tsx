@@ -249,19 +249,10 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
 
     // Search & Filter States
     const [searchQuery, setSearchQuery] = useState<string>('');
-    const [debouncedSearch, setDebouncedSearch] = useState<string>('');
     const [filterValues, setFilterValues] = useState<Record<string, any>>({
         role: '',
         status: '',
     });
-
-    // Debounce search input
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            setDebouncedSearch(searchQuery);
-        }, 350);
-        return () => clearTimeout(timer);
-    }, [searchQuery]);
 
     // Modal States
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -392,7 +383,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
             if (accountTab === 'CUSTOMER') {
                 // Fetch Customers directly via backend role filter
                 const res = await adminUserService.getAllUsers({
-                    keyword: debouncedSearch.trim() || undefined,
+                    keyword: searchQuery.trim() || undefined,
                     role: 'CUSTOMER',
                     status: filterValues.status || undefined,
                     page: currentPage - 1,
@@ -406,7 +397,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 setTotalPages(res.totalPages || 1);
                 setTotalElements(res.totalElements ?? mappedUsers.length);
 
-                if (!debouncedSearch.trim() && !filterValues.status) {
+                if (!searchQuery.trim() && !filterValues.status) {
                     setCustomerTotalCount(res.totalElements ?? mappedUsers.length);
                 }
             } else {
@@ -414,7 +405,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                 if (filterValues.role) {
                     // Filter by specific staff role
                     const res = await adminUserService.getAllUsers({
-                        keyword: debouncedSearch.trim() || undefined,
+                        keyword: searchQuery.trim() || undefined,
                         role: filterValues.role,
                         status: filterValues.status || undefined,
                         page: currentPage - 1,
@@ -428,41 +419,24 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                     setTotalPages(res.totalPages || 1);
                     setTotalElements(res.totalElements ?? mappedUsers.length);
                 } else {
-                    // All Staff roles: fetch all staff roles in parallel to prevent customer data pollution
-                    const staffResList = await Promise.all(
-                        STAFF_ROLES.map((r) =>
-                            adminUserService.getAllUsers({
-                                keyword: debouncedSearch.trim() || undefined,
-                                role: r,
-                                status: filterValues.status || undefined,
-                                page: 0,
-                                size: 100,
-                                sort: ['createdDate,DESC'],
-                            })
-                        )
-                    );
-
-                    const allItems: UserItem[] = [];
-                    staffResList.forEach((r) => {
-                        (r.content || []).forEach((u) => {
-                            allItems.push(mapBackendUserToItem(u));
-                        });
+                    // All Staff roles: single server-side paginated query using multi-role filter
+                    const res = await adminUserService.getAllUsers({
+                        keyword: searchQuery.trim() || undefined,
+                        roles: STAFF_ROLES,
+                        status: filterValues.status || undefined,
+                        page: currentPage - 1,
+                        size: pageSize,
+                        sort: ['createdDate,DESC'],
                     });
 
-                    // Deduplicate by ID
-                    const uniqueItems = Array.from(new Map(allItems.map((item) => [item.id, item])).values());
-                    // Sort DESC by ID
-                    uniqueItems.sort((a, b) => Number(b.id) - Number(a.id));
+                    const content = res.content || [];
+                    const mappedUsers = content.map(mapBackendUserToItem);
+                    setUsers(mappedUsers);
+                    setTotalPages(res.totalPages || 1);
+                    setTotalElements(res.totalElements ?? mappedUsers.length);
 
-                    const startIndex = (currentPage - 1) * pageSize;
-                    const paged = uniqueItems.slice(startIndex, startIndex + pageSize);
-
-                    setUsers(paged);
-                    setTotalElements(uniqueItems.length);
-                    setTotalPages(Math.max(1, Math.ceil(uniqueItems.length / pageSize)));
-
-                    if (!debouncedSearch.trim() && !filterValues.status) {
-                        setStaffTotalCount(uniqueItems.length);
+                    if (!searchQuery.trim() && !filterValues.status) {
+                        setStaffTotalCount(res.totalElements ?? mappedUsers.length);
                     }
                 }
             }
@@ -486,7 +460,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
         } finally {
             setLoading(false);
         }
-    }, [accountTab, debouncedSearch, filterValues.role, filterValues.status, currentPage, pageSize]);
+    }, [accountTab, searchQuery, filterValues.role, filterValues.status, currentPage, pageSize]);
 
     // Trigger loadUsers whenever criteria change
     useEffect(() => {
@@ -498,7 +472,6 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
         if (newTab === accountTab) return;
         setAccountTab(newTab);
         setSearchQuery('');
-        setDebouncedSearch('');
         setFilterValues({ role: '', status: '' });
         setCurrentPage(1);
 

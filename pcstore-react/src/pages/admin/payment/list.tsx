@@ -113,6 +113,8 @@ export default function PaymentManagementList() {
     const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [pageSize, setPageSize] = useState<number>(10);
+    const [totalItems, setTotalItems] = useState<number>(0);
+    const [totalPages, setTotalPages] = useState<number>(1);
     const [selectedIds, setSelectedIds] = useState<(string | number)[]>([]);
     const [showAnalytics, setShowAnalytics] = useState<boolean>(false);
 
@@ -137,20 +139,24 @@ export default function PaymentManagementList() {
     const loadData = useCallback(async () => {
         setLoading(true);
         try {
-            const [list, methods] = await Promise.all([
-                adminPaymentService.getTransactions({
+            const [pageRes, methods] = await Promise.all([
+                adminPaymentService.getTransactionsPage({
                     keyword: searchQuery,
                     status: filterValues.status || undefined,
                     method: filterValues.method || undefined,
                     dateRange: filterValues.dateRange || undefined,
                     startDate: filterValues.startDate || undefined,
                     endDate: filterValues.endDate || undefined,
+                    page: currentPage - 1,
+                    size: pageSize,
                 }),
                 adminPaymentService.getPaymentMethods(),
             ]);
 
-            setStats(adminPaymentService.computeStats(list));
-            setTransactions(list);
+            setStats(adminPaymentService.computeStats(pageRes.items));
+            setTransactions(pageRes.items);
+            setTotalItems(pageRes.totalElements);
+            setTotalPages(pageRes.totalPages);
             setPaymentMethods(methods);
         } catch (err: unknown) {
             const msg =
@@ -165,55 +171,14 @@ export default function PaymentManagementList() {
         } finally {
             setLoading(false);
         }
-    }, [searchQuery, filterValues, addToast]);
+    }, [searchQuery, filterValues, currentPage, pageSize, addToast]);
 
     useEffect(() => {
-        let cancelled = false;
-        Promise.all([
-            adminPaymentService.getTransactions({
-                keyword: searchQuery,
-                status: filterValues.status || undefined,
-                method: filterValues.method || undefined,
-                dateRange: filterValues.dateRange || undefined,
-                startDate: filterValues.startDate || undefined,
-                endDate: filterValues.endDate || undefined,
-            }),
-            adminPaymentService.getPaymentMethods(),
-        ])
-            .then(([list, methods]) => {
-                if (cancelled) return;
-                setStats(adminPaymentService.computeStats(list));
-                setTransactions(list);
-                setPaymentMethods(methods);
-            })
-            .catch((err: unknown) => {
-                if (cancelled) return;
-                const msg =
-                    err instanceof Error
-                        ? err.message
-                        : 'Không thể tải danh sách giao dịch thanh toán từ máy chủ.';
-                addToast({
-                    type: 'error',
-                    title: 'Lỗi tải dữ liệu thanh toán',
-                    message: msg,
-                });
-            })
-            .finally(() => {
-                if (!cancelled) setLoading(false);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [searchQuery, filterValues, addToast]);
+        loadData();
+    }, [loadData]);
 
-    const totalItems = transactions.length;
-    const totalPages = Math.ceil(totalItems / pageSize) || 1;
     const safeCurrentPage = Math.min(currentPage, totalPages);
-
-    const paginatedTransactions = useMemo(() => {
-        const start = (safeCurrentPage - 1) * pageSize;
-        return transactions.slice(start, start + pageSize);
-    }, [transactions, safeCurrentPage, pageSize]);
+    const paginatedTransactions = transactions;
 
     // Chart analytics
     const chartData = useMemo(() => {

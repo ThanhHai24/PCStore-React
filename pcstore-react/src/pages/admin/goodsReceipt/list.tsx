@@ -291,7 +291,6 @@ export default function GoodsReceiptList() {
 
     // Search, Filters & Pagination
     const [searchQuery, setSearchQuery] = useState('');
-    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState<string>('ALL');
     const [poFilter, setPoFilter] = useState<string>('ALL');
     const [fromDate, setFromDate] = useState<string>('');
@@ -300,14 +299,6 @@ export default function GoodsReceiptList() {
     const [pageSize, setPageSize] = useState<number>(10);
     const [totalElements, setTotalElements] = useState<number>(0);
     const [totalPages, setTotalPages] = useState<number>(1);
-
-    // Debounce search input by 300ms
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            setDebouncedSearch(searchQuery);
-        }, 300);
-        return () => clearTimeout(timer);
-    }, [searchQuery]);
 
     // Detail Modal State
     const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
@@ -491,8 +482,8 @@ export default function GoodsReceiptList() {
                     sort: ['createdDate,DESC'],
                 };
 
-                if (debouncedSearch.trim()) {
-                    params.keyword = debouncedSearch.trim();
+                if (searchQuery.trim()) {
+                    params.keyword = searchQuery.trim();
                 }
                 if (statusFilter && statusFilter !== 'ALL') {
                     params.status = statusFilter;
@@ -521,7 +512,7 @@ export default function GoodsReceiptList() {
                 setIsRefreshing(false);
             }
         },
-        [currentPage, pageSize, debouncedSearch, statusFilter, poFilter, fromDate, toDate, toast]
+        [currentPage, pageSize, searchQuery, statusFilter, poFilter, fromDate, toDate, toast]
     );
 
     useEffect(() => {
@@ -1283,7 +1274,6 @@ export default function GoodsReceiptList() {
     // Handle complete filter reset
     const handleResetFilters = () => {
         setSearchQuery('');
-        setDebouncedSearch('');
         setStatusFilter('ALL');
         setPoFilter('ALL');
         setFromDate('');

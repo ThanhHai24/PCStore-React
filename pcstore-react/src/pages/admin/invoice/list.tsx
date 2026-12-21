@@ -134,6 +134,8 @@ export default function InvoiceList() {
     });
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [pageSize, setPageSize] = useState<number>(10);
+    const [totalItems, setTotalItems] = useState<number>(0);
+    const [totalPages, setTotalPages] = useState<number>(1);
     const [selectedIds, setSelectedIds] = useState<(string | number)[]>([]);
 
     // Detail Modal states
@@ -207,35 +209,35 @@ export default function InvoiceList() {
         invoice?: AdminInvoice;
     } | null>(null);
 
-    // Load invoices
+    // Load invoices (server-side pagination)
     const loadInvoices = useCallback(async () => {
         setLoading(true);
         try {
-            const res = await adminInvoiceService.getInvoices({
+            const effectiveStatus =
+                filterValues.status ||
+                (quickTab === 'PAID' || quickTab === 'PENDING' || quickTab === 'CANCELED'
+                    ? quickTab
+                    : undefined);
+            const effectiveType =
+                filterValues.invoiceType || (quickTab === 'VAT' ? 'VAT_COMPANY' : undefined);
+
+            const res = await adminInvoiceService.getInvoicesPage({
                 keyword: searchQuery,
-                status: filterValues.status || undefined,
-                invoiceType: filterValues.invoiceType || undefined,
+                status: effectiveStatus,
+                invoiceType: effectiveType,
                 paymentMethod: filterValues.paymentMethod || undefined,
                 dateRange: filterValues.dateRange || undefined,
                 startDate: filterValues.startDate || undefined,
                 endDate: filterValues.endDate || undefined,
+                page: currentPage - 1,
+                size: pageSize,
             });
 
             setFromBackend(res.fromBackend);
             setStats(adminInvoiceService.computeStats(res.invoices));
-
-            let list = res.invoices;
-            if (quickTab === 'PAID') {
-                list = list.filter((i) => i.status === 'PAID');
-            } else if (quickTab === 'PENDING') {
-                list = list.filter((i) => i.status === 'PENDING');
-            } else if (quickTab === 'CANCELED') {
-                list = list.filter((i) => i.status === 'CANCELED');
-            } else if (quickTab === 'VAT') {
-                list = list.filter((i) => i.invoiceType === 'VAT_COMPANY');
-            }
-
-            setInvoices(list);
+            setInvoices(res.invoices);
+            setTotalItems(res.totalElements);
+            setTotalPages(res.totalPages);
         } catch {
             addToast({
                 type: 'error',
@@ -245,26 +247,14 @@ export default function InvoiceList() {
         } finally {
             setLoading(false);
         }
-    }, [searchQuery, filterValues, quickTab, addToast]);
+    }, [searchQuery, filterValues, quickTab, currentPage, pageSize, addToast]);
 
     useEffect(() => {
         loadInvoices();
     }, [loadInvoices]);
 
-    // Pagination slicing
-    const totalItems = invoices.length;
-    const totalPages = Math.ceil(totalItems / pageSize) || 1;
-
-    useEffect(() => {
-        if (currentPage > totalPages) {
-            setCurrentPage(Math.max(1, totalPages));
-        }
-    }, [currentPage, totalPages]);
-
-    const paginatedInvoices = useMemo(() => {
-        const start = (currentPage - 1) * pageSize;
-        return invoices.slice(start, start + pageSize);
-    }, [invoices, currentPage, pageSize]);
+    // Server-side paginated invoices
+    const paginatedInvoices = invoices;
 
     // Open Detail Modal & Hydrate line items from BE Order if needed
     const handleOpenDetail = async (invoice: AdminInvoice) => {
@@ -858,7 +848,7 @@ export default function InvoiceList() {
             </div>
 
             {/* Quick Status Filter Tabs */}
-            <div className="flex items-center gap-5 overflow-x-auto border-b border-slate-200">
+            <div className="flex items-center gap-5 overflow-x-auto overflow-y-hidden no-scrollbar border-b border-slate-200">
                 {[
                     { id: 'ALL', label: 'Tất cả hóa đơn', count: stats.totalCount },
                     { id: 'PAID', label: 'Đã thanh toán', count: stats.paidCount },

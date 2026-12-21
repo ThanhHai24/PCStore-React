@@ -147,6 +147,73 @@ async function parseErrorMessage(res: Response, fallback: string): Promise<strin
 
 export const supplierReturnService = {
   /**
+   * Lấy danh sách phiếu hoàn hàng phân trang từ Backend GET /api/purchase-returns
+   */
+  async getOrdersPage(params?: {
+    keyword?: string;
+    status?: string;
+    supplierId?: number | string;
+    fromDate?: string;
+    toDate?: string;
+    page?: number;
+    size?: number;
+    sort?: string;
+  }): Promise<{
+    items: SupplierReturnOrder[];
+    totalElements: number;
+    totalPages: number;
+  }> {
+    const query = new URLSearchParams();
+    query.set('page', String(params?.page ?? 0));
+    query.set('size', String(params?.size ?? 10));
+    query.set('sort', params?.sort || 'createdDate,DESC');
+    if (params?.keyword?.trim()) query.set('keyword', params.keyword.trim());
+    const backendStatus = mapUIStatusToBackend(params?.status);
+    if (backendStatus) query.set('status', backendStatus);
+    if (params?.supplierId !== undefined && params?.supplierId !== '' && params?.supplierId !== 'ALL') {
+      query.set('supplierId', String(params.supplierId));
+    }
+    if (params?.fromDate) query.set('fromDate', params.fromDate);
+    if (params?.toDate) query.set('toDate', params.toDate);
+
+    const res = await fetchWithAuth(`${API_ENDPOINTS.ADMIN.PURCHASE_RETURNS}?${query.toString()}`);
+    if (!res.ok) {
+      throw new Error(await parseErrorMessage(res, 'Không thể tải danh sách phiếu hoàn trả'));
+    }
+    const pageData = await res.json();
+    const list: BackendPurchaseReturnResponse[] = pageData?.content || [];
+
+    const deliveryEntries = await Promise.all(
+      list.map(async (raw) => {
+        const deliv = await deliveryService
+          .getDeliveryByResource('PURCHASE_RETURN', raw.id)
+          .catch(() => null);
+        return [raw.id, deliv] as const;
+      })
+    );
+    const deliveryByReturnId = new Map(deliveryEntries);
+
+    const items = list.map((raw) => {
+      const uiOrder = mapBackendToUI(raw);
+      const deliv = deliveryByReturnId.get(raw.id);
+      if (deliv) {
+        uiOrder.carrierName = deliv.carrierName || uiOrder.carrierName;
+        uiOrder.trackingNumber = deliv.trackingCode || uiOrder.trackingNumber;
+        uiOrder.deliveryStatus = deliv.status;
+      }
+      return uiOrder;
+    });
+
+    const totalElements = Number(pageData?.totalElements ?? items.length);
+    const totalPages = Math.max(
+      1,
+      Number(pageData?.totalPages ?? Math.ceil(totalElements / (params?.size ?? 10)))
+    );
+
+    return { items, totalElements, totalPages };
+  },
+
+  /**
    * Lấy danh sách phiếu hoàn hàng từ Backend GET /api/purchase-returns kèm thông tin vận đơn /api/deliveries
    */
   async getOrders(params?: {

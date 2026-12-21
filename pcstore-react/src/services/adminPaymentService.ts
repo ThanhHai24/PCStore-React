@@ -1,3 +1,5 @@
+import { API_ENDPOINTS } from '../config/api';
+import { fetchWithAuth } from './apiClient';
 import { adminOrderService } from './adminOrderService';
 import {
     paymentService,
@@ -83,6 +85,98 @@ export const adminPaymentService = {
 
     async syncZaloPayStatus(appTransId: string): Promise<ZaloPayStatusResponse> {
         return paymentService.queryZaloPayStatus(appTransId);
+    },
+
+    async getTransactionsPage(
+        params: PaymentFilterParams & { page?: number; size?: number } = {}
+    ): Promise<{
+        items: PaymentTransaction[];
+        totalElements: number;
+        totalPages: number;
+    }> {
+        const page = params.page ?? 0;
+        const size = params.size ?? 10;
+
+        let fromDate: string | undefined;
+        let toDate: string | undefined;
+        if (params.dateRange && params.dateRange !== 'ALL') {
+            const now = new Date();
+            let threshold: Date | undefined;
+            if (params.dateRange === 'today') {
+                threshold = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+            } else if (params.dateRange === '7days') {
+                threshold = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+            } else if (params.dateRange === '30days') {
+                threshold = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+            }
+            if (threshold) fromDate = threshold.toISOString();
+        }
+        if (params.startDate) {
+            fromDate = `${params.startDate}T00:00:00Z`;
+        }
+        if (params.endDate) {
+            toDate = `${params.endDate}T23:59:59Z`;
+        }
+
+        const query = new URLSearchParams();
+        query.set('page', String(page));
+        query.set('size', String(size));
+        query.set('sort', 'id,desc');
+        if (params.keyword?.trim()) query.set('keyword', params.keyword.trim());
+        if (params.status && params.status !== 'ALL') query.set('status', params.status);
+        if (params.method && params.method !== 'ALL') query.set('methodCode', params.method);
+        if (fromDate) query.set('fromDate', fromDate);
+        if (toDate) query.set('toDate', toDate);
+
+        const res = await fetchWithAuth(`${API_ENDPOINTS.PAYMENTS.LIST}?${query.toString()}`, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json' },
+        });
+        if (!res.ok) {
+            const errData = await res.json().catch(() => null);
+            throw new Error(errData?.detail || errData?.message || `Không thể tải danh sách thanh toán (${res.status})`);
+        }
+        const pageData = await res.json();
+        const rawList: Array<
+            BackendPaymentResponse & {
+                orderStatus?: string | null;
+                customerName?: string | null;
+                customerPhone?: string | null;
+            }
+        > = Array.isArray(pageData?.content) ? pageData.content : [];
+
+        const result: PaymentTransaction[] = rawList.map((p) => {
+            const method = normalizeMethodCode(p.paymentMethodCode);
+            const status = normalizePaymentStatus(p.status);
+            const displayTime = p.paidAt || p.lastModifiedDate || p.createdDate || '';
+            return {
+                id: p.id,
+                transactionCode: p.transactionCode || `PAY-${p.id}`,
+                orderId: p.orderId,
+                orderCode: p.orderCode || `ORD-${p.orderId}`,
+                orderStatus: p.orderStatus || undefined,
+                customerName: p.customerName || `Đơn hàng #${p.orderId}`,
+                customerPhone: p.customerPhone || '—',
+                paymentMethodId: p.paymentMethodId ?? null,
+                method,
+                paymentMethodName:
+                    p.paymentMethodName ||
+                    (method === 'ZALOPAY'
+                        ? 'Thanh toán trực tuyến ZaloPay'
+                        : 'Thanh toán khi nhận hàng (COD)'),
+                amount: p.amount ?? 0,
+                status,
+                paidAt: p.paidAt ?? null,
+                createdDate: p.createdDate ?? null,
+                lastModifiedDate: p.lastModifiedDate ?? null,
+                displayTime,
+            };
+        });
+
+        const totalElements = Number(pageData?.totalElements ?? result.length);
+        const totalPages = Math.max(1, Number(pageData?.totalPages ?? Math.ceil(totalElements / size)));
+
+        return { items: result, totalElements, totalPages };
     },
 
     async getTransactions(params: PaymentFilterParams = {}): Promise<PaymentTransaction[]> {

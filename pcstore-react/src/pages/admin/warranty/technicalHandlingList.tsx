@@ -45,6 +45,7 @@ import {
     type ModalTab,
 } from '../../../components/admin/common/modal';
 import { useToast } from '../../../components/admin/common/toast';
+import { useAuth } from '../../../context/AuthContext';
 import { adminWarrantyService } from '../../../services/adminWarrantyService';
 import { adminProductService } from '../../../services/adminProductService';
 import { adminUserService } from '../../../services/adminUserService';
@@ -106,6 +107,7 @@ interface DraftSparePart {
 export default function TechnicalHandlingList() {
     const navigate = useNavigate();
     const { addToast } = useToast();
+    const { user } = useAuth();
 
     // Data State
     const [loading, setLoading] = useState<boolean>(true);
@@ -142,6 +144,23 @@ export default function TechnicalHandlingList() {
 
     // Technicians & Spare parts state
     const [technicians, setTechnicians] = useState<Array<{ id: number; name: string; phone?: string }>>(DEFAULT_TECHNICIANS);
+    const technicianOptions = useMemo(() => {
+        if (!user) return technicians;
+        const rawId = user.id != null ? String(user.id).trim() : '';
+        if (!rawId || !/^\d+$/.test(rawId)) return technicians;
+        const parsedId = Number(rawId);
+        if (technicians.some((t) => t.id === parsedId)) {
+            return technicians;
+        }
+        return [
+            {
+                id: parsedId,
+                name: user.fullName || user.username || `Nhân viên #${parsedId}`,
+                phone: user.phone || undefined,
+            },
+            ...technicians,
+        ];
+    }, [technicians, user]);
     const [sparePartProductId, setSparePartProductId] = useState<string>('');
     const [selectedPartProduct, setSelectedPartProduct] = useState<CatalogProductOption | null>(null);
     const [partSearchQuery, setPartSearchQuery] = useState<string>('');
@@ -410,7 +429,7 @@ export default function TechnicalHandlingList() {
 
         setSubmittingAction(targetStatus ?? 'SAVE');
         try {
-            const tech = technicians.find((t) => String(t.id) === techId);
+            const tech = technicianOptions.find((t) => String(t.id) === techId);
             const hasParts = (selectedRequest.parts?.length || 0) + (targetStatus === 'REJECTED' ? 0 : pendingParts.length) > 0;
             const input: TechnicalHandlingUpdateInput = {
                 requestId: selectedRequest.id,
@@ -954,7 +973,7 @@ export default function TechnicalHandlingList() {
             </div>
 
             {/* Quick Status Tabs */}
-            <div className="flex items-center gap-6 overflow-x-auto border-b border-slate-200">
+            <div className="flex items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar border-b border-slate-200">
                 {quickTabs.map((tab) => {
                     const isActive = quickStatusTab === tab.key;
                     return (
@@ -1121,7 +1140,7 @@ export default function TechnicalHandlingList() {
                                     handlingValidation.clearFieldError('techId');
                                     setTechId(e.target.value);
                                 }}
-                                options={technicians.map((t) => ({ label: t.name, value: String(t.id) }))}
+                                options={technicianOptions.map((t) => ({ label: t.name, value: String(t.id) }))}
                             />
                         </div>
 
@@ -1612,7 +1631,7 @@ export default function TechnicalHandlingList() {
             <AssignTechnicianModal
                 isOpen={isAssignOpen}
                 request={selectedRequest}
-                technicians={technicians}
+                technicians={technicianOptions}
                 onClose={() => setIsAssignOpen(false)}
                 onSuccess={handleStageSuccess}
             />
@@ -1621,7 +1640,7 @@ export default function TechnicalHandlingList() {
             <CompleteWarrantyModal
                 isOpen={isCompleteOpen}
                 request={selectedRequest}
-                technicians={technicians}
+                technicians={technicianOptions}
                 onClose={() => setIsCompleteOpen(false)}
                 onSuccess={handleStageSuccess}
             />
@@ -1630,7 +1649,7 @@ export default function TechnicalHandlingList() {
             <ExchangeOneToOneModal
                 isOpen={isExchangeOpen}
                 request={selectedRequest}
-                technicians={technicians}
+                technicians={technicianOptions}
                 onClose={() => setIsExchangeOpen(false)}
                 onSuccess={handleStageSuccess}
             />
@@ -1639,7 +1658,7 @@ export default function TechnicalHandlingList() {
             <RejectWarrantyModal
                 isOpen={isRejectOpen}
                 request={selectedRequest}
-                technicians={technicians}
+                technicians={technicianOptions}
                 onClose={() => setIsRejectOpen(false)}
                 onSuccess={handleStageSuccess}
             />

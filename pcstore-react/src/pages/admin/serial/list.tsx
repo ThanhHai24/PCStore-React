@@ -192,6 +192,8 @@ export default function ProductSerialList() {
 
     // Data states
     const [serials, setSerials] = useState<ProductSerialUI[]>([]);
+    const [totalElements, setTotalElements] = useState<number>(0);
+    const [totalPages, setTotalPages] = useState<number>(1);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
@@ -231,8 +233,34 @@ export default function ProductSerialList() {
         return map;
     }, [products]);
 
+    const receiptByItemId = useMemo(() => {
+        const map = new Map<number, GoodsReceiptResponse>();
+        receipts.forEach((gr) => {
+            (gr.items || []).forEach((item) => {
+                map.set(item.id, gr);
+            });
+        });
+        return map;
+    }, [receipts]);
+
+    // Load lookup metadata once (products & goods receipts for display/filter dropdowns)
+    useEffect(() => {
+        let cancelled = false;
+        Promise.all([
+            productService.getProducts({ size: 200 }).catch(() => ({ content: [] as ProductResponse[] })),
+            adminGoodsReceiptService.getAllReceipts({ size: 100 }).catch(() => ({ content: [] as GoodsReceiptResponse[] })),
+        ]).then(([prodRes, grRes]) => {
+            if (cancelled) return;
+            setProducts((prodRes.content || []) as unknown as ProductResponse[]);
+            setReceipts(grRes.content || []);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
     /**
-     * Load Products and Goods Receipts to aggregate Serials
+     * Load paginated Serials from Backend (GET /api/product-serials)
      */
     const loadAllSerials = useCallback(
         async (isRefresh = false) => {
@@ -244,39 +272,21 @@ export default function ProductSerialList() {
             setError(null);
 
             try {
-                // Call GET /api/product-serials with server-side filters (keyword/status/productId)
-                // so searching/filtering covers the full DB rather than only the first 500 rows.
-                const [serialRes, prodRes, grRes] = await Promise.all([
-                    adminGoodsReceiptService.getAllSerials({
-                        keyword: searchQuery.trim() || undefined,
-                        status: (statusFilter && statusFilter !== 'ALL' ? statusFilter : undefined) as any,
-                        productId: productFilter && productFilter !== 'ALL' ? Number(productFilter) : undefined,
-                        page: 0,
-                        size: 500,
-                    }),
-                    productService.getProducts({ size: 200 }).catch(() => ({ content: [] as ProductResponse[] })),
-                    adminGoodsReceiptService.getAllReceipts({ size: 100 }).catch(() => ({ content: [] as GoodsReceiptResponse[] })),
-                ]);
-
-                const serialItems = serialRes.content || [];
-                const prods = (prodRes.content || []) as unknown as ProductResponse[];
-                const grs = grRes.content || [];
-
-                setProducts(prods);
-                setReceipts(grs);
-
-                const pMap = new Map<number, ProductResponse>();
-                prods.forEach((p) => pMap.set(p.id, p));
-
-                const receiptByItemId = new Map<number, GoodsReceiptResponse>();
-                grs.forEach((gr) => {
-                    (gr.items || []).forEach((item) => {
-                        receiptByItemId.set(item.id, gr);
-                    });
+                const serialRes = await adminGoodsReceiptService.getAllSerials({
+                    keyword: searchQuery.trim() || undefined,
+                    status: (statusFilter && statusFilter !== 'ALL' ? statusFilter : undefined) as any,
+                    productId: productFilter && productFilter !== 'ALL' ? Number(productFilter) : undefined,
+                    page: currentPage - 1,
+                    size: pageSize,
                 });
 
+                const serialItems = serialRes.content || [];
+                const total = serialRes.totalElements ?? serialItems.length;
+                setTotalElements(total);
+                setTotalPages(Math.max(1, serialRes.totalPages || Math.ceil(total / pageSize)));
+
                 const mappedSerials: ProductSerialUI[] = serialItems.map((ser) => {
-                    const prod = pMap.get(ser.productId);
+                    const prod = productMap.get(ser.productId);
                     const gr = ser.receiptItemId ? receiptByItemId.get(ser.receiptItemId) : undefined;
                     return {
                         id: String(ser.id || ser.serialNumber),
@@ -309,7 +319,7 @@ export default function ProductSerialList() {
                 setIsRefreshing(false);
             }
         },
-        [toast, searchQuery, statusFilter, productFilter]
+        [toast, searchQuery, statusFilter, productFilter, currentPage, pageSize, productMap, receiptByItemId]
     );
 
     useEffect(() => {
@@ -371,19 +381,14 @@ export default function ProductSerialList() {
         });
     }, [serials, searchQuery, statusFilter, productFilter, receiptFilter, terminatedFilter]);
 
-    // Paginated serials
-    const paginatedSerials = useMemo(() => {
-        const start = (currentPage - 1) * pageSize;
-        return filteredSerials.slice(start, start + pageSize);
-    }, [filteredSerials, currentPage, pageSize]);
-
-    const totalPages = Math.max(1, Math.ceil(filteredSerials.length / pageSize));
+    // Paginated serials (already paginated server-side)
+    const paginatedSerials = filteredSerials;
 
     /**
      * KPI Stats
      */
     const kpiStats = useMemo(() => {
-        let total = serials.length;
+        const total = totalElements || serials.length;
         let inStock = 0;
         let sold = 0;
         let defective = 0;
@@ -950,7 +955,7 @@ export default function ProductSerialList() {
                 emptyIcon={Barcode}
                 currentPage={currentPage}
                 totalPages={totalPages}
-                totalItems={filteredSerials.length}
+                totalItems={totalElements}
                 pageSize={pageSize}
                 pageSizeOptions={[15, 30, 50]}
                 onPageChange={setCurrentPage}

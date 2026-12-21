@@ -568,7 +568,7 @@ export default function ProductWarrantyList() {
             </div>
 
             {/* Quick Status Tabs */}
-            <div className="flex items-center gap-6 border-b border-slate-200 overflow-x-auto">
+            <div className="flex items-center gap-6 border-b border-slate-200 overflow-x-auto overflow-y-hidden no-scrollbar">
                 {(
                     [
                         { id: 'ALL', label: 'Tất cả sản phẩm', count: stats.total },

@@ -44,6 +44,8 @@ export default function WarrantyHistoryList() {
 
     // General History Table State
     const [allWarranties, setAllWarranties] = useState<ProductWarrantyItem[]>([]);
+    const [totalElements, setTotalElements] = useState<number>(0);
+    const [totalPages, setTotalPages] = useState<number>(1);
     const [loadingTable, setLoadingTable] = useState<boolean>(true);
     const [tableKeyword, setTableKeyword] = useState<string>('');
     const [filters, setFilters] = useState<Record<string, string>>({
@@ -62,21 +64,33 @@ export default function WarrantyHistoryList() {
         }
     }, [searchParams]);
 
-    // Load table data
+    // Load table data (server-side pagination)
     const fetchTableData = useCallback(async () => {
         setLoadingTable(true);
         try {
+            const effectiveStatus =
+                filters.status ||
+                (quickStatusTab !== 'ALL' && quickStatusTab !== 'HAS_REQUESTS'
+                    ? quickStatusTab
+                    : undefined);
+
             const res = await adminWarrantyService.getAllWarranties({
-                keyword: tableKeyword || undefined,
-                size: 100,
+                keyword: tableKeyword.trim() || undefined,
+                status: effectiveStatus as any,
+                page: page - 1,
+                size: pageSize,
             });
-            setAllWarranties(res.content || []);
+            const content = res.content || [];
+            const total = res.totalElements ?? content.length;
+            setAllWarranties(content);
+            setTotalElements(total);
+            setTotalPages(Math.max(1, res.totalPages || Math.ceil(total / pageSize)));
         } catch {
             // ignore
         } finally {
             setLoadingTable(false);
         }
-    }, [tableKeyword]);
+    }, [tableKeyword, filters.status, quickStatusTab, page, pageSize]);
 
     useEffect(() => {
         fetchTableData();
@@ -333,13 +347,8 @@ export default function WarrantyHistoryList() {
         });
     }, [allWarranties, quickStatusTab, filters.status]);
 
-    const totalPages = Math.max(1, Math.ceil(filteredWarranties.length / pageSize));
-
-    // Paginated
-    const paginatedWarranties = useMemo(() => {
-        const start = (page - 1) * pageSize;
-        return filteredWarranties.slice(start, start + pageSize);
-    }, [filteredWarranties, page, pageSize]);
+    // Server-side paginated warranties
+    const paginatedWarranties = filteredWarranties;
 
     const withHistoryCount = useMemo(
         () => allWarranties.filter((w) => (w.requestsCount || 0) > 0).length,
@@ -479,7 +488,7 @@ export default function WarrantyHistoryList() {
             )}
 
             {/* Quick Status Tabs */}
-            <div className="flex items-center gap-6 overflow-x-auto border-b border-slate-200">
+            <div className="flex items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar border-b border-slate-200">
                 {quickTabs.map((tab) => {
                     const isActive = quickStatusTab === tab.key;
                     return (
@@ -536,7 +545,7 @@ export default function WarrantyHistoryList() {
                     data={paginatedWarranties}
                     rowKey="id"
                     loading={loadingTable}
-                    totalItems={filteredWarranties.length}
+                    totalItems={quickStatusTab === 'HAS_REQUESTS' ? filteredWarranties.length : totalElements}
                     currentPage={page}
                     pageSize={pageSize}
                     totalPages={totalPages}

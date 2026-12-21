@@ -1491,7 +1491,7 @@ export default function RevenueReportPage() {
                         </span>
                     </div>
 
-                    <div className="flex items-center gap-5 overflow-x-auto no-scrollbar">
+                    <div className="flex items-center gap-5 overflow-x-auto overflow-y-hidden no-scrollbar">
                         {dimensionTabs.map((tab) => {
                             const isActive = activeDimensionTab === tab.id;
                             return (

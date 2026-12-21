@@ -191,6 +191,8 @@ export default function SupplierReturnList() {
 
     // Data State
     const [returnOrders, setReturnOrders] = useState<SupplierReturnOrder[]>([]);
+    const [orderTotalElements, setOrderTotalElements] = useState<number>(0);
+    const [orderTotalPages, setOrderTotalPages] = useState<number>(1);
     const [defectiveCandidates, setDefectiveCandidates] = useState<DefectiveSerialCandidate[]>([]);
     const [suppliers, setSuppliers] = useState<SupplierResponse[]>([]);
     const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -270,8 +272,24 @@ export default function SupplierReturnList() {
     // Toggle quy trình nghiệp vụ stepper (mở rộng/thu gọn)
     const [showWorkflowGuide, setShowWorkflowGuide] = useState(true);
 
+    // Load suppliers metadata once
+    useEffect(() => {
+        let cancelled = false;
+        adminSupplierService
+            .getAllSuppliers({ size: 100 })
+            .then((res) => {
+                if (!cancelled) setSuppliers(res.content || []);
+            })
+            .catch(() => {
+                if (!cancelled) setSuppliers([]);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
     /**
-     * Tải dữ liệu ban đầu
+     * Tải dữ liệu theo từng trang từ Backend
      */
     const loadAllData = useCallback(async (isRefresh = false) => {
         if (isRefresh) {
@@ -281,9 +299,8 @@ export default function SupplierReturnList() {
         }
 
         try {
-            // Tab 1: GET /api/purchase-returns | Tab 2: GET /api/product-serials?status=PENDING_RETURN
-            const [supRes, pendingRes, orders] = await Promise.all([
-                adminSupplierService.getAllSuppliers({ size: 100 }).catch(() => ({ content: [] })),
+            // Tab 1: GET /api/purchase-returns (paginated) | Tab 2: GET /api/product-serials?status=PENDING_RETURN (paginated)
+            const [pendingRes, ordersPage] = await Promise.all([
                 supplierReturnService
                     .getPendingReturnSerials({
                         page: Math.max(0, candidatePage - 1),
@@ -293,22 +310,43 @@ export default function SupplierReturnList() {
                         status: 'PENDING_RETURN',
                     })
                     .catch(() => ({ items: [], totalElements: 0, totalPages: 1 })),
-                supplierReturnService.getOrders(),
+                supplierReturnService.getOrdersPage({
+                    page: Math.max(0, currentPage - 1),
+                    size: pageSize,
+                    keyword: searchQuery.trim() || undefined,
+                    status: statusFilter !== 'ALL' ? statusFilter : undefined,
+                    supplierId: supplierFilter !== 'ALL' ? supplierFilter : undefined,
+                    fromDate: fromDate ? `${fromDate}T00:00:00Z` : undefined,
+                    toDate: toDate ? `${toDate}T23:59:59Z` : undefined,
+                }),
             ]);
 
-            const sups = supRes.content || [];
-            setSuppliers(sups);
             setDefectiveCandidates(pendingRes.items);
             setCandidateTotalElements(pendingRes.totalElements);
             setCandidateTotalPages(pendingRes.totalPages || 1);
-            setReturnOrders(orders);
+            setReturnOrders(ordersPage.items);
+            setOrderTotalElements(ordersPage.totalElements);
+            setOrderTotalPages(ordersPage.totalPages);
         } catch (err: any) {
             toast.error(err?.message || 'Không thể tải dữ liệu hoàn trả hàng cho NCC.');
         } finally {
             setIsLoading(false);
             setIsRefreshing(false);
         }
-    }, [toast, candidatePage, candidatePageSize, candidateSupplierFilter, candidateSearchQuery]);
+    }, [
+        toast,
+        candidatePage,
+        candidatePageSize,
+        candidateSupplierFilter,
+        candidateSearchQuery,
+        currentPage,
+        pageSize,
+        searchQuery,
+        statusFilter,
+        supplierFilter,
+        fromDate,
+        toDate,
+    ]);
 
     useEffect(() => {
         loadAllData();
@@ -438,12 +476,8 @@ export default function SupplierReturnList() {
         });
     }, [returnOrders, searchQuery, statusFilter, supplierFilter, resolutionFilter, carrierFilter, fromDate, toDate, selectedRoleView]);
 
-    const paginatedOrders = useMemo(() => {
-        const start = (currentPage - 1) * pageSize;
-        return filteredOrders.slice(start, start + pageSize);
-    }, [filteredOrders, currentPage, pageSize]);
-
-    const totalOrderPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+    const paginatedOrders = filteredOrders;
+    const totalOrderPages = orderTotalPages;
 
     /**
      * Lọc danh sách Serial lỗi chờ lập đơn (Tab 2)
@@ -1372,7 +1406,7 @@ export default function SupplierReturnList() {
                         emptyIcon={RotateCcw}
                         currentPage={currentPage}
                         totalPages={totalOrderPages}
-                        totalItems={filteredOrders.length}
+                        totalItems={orderTotalElements}
                         pageSize={pageSize}
                         pageSizeOptions={[10, 20, 30]}
                         onPageChange={setCurrentPage}

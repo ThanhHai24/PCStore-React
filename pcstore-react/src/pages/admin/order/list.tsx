@@ -62,6 +62,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { adminOrderService } from '../../../services/adminOrderService';
 import { adminUserService } from '../../../services/adminUserService';
 import { adminProductService } from '../../../services/adminProductService';
+import { getProducts } from '../../../services/productService';
 import { orderFulfillmentService } from '../../../services/orderFulfillmentService';
 import type {
     OrderResponse,
@@ -74,6 +75,7 @@ import type { BackendUserResponse } from '../../../types/adminUser';
 import type { ProductResponse } from '../../../types/adminProduct';
 import { formatVND } from '../../../utils/format';
 import { formatDateTime } from '../../../utils/date';
+import { getValidFirstImageUrl } from '../../../utils/image';
 
 // UI Model for display in Table
 export interface OrderUI {
@@ -110,10 +112,47 @@ export interface FormOrderItemRow {
     productCode: string;
     productName: string;
     imageUrl?: string | null;
+    availableStock?: number | null;
     quantity: number;
     unitPrice: number;
     discountAmount: number;
     subtotal: number;
+}
+
+function getProductAvailableStock(prod: ProductResponse): number | null {
+    if (prod.status === 'OUT_OF_STOCK' || prod.status === 'INACTIVE') {
+        return 0;
+    }
+    if (typeof prod.availableStock === 'number') {
+        return Math.max(0, prod.availableStock);
+    }
+    return null;
+}
+
+function ProductThumb({ src, alt }: { src?: string | null; alt: string }) {
+    const resolvedSrc = getValidFirstImageUrl(src);
+    const [hasError, setHasError] = useState(false);
+
+    useEffect(() => {
+        setHasError(false);
+    }, [resolvedSrc]);
+
+    if (!resolvedSrc || hasError) {
+        return (
+            <div className="w-9 h-9 bg-slate-100 text-slate-400 rounded-md border border-slate-200 flex items-center justify-center shrink-0">
+                <Boxes className="w-4 h-4" />
+            </div>
+        );
+    }
+
+    return (
+        <img
+            src={resolvedSrc}
+            alt={alt}
+            onError={() => setHasError(true)}
+            className="w-9 h-9 object-cover rounded-md border border-slate-200 shrink-0"
+        />
+    );
 }
 
 // Helpers
@@ -226,7 +265,6 @@ export default function OrderList() {
 
     // Filter & Search states
     const [searchQuery, setSearchQuery] = useState('');
-    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState<string>('ALL');
     const [typeFilter, setTypeFilter] = useState<string>('ALL');
     const [userFilter, setUserFilter] = useState<string>('ALL');
@@ -236,14 +274,6 @@ export default function OrderList() {
     const [pageSize, setPageSize] = useState<number>(10);
     const [totalElements, setTotalElements] = useState<number>(0);
     const [totalPages, setTotalPages] = useState<number>(1);
-
-    // Debounce search query by 350ms
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            setDebouncedSearch(searchQuery);
-        }, 350);
-        return () => clearTimeout(timer);
-    }, [searchQuery]);
 
     // Detail Modal State
     const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
@@ -262,6 +292,7 @@ export default function OrderList() {
     const [availableProducts, setAvailableProducts] = useState<ProductResponse[]>([]);
     const [productSearchTerm, setProductSearchTerm] = useState('');
     const [isLoadingProducts, setIsLoadingProducts] = useState(false);
+    const productSearchReqIdRef = useRef(0);
 
     // User Picker in Create Modal
     const [availableUsers, setAvailableUsers] = useState<BackendUserResponse[]>([]);
@@ -287,6 +318,11 @@ export default function OrderList() {
     const [orderToUpdateStatus, setOrderToUpdateStatus] = useState<OrderUI | null>(null);
     const [targetStatus, setTargetStatus] = useState<OrderStatus>('CONFIRMED');
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+
+    // Cancel Modal State
+    const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+    const [orderToCancel, setOrderToCancel] = useState<OrderUI | null>(null);
+    const [isCancelling, setIsCancelling] = useState(false);
 
     // Delete Modal State
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -400,21 +436,89 @@ export default function OrderList() {
         }
     };
 
-    // Load available products for picker
-    const fetchProductsForPicker = useCallback(async () => {
+    // Search available products for picker (only when keyword is provided)
+    const fetchProductsForPicker = useCallback(async (keyword: string) => {
+        const trimmed = keyword.trim();
+        const reqId = ++productSearchReqIdRef.current;
+
+        if (!trimmed) {
+            setAvailableProducts([]);
+            setIsLoadingProducts(false);
+            return;
+        }
+
         try {
             setIsLoadingProducts(true);
             const res = await adminProductService.getAllProducts({
                 status: 'ACTIVE',
-                size: 100,
+                keyword: trimmed,
+                size: 50,
             });
-            setAvailableProducts(res.content || []);
+            if (reqId !== productSearchReqIdRef.current) return;
+
+            let products = res.content || [];
+
+            // Fallback to public /api/products to ensure availableStock is populated if admin endpoint omits it
+            if (products.some((p) => typeof p.availableStock !== 'number')) {
+                try {
+                    const publicRes = await getProducts({
+                        status: 'ACTIVE',
+                        keyword: trimmed,
+                        size: 50,
+                    });
+                    if (reqId !== productSearchReqIdRef.current) return;
+
+                    const stockById = new Map<number, number>();
+                    (publicRes.content || []).forEach((p) => {
+                        if (typeof p.availableStock === 'number') {
+                            stockById.set(p.id, Math.max(0, p.availableStock));
+                        }
+                    });
+                    products = products.map((p) =>
+                        typeof p.availableStock === 'number'
+                            ? p
+                            : stockById.has(p.id)
+                                ? { ...p, availableStock: stockById.get(p.id)! }
+                                : p
+                    );
+                } catch {
+                    // Ignore fallback failure
+                }
+            }
+
+            if (reqId === productSearchReqIdRef.current) {
+                setAvailableProducts(products);
+            }
         } catch {
-            // Silently fallback
+            if (reqId === productSearchReqIdRef.current) {
+                setAvailableProducts([]);
+            }
         } finally {
-            setIsLoadingProducts(false);
+            if (reqId === productSearchReqIdRef.current) {
+                setIsLoadingProducts(false);
+            }
         }
     }, []);
+
+    // Trigger product search only when user types in the Product Picker modal
+    useEffect(() => {
+        if (!isProductPickerOpen) return;
+
+        const trimmed = productSearchTerm.trim();
+        if (!trimmed) {
+            productSearchReqIdRef.current += 1;
+            setAvailableProducts([]);
+            setIsLoadingProducts(false);
+            return;
+        }
+
+        setIsLoadingProducts(true);
+        const timer = setTimeout(() => {
+            fetchProductsForPicker(trimmed);
+        }, 300);
+
+        return () => clearTimeout(timer);
+    }, [isProductPickerOpen, productSearchTerm, fetchProductsForPicker]);
 
     // Load registered users for customer selection
     const fetchUsersForPicker = useCallback(async () => {
@@ -485,7 +589,7 @@ export default function OrderList() {
                 }
 
                 const res = await adminOrderService.getAllOrders({
-                    keyword: debouncedSearch.trim() || undefined,
+                    keyword: searchQuery.trim() || undefined,
                     status: statusFilter !== 'ALL' ? (statusFilter as OrderStatus) : undefined,
                     type: typeFilter !== 'ALL' ? (typeFilter as OrderType) : undefined,
                     userId: userFilter !== 'ALL' && userFilter ? userFilter : undefined,
@@ -512,7 +616,7 @@ export default function OrderList() {
                 setIsRefreshing(false);
             }
         },
-        [currentPage, debouncedSearch, fromDate, mapToUI, pageSize, statusFilter, toDate, toast, typeFilter, userFilter]
+        [currentPage, searchQuery, fromDate, mapToUI, pageSize, statusFilter, toDate, toast, typeFilter, userFilter]
     );
 
     // Initial load and filter change
@@ -616,9 +720,11 @@ export default function OrderList() {
     const handleOpenCreateModal = () => {
         setCreateForm(initialCreateForm);
         setSelectedUserId(null);
+        setUserSearchTerm('');
+        setProductSearchTerm('');
+        setAvailableProducts([]);
         setActiveCreateTab('customer');
         setIsCreateModalOpen(true);
-        fetchProductsForPicker();
         fetchUsersForPicker();
     };
 
@@ -639,10 +745,24 @@ export default function OrderList() {
 
     // Handle Add Product Item to Form
     const handleAddProductToForm = (prod: ProductResponse) => {
+        const availableStock = getProductAvailableStock(prod);
+        if (availableStock !== null && availableStock <= 0) {
+            toast.warning(`Sản phẩm "${prod.name}" đã hết hàng, không thể thêm vào đơn hàng`);
+            return;
+        }
+
         const existingIndex = createForm.items.findIndex((item) => item.productId === prod.id);
         const unitPrice = prod.price || 0;
 
         if (existingIndex >= 0) {
+            const existingItem = createForm.items[existingIndex];
+            if (availableStock !== null && existingItem.quantity >= availableStock) {
+                toast.warning(
+                    `Sản phẩm "${prod.name}" chỉ còn ${availableStock} sản phẩm khả dụng trong kho`
+                );
+                return;
+            }
+
             // Increase qty
             setCreateForm((prev) => {
                 const nextItems = [...prev.items];
@@ -651,6 +771,7 @@ export default function OrderList() {
                 const newSubtotal = newQty * cur.unitPrice - cur.discountAmount;
                 nextItems[existingIndex] = {
                     ...cur,
+                    availableStock,
                     quantity: newQty,
                     subtotal: Math.max(0, newSubtotal),
                 };
@@ -663,7 +784,8 @@ export default function OrderList() {
                 productId: prod.id,
                 productCode: prod.code,
                 productName: prod.name,
-                imageUrl: prod.imageUrl,
+                imageUrl: getValidFirstImageUrl(prod.imageUrl) || null,
+                availableStock,
                 quantity: 1,
                 unitPrice: unitPrice,
                 discountAmount: 0,
@@ -673,6 +795,7 @@ export default function OrderList() {
                 ...prev,
                 items: [...prev.items, newItem],
             }));
+            createOrderValidation.clearFieldError('items');
             toast.success(`Đã thêm "${prod.name}" vào đơn hàng`);
         }
     };
@@ -691,12 +814,24 @@ export default function OrderList() {
         field: 'quantity' | 'unitPrice' | 'discountAmount',
         val: number
     ) => {
+        let exceededStockMsg: string | null = null;
+
         setCreateForm((prev) => {
             const nextItems = [...prev.items];
             const item = { ...nextItems[index] };
 
             if (field === 'quantity') {
-                item.quantity = Math.max(1, Math.floor(val) || 1);
+                let nextQty = Math.max(1, Math.floor(val) || 1);
+                if (
+                    item.availableStock !== null &&
+                    item.availableStock !== undefined &&
+                    item.availableStock > 0 &&
+                    nextQty > item.availableStock
+                ) {
+                    nextQty = item.availableStock;
+                    exceededStockMsg = `Sản phẩm "${item.productName}" chỉ còn ${item.availableStock} sản phẩm khả dụng trong kho`;
+                }
+                item.quantity = nextQty;
             } else if (field === 'unitPrice') {
                 item.unitPrice = Math.max(0, val || 0);
             } else if (field === 'discountAmount') {
@@ -709,6 +844,10 @@ export default function OrderList() {
 
             return { ...prev, items: nextItems };
         });
+
+        if (exceededStockMsg) {
+            toast.warning(exceededStockMsg);
+        }
     };
 
     // Calculate totals for create form
@@ -734,8 +873,30 @@ export default function OrderList() {
         },
         onSwitchTab: (tab) => setActiveCreateTab(tab as any),
         rules: {
-            items: (items) =>
-                !items || items.length === 0 ? 'Đơn hàng cần có ít nhất một sản phẩm' : undefined,
+            items: (items) => {
+                if (!items || items.length === 0) {
+                    return 'Đơn hàng cần có ít nhất một sản phẩm';
+                }
+                const outOfStockItem = items.find(
+                    (it) =>
+                        it.availableStock !== null &&
+                        it.availableStock !== undefined &&
+                        it.availableStock <= 0
+                );
+                if (outOfStockItem) {
+                    return `Sản phẩm "${outOfStockItem.productName}" đã hết hàng, vui lòng xóa khỏi đơn`;
+                }
+                const overStockItem = items.find(
+                    (it) =>
+                        it.availableStock !== null &&
+                        it.availableStock !== undefined &&
+                        it.quantity > it.availableStock
+                );
+                if (overStockItem) {
+                    return `Sản phẩm "${overStockItem.productName}" vượt quá tồn kho khả dụng (${overStockItem.availableStock})`;
+                }
+                return undefined;
+            },
             address: (val, values) =>
                 values.type === 'ONLINE' && isBlank(val)
                     ? 'Vui lòng nhập địa chỉ nhận hàng cho đơn trực tuyến'
@@ -814,6 +975,39 @@ export default function OrderList() {
             toast.error(err.message || 'Không thể cập nhật trạng thái đơn hàng', 'Lỗi');
         } finally {
             setIsUpdatingStatus(false);
+        }
+    };
+
+    // Open Cancel Confirm Modal
+    const handlePromptCancel = (order: OrderUI, e?: React.MouseEvent) => {
+        e?.stopPropagation();
+        setOrderToCancel(order);
+        setIsCancelModalOpen(true);
+    };
+
+    // Execute Cancel Order
+    const handleConfirmCancel = async () => {
+        if (!orderToCancel) return;
+
+        try {
+            setIsCancelling(true);
+            const updated = await orderFulfillmentService.updateOrderStatusAwareOfDelivery(
+                orderToCancel.numericId,
+                'CANCELLED'
+            );
+            orderFulfillmentService.ensureFulfillmentRecord(updated);
+            toast.success(`Đã hủy đơn hàng "${updated.code}" thành công`);
+            setIsCancelModalOpen(false);
+
+            if (selectedOrder && selectedOrder.numericId === orderToCancel.numericId) {
+                setSelectedOrder(mapToUI(updated));
+            }
+
+            fetchOrders(true);
+        } catch (err: any) {
+            toast.error(err.message || 'Không thể hủy đơn hàng này', 'Lỗi');
+        } finally {
+            setIsCancelling(false);
         }
     };
 
@@ -1188,7 +1382,6 @@ export default function OrderList() {
     // Reset filters
     const handleResetFilters = () => {
         setSearchQuery('');
-        setDebouncedSearch('');
         setStatusFilter('ALL');
         setTypeFilter('ALL');
         setUserFilter('ALL');
@@ -1390,31 +1583,12 @@ export default function OrderList() {
                                         onClick: () => handleOpenAppraisalModal(order),
                                     },
                                     {
-                                        key: 'packaging-order',
-                                        label: 'Đóng gói',
-                                        icon: Box,
-                                        variant: 'primary',
-                                        highlight: true,
-                                        hidden: order.status !== 'CONFIRMED',
-                                        onClick: () => navigate('/admin/warehouse/packaging'),
-                                    },
-                                    {
-                                        key: 'handover-order',
-                                        label: 'Bàn giao ĐVVC',
-                                        icon: Truck,
-                                        variant: 'primary',
-                                        highlight: true,
-                                        hidden: order.status !== 'DELIVERING',
-                                        onClick: () => navigate('/admin/warehouse/handover'),
-                                    },
-                                    {
                                         key: 'cancel-order',
                                         label: 'Hủy đơn hàng',
                                         icon: Ban,
                                         variant: 'danger',
                                         hidden: !canCancel,
-                                        onClick: (e) =>
-                                            handlePromptStatusChange(order, 'CANCELLED', e),
+                                        onClick: (e) => handlePromptCancel(order, e),
                                     },
                                     {
                                         key: 'view-order',
@@ -1544,7 +1718,7 @@ export default function OrderList() {
             </div>
 
             {/* Quick Status Tabs */}
-            <div className="flex items-center gap-5 border-b border-slate-200 overflow-x-auto">
+            <div className="flex items-center gap-5 border-b border-slate-200 overflow-x-auto overflow-y-hidden no-scrollbar">
                 {statusTabs.map((tab) => {
                     const isActive = statusFilter === tab.key;
                     return (
@@ -1576,7 +1750,6 @@ export default function OrderList() {
                     }}
                     onSearch={(q) => {
                         setSearchQuery(q);
-                        setDebouncedSearch(q);
                         setCurrentPage(1);
                     }}
                     searchPlaceholder="Tìm kiếm theo mã đơn, họ tên người nhận, SĐT, địa chỉ..."
@@ -1826,17 +1999,10 @@ export default function OrderList() {
                                                     </td>
                                                     <td className="py-2 px-3">
                                                         <div className="flex items-start gap-2.5">
-                                                            {item.productImageUrl ? (
-                                                                <img
-                                                                    src={item.productImageUrl}
-                                                                    alt={item.productName}
-                                                                    className="w-9 h-9 object-cover rounded-md border border-slate-200 shrink-0"
-                                                                />
-                                                            ) : (
-                                                                <div className="w-9 h-9 bg-slate-100 text-slate-400 rounded-md border border-slate-200 flex items-center justify-center shrink-0">
-                                                                    <Boxes className="w-4 h-4" />
-                                                                </div>
-                                                            )}
+                                                            <ProductThumb
+                                                                src={item.productImageUrl}
+                                                                alt={item.productName}
+                                                            />
                                                             <div className="space-y-1 min-w-0">
                                                                 <p className="font-medium text-slate-900 text-sm">{item.productName}</p>
                                                                 <p className="font-mono text-xs text-slate-500 tabular-nums">
@@ -2203,20 +2369,25 @@ export default function OrderList() {
                                                 <tr key={row.productId} className="hover:bg-slate-50/70">
                                                     <td className="py-2 px-3">
                                                         <div className="flex items-center gap-2.5">
-                                                            {row.imageUrl ? (
-                                                                <img
-                                                                    src={row.imageUrl}
-                                                                    alt={row.productName}
-                                                                    className="w-9 h-9 object-cover rounded-md border border-slate-200 shrink-0"
-                                                                />
-                                                            ) : (
-                                                                <div className="w-9 h-9 bg-slate-100 text-slate-400 rounded-md border border-slate-200 flex items-center justify-center shrink-0">
-                                                                    <Boxes className="w-4 h-4" />
-                                                                </div>
-                                                            )}
+                                                            <ProductThumb
+                                                                src={row.imageUrl}
+                                                                alt={row.productName}
+                                                            />
                                                             <div>
                                                                 <p className="font-medium text-slate-900 line-clamp-1">{row.productName}</p>
-                                                                <p className="font-mono text-xs text-slate-500 tabular-nums">Mã: {row.productCode}</p>
+                                                                <p className="font-mono text-xs text-slate-500 tabular-nums">
+                                                                    Mã: {row.productCode}
+                                                                    {row.availableStock !== null && row.availableStock !== undefined && (
+                                                                        <span
+                                                                            className={`ml-2 font-sans font-medium ${row.availableStock <= 0
+                                                                                    ? 'text-rose-600'
+                                                                                    : 'text-emerald-700'
+                                                                                }`}
+                                                                        >
+                                                                            · {row.availableStock <= 0 ? 'Hết hàng' : `Tồn: ${row.availableStock}`}
+                                                                        </span>
+                                                                    )}
+                                                                </p>
                                                             </div>
                                                         </div>
                                                     </td>
@@ -2234,6 +2405,13 @@ export default function OrderList() {
                                                         <input
                                                             type="number"
                                                             min={1}
+                                                            max={
+                                                                row.availableStock !== null &&
+                                                                    row.availableStock !== undefined &&
+                                                                    row.availableStock > 0
+                                                                    ? row.availableStock
+                                                                    : undefined
+                                                            }
                                                             value={row.quantity}
                                                             onChange={(e) =>
                                                                 handleChangeFormItem(index, 'quantity', Number(e.target.value))
@@ -2400,67 +2578,83 @@ export default function OrderList() {
                     />
 
                     <div className="max-h-[360px] overflow-y-auto border border-slate-200 rounded-md divide-y divide-slate-200">
-                        {isLoadingProducts ? (
+                        {!productSearchTerm.trim() ? (
+                            <div className="p-8 text-center text-xs text-slate-400">
+                                <Search className="w-5 h-5 mx-auto text-slate-300 mb-2" />
+                                <span>Nhập tên sản phẩm hoặc mã linh kiện để bắt đầu tìm kiếm</span>
+                            </div>
+                        ) : isLoadingProducts ? (
                             <div className="p-8 text-center text-xs text-slate-500">
                                 <RefreshCw className="w-5 h-5 animate-spin mx-auto text-blue-600 mb-2" />
-                                <span>Đang tải danh mục linh kiện...</span>
+                                <span>Đang tìm kiếm sản phẩm...</span>
                             </div>
-                        ) : availableProducts
-                            .filter(
-                                (p) =>
-                                    p.name.toLowerCase().includes(productSearchTerm.toLowerCase()) ||
-                                    p.code.toLowerCase().includes(productSearchTerm.toLowerCase())
-                            )
-                            .length === 0 ? (
+                        ) : availableProducts.length === 0 ? (
                             <div className="p-8 text-center text-xs text-slate-400">
                                 Không tìm thấy sản phẩm nào phù hợp
                             </div>
                         ) : (
-                            availableProducts
-                                .filter(
-                                    (p) =>
-                                        p.name.toLowerCase().includes(productSearchTerm.toLowerCase()) ||
-                                        p.code.toLowerCase().includes(productSearchTerm.toLowerCase())
-                                )
-                                .map((prod) => (
-                                    <div
-                                        key={prod.id}
-                                        className="p-3 hover:bg-slate-50 flex items-center justify-between gap-3 transition-colors"
-                                    >
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            {prod.imageUrl ? (
-                                                <img
-                                                    src={prod.imageUrl}
-                                                    alt={prod.name}
-                                                    className="w-9 h-9 object-cover rounded-md border border-slate-200 shrink-0"
-                                                />
-                                            ) : (
-                                                <div className="w-9 h-9 bg-slate-100 text-slate-400 rounded-md border border-slate-200 flex items-center justify-center shrink-0">
-                                                    <Boxes className="w-4 h-4" />
-                                                </div>
-                                            )}
-                                            <div className="min-w-0">
-                                                <p className="font-medium text-slate-900 text-xs truncate">{prod.name}</p>
-                                                <p className="font-mono text-[11px] text-slate-500 tabular-nums">
-                                                    Mã: {prod.code} ·{' '}
-                                                    <span className="font-semibold text-slate-900">
-                                                        {formatVND(prod.price)}
-                                                    </span>
-                                                </p>
-                                            </div>
-                                        </div>
+                            [...availableProducts]
+                                .sort((a, b) => {
+                                    const stockA = getProductAvailableStock(a);
+                                    const stockB = getProductAvailableStock(b);
+                                    const outA = stockA !== null && stockA <= 0 ? 1 : 0;
+                                    const outB = stockB !== null && stockB <= 0 ? 1 : 0;
+                                    return outA - outB;
+                                })
+                                .map((prod) => {
+                                    const stock = getProductAvailableStock(prod);
+                                    const isOutOfStock = stock !== null && stock <= 0;
+                                    const currentInOrder =
+                                        createForm.items.find((it) => it.productId === prod.id)?.quantity || 0;
+                                    const isMaxReached = stock !== null && stock > 0 && currentInOrder >= stock;
 
-                                        <AdminButton
-                                            type="button"
-                                            variant="secondary"
-                                            onClick={() => handleAddProductToForm(prod)}
-                                            icon={<Plus className="w-3.5 h-3.5" />}
-                                            className="!py-1.5 !px-2.5 !text-xs shrink-0"
+                                    return (
+                                        <div
+                                            key={prod.id}
+                                            className={`p-3 flex items-center justify-between gap-3 transition-colors ${isOutOfStock ? 'bg-slate-50/70 opacity-65' : 'hover:bg-slate-50'
+                                                }`}
                                         >
-                                            Thêm
-                                        </AdminButton>
-                                    </div>
-                                ))
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <ProductThumb src={prod.imageUrl} alt={prod.name} />
+                                                <div className="min-w-0">
+                                                    <p className="font-medium text-slate-900 text-xs truncate">{prod.name}</p>
+                                                    <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 font-mono text-[11px] text-slate-500 tabular-nums">
+                                                        <span>Mã: {prod.code}</span>
+                                                        <span>·</span>
+                                                        <span className="font-semibold text-slate-900">
+                                                            {formatVND(prod.price)}
+                                                        </span>
+                                                        {stock !== null && (
+                                                            <>
+                                                                <span>·</span>
+                                                                {isOutOfStock ? (
+                                                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                                                                        Hết hàng
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="font-sans font-medium text-emerald-700">
+                                                                        Tồn kho: {stock}
+                                                                    </span>
+                                                                )}
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <AdminButton
+                                                type="button"
+                                                variant="secondary"
+                                                onClick={() => handleAddProductToForm(prod)}
+                                                disabled={isOutOfStock || isMaxReached}
+                                                icon={!isOutOfStock && !isMaxReached ? <Plus className="w-3.5 h-3.5" /> : undefined}
+                                                className="!py-1.5 !px-2.5 !text-xs shrink-0"
+                                            >
+                                                {isOutOfStock ? 'Hết hàng' : isMaxReached ? 'Đã đủ SL' : 'Thêm'}
+                                            </AdminButton>
+                                        </div>
+                                    );
+                                })
                         )}
                     </div>
                 </div>
@@ -2535,6 +2729,27 @@ export default function OrderList() {
                         </div>
                     </div>
                 </AdminModal>
+            )}
+
+            {/* 3.5. CANCEL ORDER CONFIRM MODAL */}
+            {orderToCancel && (
+                <AdminConfirmModal
+                    isOpen={isCancelModalOpen}
+                    onClose={() => setIsCancelModalOpen(false)}
+                    onConfirm={handleConfirmCancel}
+                    isLoading={isCancelling}
+                    variant="danger"
+                    title="Xác nhận hủy đơn hàng"
+                    message={`Bạn có chắc chắn muốn hủy đơn hàng "${orderToCancel.code}" không?`}
+                    description="Đơn hàng sẽ được chuyển sang trạng thái Đã hủy và hoàn trả lại tồn kho nếu đã giữ hàng."
+                    confirmText="Xác nhận hủy đơn"
+                    cancelText="Đóng"
+                    itemPreview={{
+                        title: orderToCancel.code,
+                        subtitle: `${orderToCancel.recipientName} · ${formatVND(orderToCancel.finalAmount)}`,
+                        badge: ORDER_STATUS_CONFIG[orderToCancel.status]?.label,
+                    }}
+                />
             )}
 
             {/* 4. DELETE ORDER MODAL */}

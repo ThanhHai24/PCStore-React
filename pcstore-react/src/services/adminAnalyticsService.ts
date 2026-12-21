@@ -350,7 +350,7 @@ export const adminAnalyticsService = {
   },
 
   async getTaxInvoices(
-    filter: TaxReportFilterRequest,
+    filter: TaxReportFilterRequest & { keyword?: string },
     page: number = 0,
     size: number = 20,
     sort: string = 'invoiceDate,desc'
@@ -359,6 +359,7 @@ export const adminAnalyticsService = {
       year: filter.year,
       quarter: filter.quarter,
       month: filter.month,
+      keyword: filter.keyword?.trim() || undefined,
       page,
       size,
       sort,

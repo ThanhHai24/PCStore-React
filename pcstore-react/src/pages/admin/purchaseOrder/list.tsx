@@ -249,7 +249,6 @@ export default function PurchaseOrderList() {
 
     // Search, Filters & Pagination
     const [searchQuery, setSearchQuery] = useState('');
-    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState<string>('ALL');
     const [supplierFilter, setSupplierFilter] = useState<string>('ALL');
     const [fromDate, setFromDate] = useState<string>('');
@@ -377,14 +376,6 @@ export default function PurchaseOrderList() {
             },
         },
     });
-
-    // Debounce search input to avoid API spam & race conditions
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            setDebouncedSearch(searchQuery.trim());
-        }, 300);
-        return () => clearTimeout(timer);
-    }, [searchQuery]);
 
     // Map dictionaries
     const supplierMap = useMemo(() => {
@@ -611,8 +602,8 @@ export default function PurchaseOrderList() {
                     sort: ['createdDate,DESC'],
                 };
 
-                if (debouncedSearch) {
-                    params.keyword = debouncedSearch;
+                if (searchQuery.trim()) {
+                    params.keyword = searchQuery.trim();
                 }
                 if (statusFilter && statusFilter !== 'ALL') {
                     params.status = statusFilter;
@@ -642,7 +633,7 @@ export default function PurchaseOrderList() {
                 setIsRefreshing(false);
             }
         },
-        [currentPage, pageSize, debouncedSearch, statusFilter, supplierFilter, fromDate, toDate]
+        [currentPage, pageSize, searchQuery, statusFilter, supplierFilter, fromDate, toDate]
     );
 
     // Trigger load on state changes

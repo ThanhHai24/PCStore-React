@@ -6,6 +6,8 @@ import { getProducts, formatProductToDetail } from '../../../services/productSer
 interface CompareProductCardProps {
     slotNumber: 1 | 2;
     product: Product | null;
+    compareWithProduct?: Product | null;
+    categoryMap?: Map<number, string>;
     loading?: boolean;
     onSelectProduct: (product: Product) => void;
     onClearProduct: () => void;
@@ -15,16 +17,23 @@ interface CompareProductCardProps {
 export const CompareProductCard: React.FC<CompareProductCardProps> = ({
     slotNumber,
     product,
+    compareWithProduct = null,
+    categoryMap,
     loading = false,
     onSelectProduct,
     onClearProduct,
     onAddToCart,
 }) => {
     const [search, setSearch] = useState('');
-    const [searchResults, setSearchResults] = useState<Product[]>([]);
+    const [sameTypeResults, setSameTypeResults] = useState<Product[]>([]);
+    const [otherResults, setOtherResults] = useState<Product[]>([]);
     const [isSearching, setIsSearching] = useState(false);
     const [openDropdown, setOpenDropdown] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
+
+    const preferredCategoryId = compareWithProduct?.primaryCategoryId;
+    const preferredProductType = compareWithProduct?.productType;
+    const hasPreferredType = preferredCategoryId != null || Boolean(preferredProductType);
 
     // Close dropdown on click outside
     useEffect(() => {
@@ -43,33 +52,137 @@ export const CompareProductCard: React.FC<CompareProductCardProps> = ({
 
         let cancelled = false;
         setIsSearching(true);
-        const timer = setTimeout(() => {
-            getProducts({ keyword: search.trim() || undefined, page: 0, size: 15 })
-                .then((res) => {
-                    if (!cancelled) {
-                        const list = (res.content || []).map((item) => formatProductToDetail(item));
-                        setSearchResults(list);
+        const timer = setTimeout(async () => {
+            const keyword = search.trim() || undefined;
+            const excludeId = compareWithProduct?.id;
+
+            const formatItem = (item: Parameters<typeof formatProductToDetail>[0]) => {
+                const catName = item.primaryCategoryId ? categoryMap?.get(item.primaryCategoryId) : undefined;
+                return formatProductToDetail(item, catName);
+            };
+
+            const isSameType = (p: Product) => {
+                if (preferredCategoryId != null) {
+                    return (
+                        p.primaryCategoryId === preferredCategoryId ||
+                        Boolean(p.categoryIds?.includes(preferredCategoryId))
+                    );
+                }
+                if (preferredProductType) {
+                    return p.productType === preferredProductType;
+                }
+                return false;
+            };
+
+            try {
+                if (hasPreferredType) {
+                    const preferredParams =
+                        preferredCategoryId != null
+                            ? { keyword, categoryId: preferredCategoryId, page: 0, size: 12 }
+                            : { keyword, productType: preferredProductType, page: 0, size: 12 };
+
+                    const [preferredRes, generalRes] = await Promise.allSettled([
+                        getProducts(preferredParams),
+                        getProducts({ keyword, page: 0, size: 15 }),
+                    ]);
+
+                    if (cancelled) return;
+
+                    const sameMap = new Map<string, Product>();
+                    const otherMap = new Map<string, Product>();
+
+                    if (preferredRes.status === 'fulfilled') {
+                        (preferredRes.value.content || []).forEach((raw) => {
+                            const formatted = formatItem(raw);
+                            if (excludeId && String(formatted.id) === String(excludeId)) return;
+                            sameMap.set(formatted.id, formatted);
+                        });
                     }
-                })
-                .catch(() => {
-                    if (!cancelled) setSearchResults([]);
-                })
-                .finally(() => {
-                    if (!cancelled) setIsSearching(false);
-                });
+
+                    if (generalRes.status === 'fulfilled') {
+                        (generalRes.value.content || []).forEach((raw) => {
+                            const formatted = formatItem(raw);
+                            if (excludeId && String(formatted.id) === String(excludeId)) return;
+                            if (sameMap.has(formatted.id)) return;
+                            if (isSameType(formatted)) {
+                                sameMap.set(formatted.id, formatted);
+                            } else {
+                                otherMap.set(formatted.id, formatted);
+                            }
+                        });
+                    }
+
+                    setSameTypeResults(Array.from(sameMap.values()));
+                    setOtherResults(Array.from(otherMap.values()));
+                } else {
+                    const res = await getProducts({ keyword, page: 0, size: 15 });
+                    if (cancelled) return;
+                    const list = (res.content || [])
+                        .map(formatItem)
+                        .filter((p) => !excludeId || String(p.id) !== String(excludeId));
+                    setSameTypeResults([]);
+                    setOtherResults(list);
+                }
+            } catch {
+                if (!cancelled) {
+                    setSameTypeResults([]);
+                    setOtherResults([]);
+                }
+            } finally {
+                if (!cancelled) setIsSearching(false);
+            }
         }, 200);
 
         return () => {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [search, openDropdown]);
+    }, [
+        search,
+        openDropdown,
+        compareWithProduct?.id,
+        preferredCategoryId,
+        preferredProductType,
+        hasPreferredType,
+        categoryMap,
+    ]);
 
     const handleChoose = (p: Product) => {
         onSelectProduct(p);
         setOpenDropdown(false);
         setSearch('');
     };
+
+    const totalResults = sameTypeResults.length + otherResults.length;
+
+    const renderOptionItem = (p: Product, isPrioritized: boolean) => (
+        <div
+            key={p.id}
+            onClick={() => handleChoose(p)}
+            className="flex items-center space-x-3 p-2 hover:bg-blue-50/80 cursor-pointer rounded-lg transition-colors group"
+        >
+            <img
+                src={p.images[0]}
+                alt={p.title}
+                className="w-10 h-10 object-contain rounded bg-gray-50 p-0.5 border border-gray-200 shrink-0"
+            />
+            <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                    <h4 className="text-xs font-bold text-gray-800 group-hover:text-blue-600 truncate">
+                        {p.title}
+                    </h4>
+                    {isPrioritized && (
+                        <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 border border-blue-100">
+                            Cùng loại
+                        </span>
+                    )}
+                </div>
+                <span className="text-[11px] font-extrabold text-red-600 block">
+                    {p.price}
+                </span>
+            </div>
+        </div>
+    );
 
     return (
         <div
@@ -103,7 +216,13 @@ export const CompareProductCard: React.FC<CompareProductCardProps> = ({
                                 setSearch(e.target.value);
                                 setOpenDropdown(true);
                             }}
-                            placeholder={product ? product.title : `Nhập từ khóa tìm kiếm sản phẩm ${slotNumber}...`}
+                            placeholder={
+                                product
+                                    ? product.title
+                                    : compareWithProduct?.categoryName
+                                    ? `Ưu tiên cùng loại (${compareWithProduct.categoryName}) hoặc nhập tên...`
+                                    : `Nhập từ khóa tìm kiếm sản phẩm ${slotNumber}...`
+                            }
                             className="w-full border border-gray-300 rounded-xl py-2 pl-3 pr-8 text-xs font-medium bg-white outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
                         />
                         {isSearching ? (
@@ -115,34 +234,40 @@ export const CompareProductCard: React.FC<CompareProductCardProps> = ({
 
                     {/* Custom Floating Dropdown Menu with fixed height & scrolling */}
                     {openDropdown && (
-                        <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-2xl z-30 max-h-[240px] overflow-y-auto divide-y divide-gray-100 p-1">
+                        <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-2xl z-30 max-h-[280px] overflow-y-auto p-1">
                             {isSearching ? (
                                 <div className="p-4 text-center text-xs text-gray-500 flex items-center justify-center space-x-2">
                                     <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
                                     <span>Đang tìm kiếm sản phẩm...</span>
                                 </div>
-                            ) : searchResults.length > 0 ? (
-                                searchResults.map((p) => (
-                                    <div
-                                        key={p.id}
-                                        onClick={() => handleChoose(p)}
-                                        className="flex items-center space-x-3 p-2 hover:bg-blue-50/80 cursor-pointer rounded-lg transition-colors group"
-                                    >
-                                        <img
-                                            src={p.images[0]}
-                                            alt={p.title}
-                                            className="w-10 h-10 object-contain rounded bg-gray-50 p-0.5 border border-gray-200 shrink-0"
-                                        />
-                                        <div className="flex-1 min-w-0">
-                                            <h4 className="text-xs font-bold text-gray-800 group-hover:text-blue-600 truncate">
-                                                {p.title}
-                                            </h4>
-                                            <span className="text-[11px] font-extrabold text-red-600 block">
-                                                {p.price}
-                                            </span>
+                            ) : totalResults > 0 ? (
+                                <div className="space-y-1">
+                                    {sameTypeResults.length > 0 && (
+                                        <div>
+                                            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-blue-700 bg-blue-50/70 rounded-md mb-1">
+                                                Ưu tiên cùng loại
+                                                {compareWithProduct?.categoryName
+                                                    ? ` • ${compareWithProduct.categoryName}`
+                                                    : ''}
+                                            </div>
+                                            <div className="divide-y divide-gray-100">
+                                                {sameTypeResults.map((p) => renderOptionItem(p, true))}
+                                            </div>
                                         </div>
-                                    </div>
-                                ))
+                                    )}
+                                    {otherResults.length > 0 && (
+                                        <div>
+                                            {hasPreferredType && (
+                                                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-gray-500 bg-gray-100/80 rounded-md my-1">
+                                                    Sản phẩm khác
+                                                </div>
+                                            )}
+                                            <div className="divide-y divide-gray-100">
+                                                {otherResults.map((p) => renderOptionItem(p, false))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
                             ) : (
                                 <div className="p-3 text-center text-xs text-gray-400 font-medium">
                                     Không tìm thấy sản phẩm phù hợp

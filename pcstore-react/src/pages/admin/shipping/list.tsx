@@ -71,6 +71,10 @@ export default function DeliveryList() {
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('ALL');
     const [carrierFilter, setCarrierFilter] = useState('ALL');
+    const [currentPage, setCurrentPage] = useState<number>(1);
+    const [pageSize, setPageSize] = useState<number>(10);
+    const [totalElements, setTotalElements] = useState<number>(0);
+    const [totalPages, setTotalPages] = useState<number>(1);
 
     // Stepper workflow toggle
     const [showWorkflowGuide, setShowWorkflowGuide] = useState(true);
@@ -93,22 +97,39 @@ export default function DeliveryList() {
     const [printRecord, setPrintRecord] = useState<OrderFulfillmentRecord | null>(null);
 
     /**
-     * Tải dữ liệu ban đầu
+     * Tải dữ liệu vận đơn theo từng trang từ Backend (GET /api/deliveries)
      */
     const loadData = useCallback(async (isRefresh = false) => {
         if (isRefresh) setIsRefreshing(true);
         else setIsLoading(true);
 
         try {
-            const records = await orderFulfillmentService.syncFromBackendDeliveries();
-            setFulfillments(records);
+            const backendDeliveryStatus =
+                statusFilter === 'HANDED_OVER_TO_CARRIER'
+                    ? 'PICKED_UP'
+                    : statusFilter === 'SHIPPING_IN_TRANSIT' || statusFilter === 'OUT_FOR_DELIVERY'
+                    ? 'IN_TRANSIT'
+                    : statusFilter === 'DELIVERED_SUCCESS' || statusFilter === 'COMPLETED'
+                    ? 'DELIVERED'
+                    : undefined;
+
+            const pageRes = await orderFulfillmentService.getDeliveriesPage({
+                page: currentPage - 1,
+                size: pageSize,
+                status: backendDeliveryStatus as any,
+                carrierName: carrierFilter !== 'ALL' ? carrierFilter : undefined,
+                keyword: searchQuery.trim() || undefined,
+            });
+            setFulfillments(pageRes.items);
+            setTotalElements(pageRes.totalElements);
+            setTotalPages(pageRes.totalPages);
         } catch (error: any) {
             toast.error(error.message || 'Không thể tải danh sách đơn giao hàng');
         } finally {
             setIsLoading(false);
             setIsRefreshing(false);
         }
-    }, [toast]);
+    }, [toast, currentPage, pageSize, statusFilter, carrierFilter, searchQuery]);
 
     useEffect(() => {
         loadData();
@@ -456,19 +477,27 @@ export default function DeliveryList() {
             <div className="space-y-4">
                 <AdminFilter
                     searchQuery={searchQuery}
-                    onSearchChange={(q) => setSearchQuery(q)}
-                    onSearch={(q) => setSearchQuery(q)}
+                    onSearchChange={(q) => {
+                        setSearchQuery(q);
+                        setCurrentPage(1);
+                    }}
+                    onSearch={(q) => {
+                        setSearchQuery(q);
+                        setCurrentPage(1);
+                    }}
                     searchPlaceholder="Tìm kiếm theo mã đơn, mã vận đơn, khách hàng, số điện thoại..."
                     fields={filterFields}
                     values={filterValues}
                     onFilterChange={(vals) => {
                         setStatusFilter(vals.status || 'ALL');
                         setCarrierFilter(vals.carrier || 'ALL');
+                        setCurrentPage(1);
                     }}
                     onReset={() => {
                         setSearchQuery('');
                         setStatusFilter('ALL');
                         setCarrierFilter('ALL');
+                        setCurrentPage(1);
                     }}
                 />
 
@@ -477,6 +506,16 @@ export default function DeliveryList() {
                     data={deliveryRecords}
                     loading={isLoading}
                     rowKey="orderId"
+                    currentPage={currentPage}
+                    totalPages={totalPages}
+                    totalItems={totalElements}
+                    pageSize={pageSize}
+                    pageSizeOptions={[10, 15, 20, 50]}
+                    onPageChange={setCurrentPage}
+                    onPageSizeChange={(sz) => {
+                        setPageSize(sz);
+                        setCurrentPage(1);
+                    }}
                     emptyText="Không có đơn giao hàng nào vào lúc này"
                 />
             </div>

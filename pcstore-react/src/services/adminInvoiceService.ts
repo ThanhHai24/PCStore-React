@@ -432,6 +432,63 @@ export const adminInvoiceService = {
     /**
      * Lấy danh sách hóa đơn từ Backend (/api/analytics/tax/invoices) kết hợp hóa đơn thủ công & bộ lọc
      */
+    async getInvoicesPage(
+        params: InvoiceFilterParams & { page?: number; size?: number } = {}
+    ): Promise<{
+        invoices: AdminInvoice[];
+        fromBackend: boolean;
+        totalElements: number;
+        totalPages: number;
+    }> {
+        const page = params.page ?? 0;
+        const size = params.size ?? 10;
+        const overrides = readOverrides();
+        const manualInvoices = page === 0 ? readManualInvoices() : [];
+        let backendInvoices: AdminInvoice[] = [];
+        let fromBackend = false;
+        let totalElements = manualInvoices.length;
+        let totalPages = 1;
+
+        try {
+            const currentYear = new Date().getFullYear();
+            const pageRes = await adminAnalyticsService.getTaxInvoices(
+                { year: currentYear, keyword: params.keyword?.trim() || undefined },
+                page,
+                size,
+                'invoiceDate,desc'
+            );
+            if (pageRes && Array.isArray(pageRes.content)) {
+                fromBackend = true;
+                backendInvoices = pageRes.content.map((dto) =>
+                    mapTaxDtoToAdminInvoice(dto, overrides[`BE-${dto.invoiceId}`])
+                );
+                totalElements = Number(pageRes.totalElements ?? backendInvoices.length) + readManualInvoices().length;
+                totalPages = Math.max(1, Number(pageRes.totalPages ?? Math.ceil(totalElements / size)));
+            }
+        } catch {
+            fromBackend = false;
+        }
+
+        let result: AdminInvoice[] = [...manualInvoices, ...backendInvoices];
+
+        if (params.status && params.status !== 'ALL') {
+            result = result.filter((inv) => inv.status === params.status);
+        }
+        if (params.invoiceType && params.invoiceType !== 'ALL') {
+            result = result.filter((inv) => inv.invoiceType === params.invoiceType);
+        }
+        if (params.paymentMethod && params.paymentMethod !== 'ALL') {
+            result = result.filter((inv) => inv.paymentMethod === params.paymentMethod);
+        }
+
+        return {
+            invoices: result,
+            fromBackend,
+            totalElements,
+            totalPages,
+        };
+    },
+
     async getInvoices(params: InvoiceFilterParams = {}): Promise<{
         invoices: AdminInvoice[];
         fromBackend: boolean;

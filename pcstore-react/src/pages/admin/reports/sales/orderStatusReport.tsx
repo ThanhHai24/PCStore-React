@@ -1490,7 +1490,7 @@ export default function OrderStatusReportPage() {
                     </div>
 
                     {/* Tabs chuyển chế độ bảng */}
-                    <div className="flex items-center gap-1 overflow-x-auto no-scrollbar -mb-px">
+                    <div className="flex items-center gap-1 overflow-x-auto overflow-y-hidden no-scrollbar -mb-px">
                         {[
                             {
                                 id: 'DETAIL_ORDERS' as TableViewTab,

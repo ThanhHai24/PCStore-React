@@ -19,9 +19,6 @@ export const CompareTable: React.FC<CompareTableProps> = ({ product1, product2 }
         if (!prod) return '---';
         const item = prod.specsTable.find((s) => s.key === key);
         if (!item) return '---';
-        if (item.warranty && item.warranty !== 'Chính hãng') {
-            return `${item.name} (Bảo hành: ${item.warranty})`;
-        }
         return item.name;
     };
 

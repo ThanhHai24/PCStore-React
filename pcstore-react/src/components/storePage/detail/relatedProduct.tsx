@@ -5,49 +5,23 @@ import ProductCard from '../boxProductCategory/productCard';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface RelatedProductsProps {
+    title?: string;
     products: Product[];
-    frequentlyBoughtTogether?: Product[];
-    compatibleItems?: Product[];
+    itemsPerPage?: number;
 }
 
 export const RelatedProducts: React.FC<RelatedProductsProps> = ({
+    title = 'Sản phẩm liên quan',
     products,
-    frequentlyBoughtTogether = [],
-    compatibleItems = [],
+    itemsPerPage = 4,
 }) => {
-    const [activeTab, setActiveTab] = useState<'similar' | 'fbt' | 'forItems'>('similar');
     const [startIndex, setStartIndex] = useState<number>(0);
-    const itemsPerPage = 4;
-
-    const hasSimilar = products && products.length > 0;
-    const hasFbt = frequentlyBoughtTogether && frequentlyBoughtTogether.length > 0;
-    const hasForItems = compatibleItems && compatibleItems.length > 0;
-    const tabCount = [hasSimilar, hasFbt, hasForItems].filter(Boolean).length;
 
     useEffect(() => {
         setStartIndex(0);
-        if (hasSimilar) {
-            setActiveTab('similar');
-        } else if (hasFbt) {
-            setActiveTab('fbt');
-        } else if (hasForItems) {
-            setActiveTab('forItems');
-        }
-    }, [products, frequentlyBoughtTogether, compatibleItems, hasSimilar, hasFbt, hasForItems]);
+    }, [products]);
 
-    if (tabCount === 0) return null;
-
-    const activeProducts =
-        activeTab === 'fbt' && hasFbt
-            ? frequentlyBoughtTogether
-            : activeTab === 'forItems' && hasForItems
-            ? compatibleItems
-            : products;
-
-    const handleTabChange = (tab: 'similar' | 'fbt' | 'forItems') => {
-        setActiveTab(tab);
-        setStartIndex(0);
-    };
+    if (!products || products.length === 0) return null;
 
     const handlePrev = () => {
         setStartIndex((prev) => Math.max(0, prev - itemsPerPage));
@@ -55,66 +29,22 @@ export const RelatedProducts: React.FC<RelatedProductsProps> = ({
 
     const handleNext = () => {
         setStartIndex((prev) =>
-            prev + itemsPerPage < activeProducts.length ? prev + itemsPerPage : prev
+            prev + itemsPerPage < products.length ? prev + itemsPerPage : prev
         );
     };
 
-    const visibleProducts = activeProducts.slice(startIndex, startIndex + itemsPerPage);
+    const visibleProducts = products.slice(startIndex, startIndex + itemsPerPage);
     const canGoPrev = startIndex > 0;
-    const canGoNext = startIndex + itemsPerPage < activeProducts.length;
+    const canGoNext = startIndex + itemsPerPage < products.length;
 
     return (
         <div className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
-                <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-                    <h3 className="font-bold text-base text-gray-900">Sản phẩm liên quan</h3>
-                    {tabCount > 1 && (
-                        <div className="inline-flex items-center rounded-lg bg-gray-100 p-0.5 text-xs font-semibold">
-                            {hasSimilar && (
-                                <button
-                                    type="button"
-                                    onClick={() => handleTabChange('similar')}
-                                    className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                                        activeTab === 'similar'
-                                            ? 'bg-white text-blue-600 shadow-xs'
-                                            : 'text-gray-600 hover:text-gray-900'
-                                    }`}
-                                >
-                                    Tương tự
-                                </button>
-                            )}
-                            {hasFbt && (
-                                <button
-                                    type="button"
-                                    onClick={() => handleTabChange('fbt')}
-                                    className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                                        activeTab === 'fbt'
-                                            ? 'bg-white text-blue-600 shadow-xs'
-                                            : 'text-gray-600 hover:text-gray-900'
-                                    }`}
-                                >
-                                    Thường mua cùng
-                                </button>
-                            )}
-                            {hasForItems && (
-                                <button
-                                    type="button"
-                                    onClick={() => handleTabChange('forItems')}
-                                    className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                                        activeTab === 'forItems'
-                                            ? 'bg-white text-blue-600 shadow-xs'
-                                            : 'text-gray-600 hover:text-gray-900'
-                                    }`}
-                                >
-                                    Phối ghép tương thích
-                                </button>
-                            )}
-                        </div>
-                    )}
-                </div>
-                {activeProducts.length > itemsPerPage && (
+                <h3 className="font-bold text-base text-gray-900">{title}</h3>
+                {products.length > itemsPerPage && (
                     <div className="flex items-center space-x-1">
                         <button
+                            type="button"
                             onClick={handlePrev}
                             disabled={!canGoPrev}
                             className={`w-7 h-7 rounded-full border flex items-center justify-center transition-all ${canGoPrev
@@ -126,6 +56,7 @@ export const RelatedProducts: React.FC<RelatedProductsProps> = ({
                             <ChevronLeft className="w-4 h-4" />
                         </button>
                         <button
+                            type="button"
                             onClick={handleNext}
                             disabled={!canGoNext}
                             className={`w-7 h-7 rounded-full border flex items-center justify-center transition-all ${canGoNext

@@ -43,6 +43,9 @@ export interface Product {
   descriptionHtml?: string;
   category?: string;
   categoryName?: string;
+  primaryCategoryId?: number;
+  categoryIds?: number[];
+  productType?: string;
   brand?: string;
 }
 

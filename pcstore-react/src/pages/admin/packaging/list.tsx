@@ -77,7 +77,6 @@ export default function PackagingList() {
 
     // Search & Filter states
     const [searchQuery, setSearchQuery] = useState('');
-    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState<string>('ALL');
     const [typeFilter, setTypeFilter] = useState<string>('ALL');
     const [serialFilter, setSerialFilter] = useState<string>('ALL');
@@ -85,14 +84,8 @@ export default function PackagingList() {
     const [toDate, setToDate] = useState<string>('');
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [pageSize, setPageSize] = useState<number>(10);
-
-    // Debounce search input
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            setDebouncedSearch(searchQuery);
-        }, 300);
-        return () => clearTimeout(timer);
-    }, [searchQuery]);
+    const [totalElements, setTotalElements] = useState<number>(0);
+    const [totalPages, setTotalPages] = useState<number>(1);
 
     // Stepper workflow toggle
     const [showWorkflowGuide, setShowWorkflowGuide] = useState(true);
@@ -152,33 +145,52 @@ export default function PackagingList() {
     const [copiedSerial, setCopiedSerial] = useState<string | null>(null);
 
     /**
-     * Tải dữ liệu ban đầu
+     * Tải dữ liệu theo từng trang từ Backend
      */
     const loadData = useCallback(async (isRefresh = false) => {
         if (isRefresh) setIsRefreshing(true);
         else setIsLoading(true);
 
         try {
-            const records = orderFulfillmentService.getFulfillments();
-            setFulfillments(records);
+            // Map statusFilter sang OrderStatus của BE nếu có thể
+            const backendStatus =
+                statusFilter === 'READY_TO_PACK'
+                    ? 'CONFIRMED'
+                    : statusFilter === 'PACKING_IN_PROGRESS' ||
+                      statusFilter === 'PACKED_WAITING_HANDOVER' ||
+                      statusFilter === 'HANDED_OVER_TO_CARRIER'
+                    ? 'DELIVERING'
+                    : undefined;
 
-            // Tải thêm orders từ backend nếu có
             try {
-                const res = await adminOrderService.getAllOrders({ size: 100 });
-                if (res?.content) {
-                    setOrders(res.content);
-                    // Đảm bảo mỗi backend order đều có fulfillment và chỉ hiển thị đơn thật từ BE
-                    res.content.forEach((ord) => {
-                        orderFulfillmentService.ensureFulfillmentRecord(ord);
-                    });
-                    const backendIds = new Set(res.content.map((o) => o.id));
-                    setFulfillments(
-                        orderFulfillmentService.getFulfillments().filter((f) => backendIds.has(f.orderId))
-                    );
-                }
+                const res = await adminOrderService.getAllOrders({
+                    page: currentPage - 1,
+                    size: pageSize,
+                    keyword: searchQuery.trim() || undefined,
+                    status: backendStatus as any,
+                    type: typeFilter !== 'ALL' ? (typeFilter as any) : undefined,
+                    fromDate: fromDate ? `${fromDate}T00:00:00Z` : undefined,
+                    toDate: toDate ? `${toDate}T23:59:59Z` : undefined,
+                    sort: ['createdDate,desc'],
+                });
+                const content = res?.content || [];
+                setOrders(content);
+                const total = res?.totalElements ?? content.length;
+                setTotalElements(total);
+                setTotalPages(Math.max(1, res?.totalPages || Math.ceil(total / pageSize)));
+
+                content.forEach((ord) => {
+                    orderFulfillmentService.ensureFulfillmentRecord(ord);
+                });
+                const backendIds = new Set(content.map((o) => o.id));
+                setFulfillments(
+                    orderFulfillmentService.getFulfillments().filter((f) => backendIds.has(f.orderId))
+                );
             } catch (err) {
                 setOrders([]);
                 setFulfillments([]);
+                setTotalElements(0);
+                setTotalPages(1);
                 toast.error((err as Error)?.message || 'Không thể tải danh sách đơn hàng từ hệ thống');
             }
         } catch (error: any) {
@@ -187,7 +199,7 @@ export default function PackagingList() {
             setIsLoading(false);
             setIsRefreshing(false);
         }
-    }, [toast]);
+    }, [toast, currentPage, pageSize, searchQuery, statusFilter, typeFilter, fromDate, toDate]);
 
     useEffect(() => {
         loadData();
@@ -354,7 +366,6 @@ export default function PackagingList() {
     // Handle complete filter reset
     const handleResetFilters = () => {
         setSearchQuery('');
-        setDebouncedSearch('');
         setStatusFilter('ALL');
         setTypeFilter('ALL');
         setSerialFilter('ALL');
@@ -368,7 +379,7 @@ export default function PackagingList() {
     const filteredRecords = useMemo(() => {
         return fulfillments.filter((r) => {
             // Bộ lọc search
-            const q = debouncedSearch.toLowerCase().trim();
+            const q = searchQuery.toLowerCase().trim();
             if (q) {
                 const matchOrderCode = r.orderCode?.toLowerCase().includes(q);
                 const matchCustomer = r.customerName?.toLowerCase().includes(q);
@@ -441,15 +452,10 @@ export default function PackagingList() {
 
             return true;
         });
-    }, [fulfillments, debouncedSearch, statusFilter, typeFilter, serialFilter, fromDate, toDate]);
+    }, [fulfillments, searchQuery, statusFilter, typeFilter, serialFilter, fromDate, toDate]);
 
-    // Phân trang danh sách đơn đóng gói
-    const totalElements = filteredRecords.length;
-    const totalPages = Math.max(1, Math.ceil(totalElements / pageSize));
-    const paginatedRecords = useMemo(() => {
-        const start = (currentPage - 1) * pageSize;
-        return filteredRecords.slice(start, start + pageSize);
-    }, [filteredRecords, currentPage, pageSize]);
+    // Đã phân trang từ server
+    const paginatedRecords = filteredRecords;
 
     /**
      * Mở Modal Lấy hàng & Đóng gói

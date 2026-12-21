@@ -806,6 +806,96 @@ export const reviewCommentService = {
     await handleApiResponse<void>(res, 'comment');
   },
 
+  // -------------------- 2.5. ADMIN PAGINATED LISTING --------------------
+
+  async getAdminReviewsPage(params: {
+    productId?: number | string;
+    rating?: number | string;
+    keyword?: string;
+    page?: number;
+    size?: number;
+    productMap?: Map<string, { name?: string; image?: string }>;
+  } = {}): Promise<{
+    reviews: ReviewItem[];
+    totalElements: number;
+    totalPages: number;
+  }> {
+    const query = new URLSearchParams();
+    query.set('page', String(params.page ?? 0));
+    query.set('size', String(params.size ?? 10));
+    if (params.productId) query.set('productId', String(params.productId));
+    if (params.rating) query.set('rating', String(params.rating));
+    if (params.keyword?.trim()) query.set('keyword', params.keyword.trim());
+
+    const res = await fetchWithAuth(`${API_ENDPOINTS.ADMIN.REVIEWS}?${query.toString()}`, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const data = await handleApiResponse<any>(res, 'review');
+    const content: ReviewResponse[] = extractContentArray<ReviewResponse>(data);
+
+    const reviews = content.map((dto) => {
+      const info = params.productMap?.get(String(dto.productId));
+      return mapReviewResponseToItem(dto, info);
+    });
+
+    const totalElements = Number(data?.totalElements ?? reviews.length);
+    const totalPages = Math.max(1, Number(data?.totalPages ?? Math.ceil(totalElements / (params.size ?? 10))));
+    return { reviews, totalElements, totalPages };
+  },
+
+  async getAdminCommentsPage(params: {
+    productId?: number | string;
+    keyword?: string;
+    page?: number;
+    size?: number;
+    productMap?: Map<string, { name?: string; image?: string }>;
+  } = {}): Promise<{
+    comments: CommentItem[];
+    totalElements: number;
+    totalPages: number;
+  }> {
+    const query = new URLSearchParams();
+    query.set('page', String(params.page ?? 0));
+    query.set('size', String(params.size ?? 10));
+    if (params.productId) query.set('productId', String(params.productId));
+    if (params.keyword?.trim()) query.set('keyword', params.keyword.trim());
+
+    const res = await fetchWithAuth(`${API_ENDPOINTS.ADMIN.COMMENTS}?${query.toString()}`, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const data = await handleApiResponse<any>(res, 'comment');
+    const content: CommentResponse[] = extractContentArray<CommentResponse>(data);
+
+    // Fetch direct replies ONLY for the root comments on the current page
+    const comments = await Promise.all(
+      content.map(async (dto) => {
+        const info = params.productMap?.get(String(dto.productId));
+        let replies: CommentReply[] = [];
+        try {
+          const repRes = await fetchReadApi(
+            `${API_ENDPOINTS.PRODUCTS.COMMENTS(dto.productId)}?parentId=${dto.id}&page=0&size=50`
+          );
+          if (repRes.ok) {
+            const repData = await repRes.json();
+            const repList: CommentResponse[] = extractContentArray<CommentResponse>(repData);
+            replies = repList
+              .filter((r) => !r.isDeleted)
+              .map((r) => mapCommentResponseToReply(r));
+          }
+        } catch {
+          // ignore reply fetch error
+        }
+        return mapCommentResponseToItem(dto, replies, info);
+      })
+    );
+
+    const totalElements = Number(data?.totalElements ?? comments.length);
+    const totalPages = Math.max(1, Number(data?.totalPages ?? Math.ceil(totalElements / (params.size ?? 10))));
+    return { comments, totalElements, totalPages };
+  },
+
   // -------------------- 3. PURCHASE ELIGIBILITY CHECK --------------------
 
   /**

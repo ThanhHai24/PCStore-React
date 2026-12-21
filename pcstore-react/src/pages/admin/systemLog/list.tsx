@@ -147,6 +147,8 @@ export default function SystemLogList() {
     // Pagination
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [pageSize, setPageSize] = useState<number>(10);
+    const [totalItems, setTotalItems] = useState<number>(0);
+    const [totalPages, setTotalPages] = useState<number>(1);
 
     // Selected rows
     const [selectedLogIds, setSelectedLogIds] = useState<(string | number)[]>([]);
@@ -196,42 +198,49 @@ export default function SystemLogList() {
     const [autoRefreshSecs, setAutoRefreshSecs] = useState<number>(0);
     const autoRefreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-    // Load logs from service
+    // Load logs from service (server-side pagination)
     const loadLogs = useCallback(async (isSilent = false) => {
         if (!isSilent) setLoading(true);
         try {
-            const [rawLogs] = await Promise.all([
-                systemLogService.getLogs({
+            const effectiveModule =
+                filterValues.module ||
+                (quickTab === 'WARRANTY' ? 'WARRANTY' : undefined);
+            const effectiveLevel =
+                filterValues.level ||
+                (quickTab === 'WARNING_ERROR' ? 'ERROR' : undefined);
+
+            const [pageRes] = await Promise.all([
+                systemLogService.getLogsPage({
                     keyword: searchQuery,
-                    level: filterValues.level || undefined,
-                    module: filterValues.module || undefined,
+                    level: effectiveLevel,
+                    module: effectiveModule,
                     action: filterValues.action || undefined,
                     statusCode: filterValues.statusCode || undefined,
                     role: filterValues.role || undefined,
                     dateRange: filterValues.dateRange || undefined,
                     startDate: filterValues.startDate || undefined,
                     endDate: filterValues.endDate || undefined,
+                    page: currentPage - 1,
+                    size: pageSize,
                 }),
                 systemLogService.getSummary(),
             ]);
 
-            // Quick tab secondary client filter
-            let filtered = rawLogs;
+            // Quick tab secondary client filter for grouped tabs (multi-module tabs)
+            let filtered = pageRes.content;
             if (quickTab === 'AUTH_USER') {
-                filtered = rawLogs.filter((l) => l.module === 'AUTH' || l.module === 'USER');
+                filtered = filtered.filter((l) => l.module === 'AUTH' || l.module === 'USER');
             } else if (quickTab === 'CATALOG') {
-                filtered = rawLogs.filter((l) => l.module === 'PRODUCT' || l.module === 'CATEGORY' || l.module === 'BRAND');
+                filtered = filtered.filter((l) => l.module === 'PRODUCT' || l.module === 'CATEGORY' || l.module === 'BRAND');
             } else if (quickTab === 'ORDER_PAYMENT') {
-                filtered = rawLogs.filter((l) => l.module === 'ORDER' || l.module === 'PAYMENT');
+                filtered = filtered.filter((l) => l.module === 'ORDER' || l.module === 'PAYMENT');
             } else if (quickTab === 'WAREHOUSE') {
-                filtered = rawLogs.filter((l) => l.module === 'WAREHOUSE' || l.module === 'PURCHASE_ORDER');
-            } else if (quickTab === 'WARRANTY') {
-                filtered = rawLogs.filter((l) => l.module === 'WARRANTY');
-            } else if (quickTab === 'WARNING_ERROR') {
-                filtered = rawLogs.filter((l) => l.level === 'WARNING' || l.level === 'ERROR' || l.level === 'CRITICAL');
+                filtered = filtered.filter((l) => l.module === 'WAREHOUSE' || l.module === 'PURCHASE_ORDER');
             }
 
             setLogs(filtered);
+            setTotalItems(pageRes.totalElements);
+            setTotalPages(Math.max(1, pageRes.totalPages || Math.ceil(pageRes.totalElements / pageSize)));
             setStats(systemLogService.getStats());
         } catch {
             addToast({
@@ -242,7 +251,7 @@ export default function SystemLogList() {
         } finally {
             if (!isSilent) setLoading(false);
         }
-    }, [searchQuery, filterValues, quickTab, addToast]);
+    }, [searchQuery, filterValues, quickTab, currentPage, pageSize, addToast]);
 
     // Initial load and on filters change
     useEffect(() => {
@@ -269,20 +278,8 @@ export default function SystemLogList() {
         };
     }, [autoRefreshSecs, loadLogs]);
 
-    // Pagination calculations
-    const totalItems = logs.length;
-    const totalPages = Math.ceil(totalItems / pageSize) || 1;
-
-    useEffect(() => {
-        if (currentPage > totalPages) {
-            setCurrentPage(Math.max(1, totalPages));
-        }
-    }, [currentPage, totalPages]);
-
-    const paginatedLogs = useMemo(() => {
-        const start = (currentPage - 1) * pageSize;
-        return logs.slice(start, start + pageSize);
-    }, [logs, currentPage, pageSize]);
+    // Server-side paginated logs
+    const paginatedLogs = logs;
 
     // Current detail index for sequential modal navigation
     const currentDetailIndex = useMemo(() => {

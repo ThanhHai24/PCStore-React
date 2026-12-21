@@ -57,6 +57,8 @@ export const API_ENDPOINTS = {
     PRODUCT_DETAIL: (id: string | number) => `${API_BASE_URL}/api/admin/products/${id}`,
     PRODUCT_STATUS: (id: string | number) => `${API_BASE_URL}/api/admin/products/${id}/status`,
     PRODUCT_BY_SLUG: (slug: string) => `${API_BASE_URL}/api/admin/products/by-slug/${encodeURIComponent(slug)}`,
+    REVIEWS: `${API_BASE_URL}/api/admin/reviews`,
+    COMMENTS: `${API_BASE_URL}/api/admin/comments`,
     SUPPLIERS: `${API_BASE_URL}/api/admin/suppliers`,
     SUPPLIER_DETAIL: (id: string | number) => `${API_BASE_URL}/api/admin/suppliers/${id}`,
     SUPPLIER_STATUS: (id: string | number) => `${API_BASE_URL}/api/admin/suppliers/${id}/status`,
@@ -127,6 +129,7 @@ export const API_ENDPOINTS = {
       `${API_BASE_URL}/api/deliveries/by-resource/${encodeURIComponent(resourceType)}/${resourceId}`,
   },
   PAYMENTS: {
+    LIST: `${API_BASE_URL}/api/payments`,
     METHODS: `${API_BASE_URL}/api/payments/methods`,
     COD: `${API_BASE_URL}/api/payments/cod`,
     COD_CONFIRM: (orderId: string | number) => `${API_BASE_URL}/api/payments/${orderId}/cod/confirm`,

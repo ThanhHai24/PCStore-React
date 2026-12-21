@@ -145,6 +145,8 @@ export default function WarehouseInventoryList() {
 
     // Data States
     const [inventoryItems, setInventoryItems] = useState<WarehouseInventoryItemUI[]>([]);
+    const [totalElements, setTotalElements] = useState<number>(0);
+    const [totalPages, setTotalPages] = useState<number>(1);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
@@ -215,7 +217,7 @@ export default function WarehouseInventoryList() {
     }, [loadMetadata]);
 
     /**
-     * Load Products & Calculate Stock from Serials & Receipts
+     * Load Products (server-side pagination) & Calculate Stock only for current page
      */
     const loadInventory = useCallback(
         async (isRefresh = false) => {
@@ -227,26 +229,31 @@ export default function WarehouseInventoryList() {
             setError(null);
 
             try {
-                // Parallel fetch products and receipts to get accurate stock levels
-                const [prodRes, grRes] = await Promise.all([
-                    adminProductService.getAllProducts({ size: 150 }),
-                    adminGoodsReceiptService.getAllReceipts({ size: 100 }),
-                ]);
+                const prodRes = await adminProductService.getAllProducts({
+                    page: currentPage - 1,
+                    size: pageSize,
+                    keyword: searchQuery.trim() || undefined,
+                    categoryId: categoryFilter !== 'ALL' ? categoryFilter : undefined,
+                    brandId: brandFilter !== 'ALL' ? brandFilter : undefined,
+                    productType: productTypeFilter !== 'ALL' ? productTypeFilter : undefined,
+                    status: businessStatusFilter !== 'ALL' ? businessStatusFilter : undefined,
+                });
 
                 const prods = prodRes.content || [];
-                const grs = grRes.content || [];
+                const total = prodRes.totalElements ?? prods.length;
+                setTotalElements(total);
+                setTotalPages(Math.max(1, prodRes.totalPages || Math.ceil(total / pageSize)));
 
-                // Aggregate serials per productId
-                const serialMap = new Map<number, ProductSerialResponse[]>();
-                grs.forEach((gr) => {
-                    (gr.items || []).forEach((item) => {
-                        (item.productSerials || []).forEach((ser) => {
-                            const list = serialMap.get(ser.productId) || [];
-                            list.push(ser);
-                            serialMap.set(ser.productId, list);
-                        });
-                    });
-                });
+                // Only fetch serials for the products on the current page
+                const serialEntries = await Promise.all(
+                    prods.map(async (p) => {
+                        const res = await adminGoodsReceiptService
+                            .getActiveSerialsByProduct(p.id, { page: 0, size: 100 })
+                            .catch(() => ({ content: [] as ProductSerialResponse[] }));
+                        return [p.id, res.content || []] as const;
+                    })
+                );
+                const serialMap = new Map<number, ProductSerialResponse[]>(serialEntries);
 
                 // Map category and brand names
                 const catMap = new Map<number, string>();
@@ -287,6 +294,10 @@ export default function WarehouseInventoryList() {
                             technical++;
                         }
                     });
+
+                    if (prodSerials.length === 0 && typeof p.availableStock === 'number') {
+                        available = Math.max(0, p.availableStock);
+                    }
 
                     // Determine stock status level
                     let stockLevel: StockLevelStatus = 'IN_STOCK';
@@ -337,7 +348,18 @@ export default function WarehouseInventoryList() {
                 setIsRefreshing(false);
             }
         },
-        [categories, brands, toast]
+        [
+            categories,
+            brands,
+            toast,
+            currentPage,
+            pageSize,
+            searchQuery,
+            categoryFilter,
+            brandFilter,
+            productTypeFilter,
+            businessStatusFilter,
+        ]
     );
 
     useEffect(() => {
@@ -394,19 +416,14 @@ export default function WarehouseInventoryList() {
         businessStatusFilter,
     ]);
 
-    // Paginated items
-    const paginatedItems = useMemo(() => {
-        const start = (currentPage - 1) * pageSize;
-        return filteredItems.slice(start, start + pageSize);
-    }, [filteredItems, currentPage, pageSize]);
-
-    const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+    // Paginated items (already paginated server-side)
+    const paginatedItems = filteredItems;
 
     /**
      * KPI Stats
      */
     const kpiStats = useMemo(() => {
-        let totalProducts = inventoryItems.length;
+        const totalProducts = totalElements || inventoryItems.length;
         let totalAvailableStock = 0;
         let lowOrOutCount = 0;
         let totalDefective = 0;
@@ -920,7 +937,7 @@ export default function WarehouseInventoryList() {
                 emptyIcon={Package}
                 currentPage={currentPage}
                 totalPages={totalPages}
-                totalItems={filteredItems.length}
+                totalItems={totalElements}
                 pageSize={pageSize}
                 pageSizeOptions={[10, 20, 30]}
                 onPageChange={setCurrentPage}

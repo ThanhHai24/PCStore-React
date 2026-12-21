@@ -222,7 +222,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             {/* Horizontal Tabs Row (if tabs provided) */}
             {tabs.length > 0 && (
                 <div className="px-6 bg-slate-50/50 border-b border-slate-200 shrink-0">
-                    <nav className="flex items-center gap-1 overflow-x-auto no-scrollbar -mb-px" aria-label="Tabs">
+                    <nav className="flex items-center gap-1 overflow-x-auto overflow-y-hidden no-scrollbar -mb-px" aria-label="Tabs">
                         {tabs.map((tab) => {
                             const isActive = tab.id === currentTabId;
 

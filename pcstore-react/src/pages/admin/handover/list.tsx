@@ -31,6 +31,7 @@ import {
     Check,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
+import { SearchBar } from '../../../components/admin/common/searchbar';
 import { AdminTable, AdminActionDropdown, type Column } from '../../../components/admin/common/table';
 import {
     AdminModal,
@@ -98,7 +99,6 @@ export default function HandoverList() {
 
     // Search & Filter states
     const [searchQuery, setSearchQuery] = useState('');
-    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('ALL');
     const [carrierFilter, setCarrierFilter] = useState('ALL');
     const [typeFilter, setTypeFilter] = useState('ALL');
@@ -106,14 +106,10 @@ export default function HandoverList() {
     const [toDate, setToDate] = useState('');
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [pageSize, setPageSize] = useState<number>(10);
-
-    // Debounce search query
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            setDebouncedSearch(searchQuery);
-        }, 300);
-        return () => clearTimeout(timer);
-    }, [searchQuery]);
+    const [totalElements, setTotalElements] = useState<number>(0);
+    const [totalPages, setTotalPages] = useState<number>(1);
+    const [returnTotalElements, setReturnTotalElements] = useState<number>(0);
+    const [returnTotalPages, setReturnTotalPages] = useState<number>(1);
 
     // Stepper workflow toggle
     const [showWorkflowGuide, setShowWorkflowGuide] = useState(true);
@@ -149,28 +145,78 @@ export default function HandoverList() {
     const [simEventStatus, setSimEventStatus] = useState<OrderFulfillmentStatus>('OUT_FOR_DELIVERY');
 
     /**
-     * Tải dữ liệu ban đầu
+     * Tải dữ liệu theo từng trang từ Backend (theo tab đang mở)
      */
     const loadData = useCallback(async (isRefresh = false) => {
         if (isRefresh) setIsRefreshing(true);
         else setIsLoading(true);
 
         try {
-            const [records, returnDeliveryPage] = await Promise.all([
-                orderFulfillmentService.syncFromBackendDeliveries(),
-                deliveryService
-                    .getDeliveries({ resourceType: 'PURCHASE_RETURN', page: 0, size: 100 })
-                    .catch(() => null),
-            ]);
-            setFulfillments(records);
-            setPurchaseReturnDeliveries(returnDeliveryPage?.content || []);
+            if (activeTab === 'purchase_return') {
+                const returnDeliveryPage = await deliveryService.getDeliveries({
+                    resourceType: 'PURCHASE_RETURN',
+                    page: currentPage - 1,
+                    size: pageSize,
+                    status: statusFilter !== 'ALL' ? (statusFilter as DeliveryStatus) : undefined,
+                    keyword: searchQuery.trim() || undefined,
+                });
+                const list = returnDeliveryPage?.content || [];
+                setPurchaseReturnDeliveries(list);
+                const total = returnDeliveryPage?.totalElements ?? list.length;
+                setReturnTotalElements(total);
+                setReturnTotalPages(Math.max(1, returnDeliveryPage?.totalPages || Math.ceil(total / pageSize)));
+            } else if (activeTab === 'waiting_handover') {
+                const pageRes = await orderFulfillmentService.getWaitingHandoverOrdersPage({
+                    page: currentPage - 1,
+                    size: pageSize,
+                    keyword: searchQuery.trim() || undefined,
+                    type: typeFilter !== 'ALL' ? (typeFilter as 'ONLINE' | 'IN_STORE') : undefined,
+                    fromDate: fromDate ? `${fromDate}T00:00:00Z` : undefined,
+                    toDate: toDate ? `${toDate}T23:59:59Z` : undefined,
+                });
+                setFulfillments(pageRes.items);
+                setTotalElements(pageRes.totalElements);
+                setTotalPages(pageRes.totalPages);
+            } else {
+                const backendDeliveryStatus =
+                    statusFilter === 'HANDED_OVER_TO_CARRIER'
+                        ? 'PICKED_UP'
+                        : statusFilter === 'SHIPPING_IN_TRANSIT' || statusFilter === 'OUT_FOR_DELIVERY'
+                        ? 'IN_TRANSIT'
+                        : statusFilter === 'DELIVERED_SUCCESS' || statusFilter === 'COMPLETED'
+                        ? 'DELIVERED'
+                        : undefined;
+                const pageRes = await orderFulfillmentService.getDeliveriesPage({
+                    page: currentPage - 1,
+                    size: pageSize,
+                    status: backendDeliveryStatus as DeliveryStatus | undefined,
+                    carrierName: carrierFilter !== 'ALL' ? carrierFilter : undefined,
+                    keyword: searchQuery.trim() || undefined,
+                    fromDate: fromDate ? `${fromDate}T00:00:00Z` : undefined,
+                    toDate: toDate ? `${toDate}T23:59:59Z` : undefined,
+                });
+                setFulfillments(pageRes.items);
+                setTotalElements(pageRes.totalElements);
+                setTotalPages(pageRes.totalPages);
+            }
         } catch (error: any) {
             toast.error(error.message || 'Không thể tải danh sách bàn giao đơn hàng');
         } finally {
             setIsLoading(false);
             setIsRefreshing(false);
         }
-    }, [toast]);
+    }, [
+        toast,
+        activeTab,
+        currentPage,
+        pageSize,
+        statusFilter,
+        carrierFilter,
+        typeFilter,
+        searchQuery,
+        fromDate,
+        toDate,
+    ]);
 
     const handleUpdateReturnDeliveryStatus = async (
         delivery: DeliveryResponse,
@@ -201,7 +247,7 @@ export default function HandoverList() {
     };
 
     const filteredReturnDeliveries = useMemo(() => {
-        const q = debouncedSearch.toLowerCase().trim();
+        const q = searchQuery.toLowerCase().trim();
         return purchaseReturnDeliveries.filter((d) => {
             if (statusFilter !== 'ALL' && d.status !== statusFilter) return false;
             if (!q) return true;
@@ -212,7 +258,7 @@ export default function HandoverList() {
                 String(d.resourceId).includes(q)
             );
         });
-    }, [purchaseReturnDeliveries, debouncedSearch, statusFilter]);
+    }, [purchaseReturnDeliveries, searchQuery, statusFilter]);
 
     const returnDeliveryColumns: Column<DeliveryResponse>[] = [
         {
@@ -385,7 +431,7 @@ export default function HandoverList() {
             }
 
             // 3. Bộ lọc tìm kiếm từ khóa
-            const q = debouncedSearch.toLowerCase().trim();
+            const q = searchQuery.toLowerCase().trim();
             if (q) {
                 const matchOrderCode = r.orderCode?.toLowerCase().includes(q);
                 const matchCustomer = r.customerName?.toLowerCase().includes(q);
@@ -435,15 +481,10 @@ export default function HandoverList() {
 
             return true;
         });
-    }, [fulfillments, activeTab, statusFilter, carrierFilter, typeFilter, debouncedSearch, fromDate, toDate]);
+    }, [fulfillments, activeTab, statusFilter, carrierFilter, typeFilter, searchQuery, fromDate, toDate]);
 
-    // Phân trang danh sách bàn giao
-    const totalElements = filteredRecords.length;
-    const totalPages = Math.max(1, Math.ceil(totalElements / pageSize));
-    const paginatedRecords = useMemo(() => {
-        const start = (currentPage - 1) * pageSize;
-        return filteredRecords.slice(start, start + pageSize);
-    }, [filteredRecords, currentPage, pageSize]);
+    // Đã phân trang từ server
+    const paginatedRecords = filteredRecords;
 
     // Thống kê nhanh
     const stats = useMemo(() => {
@@ -881,7 +922,6 @@ export default function HandoverList() {
     // Đặt lại toàn bộ bộ lọc
     const handleResetFilters = () => {
         setSearchQuery('');
-        setDebouncedSearch('');
         setCarrierFilter('ALL');
         setStatusFilter('ALL');
         setTypeFilter('ALL');
@@ -1009,16 +1049,13 @@ export default function HandoverList() {
                 {activeTab === 'purchase_return' ? (
                     <>
                         <div className="flex flex-wrap items-center gap-3 bg-white border border-slate-200 rounded-lg p-3">
-                            <div className="relative flex-1 min-w-[220px]">
-                                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                                <input
-                                    type="text"
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                    placeholder="Tìm theo mã phiếu hoàn (PR-...), mã vận đơn, ĐVVC..."
-                                    className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-600"
-                                />
-                            </div>
+                            <SearchBar
+                                value={searchQuery}
+                                onChange={(q) => setSearchQuery(q)}
+                                placeholder="Tìm theo mã phiếu hoàn (PR-...), mã vận đơn, ĐVVC..."
+                                size="sm"
+                                className="flex-1 min-w-[220px]"
+                            />
                             <select
                                 value={statusFilter}
                                 onChange={(e) => setStatusFilter(e.target.value)}
@@ -1037,6 +1074,16 @@ export default function HandoverList() {
                             data={filteredReturnDeliveries}
                             loading={isLoading}
                             rowKey="id"
+                            currentPage={currentPage}
+                            totalPages={returnTotalPages}
+                            totalItems={returnTotalElements}
+                            pageSize={pageSize}
+                            pageSizeOptions={[10, 15, 20, 50]}
+                            onPageChange={(page) => setCurrentPage(page)}
+                            onPageSizeChange={(newSize) => {
+                                setPageSize(newSize);
+                                setCurrentPage(1);
+                            }}
                             emptyText="Chưa có vận đơn hoàn hàng NCC nào (PURCHASE_RETURN)."
                         />
                     </>
@@ -1050,7 +1097,6 @@ export default function HandoverList() {
                             }}
                             onSearch={(q) => {
                                 setSearchQuery(q);
-                                setDebouncedSearch(q);
                                 setCurrentPage(1);
                             }}
                             searchPlaceholder="Tìm kiếm theo mã đơn, mã vận đơn, khách hàng, số điện thoại, tài xế..."

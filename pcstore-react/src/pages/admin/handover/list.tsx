@@ -31,7 +31,6 @@ import {
     Check,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
-import { SearchBar } from '../../../components/admin/common/searchbar';
 import { AdminTable, AdminActionDropdown, type Column } from '../../../components/admin/common/table';
 import {
     AdminModal,
@@ -50,6 +49,7 @@ import { Can } from '../../../components/auth/Can';
 import { usePermission } from '../../../hooks/usePermission';
 import { PERMISSIONS } from '../../../config/rbac';
 import { orderFulfillmentService } from '../../../services/orderFulfillmentService';
+import { supplierReturnService } from '../../../services/supplierReturnService';
 import {
     deliveryService,
     type DeliveryResponse,
@@ -60,6 +60,7 @@ import type {
     OrderFulfillmentStatus,
     CarrierHandoverInfo,
 } from '../../../types/orderFulfillment';
+import type { SupplierReturnOrder } from '../../../types/supplierReturn';
 import {
     FULFILLMENT_STATUS_MAP,
     POPULAR_LOGISTICS_CARRIERS,
@@ -82,10 +83,22 @@ export default function HandoverList() {
 
     // Data State
     const [fulfillments, setFulfillments] = useState<OrderFulfillmentRecord[]>([]);
+    const [pendingReturnOrders, setPendingReturnOrders] = useState<SupplierReturnOrder[]>([]);
     const [purchaseReturnDeliveries, setPurchaseReturnDeliveries] = useState<DeliveryResponse[]>([]);
     const [updatingDeliveryId, setUpdatingDeliveryId] = useState<number | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+
+    // Modal Bàn giao ĐVVC cho phiếu hoàn hàng NCC
+    const [isReturnHandoverModalOpen, setIsReturnHandoverModalOpen] = useState(false);
+    const [targetReturnOrder, setTargetReturnOrder] = useState<SupplierReturnOrder | null>(null);
+    const [returnCarrier, setReturnCarrier] = useState('');
+    const [returnTracking, setReturnTracking] = useState('');
+    const [returnCarrierPhone, setReturnCarrierPhone] = useState('');
+    const [returnHandoverNotes, setReturnHandoverNotes] = useState(
+        'Bàn giao kiện hàng hoàn NCC và chứng từ xuất hoàn trả có chữ ký hai bên.'
+    );
+    const [isSubmittingReturnHandover, setIsSubmittingReturnHandover] = useState(false);
 
     // Active View Tab: 'waiting_handover' | 'handed_over' | 'purchase_return'
     const initialTabParam = searchParams.get('tab');
@@ -158,8 +171,17 @@ export default function HandoverList() {
      */
     const loadTabCounts = useCallback(async () => {
         try {
-            const counts = await orderFulfillmentService.getHandoverTabCounts();
-            setTabCounts(counts);
+            const [counts, pendingReturnsRes] = await Promise.all([
+                orderFulfillmentService.getHandoverTabCounts(),
+                supplierReturnService
+                    .getOrdersPage({ status: 'PENDING', page: 0, size: 100 })
+                    .catch(() => ({ items: [], totalElements: 0, totalPages: 1 })),
+            ]);
+            setPendingReturnOrders(pendingReturnsRes.items);
+            setTabCounts({
+                ...counts,
+                purchaseReturn: counts.purchaseReturn + pendingReturnsRes.totalElements,
+            });
         } catch {
             // Giữ nguyên số lượng cũ nếu lỗi mạng tạm thời
         }
@@ -174,18 +196,33 @@ export default function HandoverList() {
 
         try {
             if (activeTab === 'purchase_return') {
-                const returnDeliveryPage = await deliveryService.getDeliveries({
-                    resourceType: 'PURCHASE_RETURN',
-                    page: currentPage - 1,
-                    size: pageSize,
-                    status: statusFilter !== 'ALL' ? (statusFilter as DeliveryStatus) : undefined,
-                    keyword: searchQuery.trim() || undefined,
-                });
+                const backendDeliveryStatus =
+                    statusFilter !== 'ALL' && statusFilter !== 'WAITING_HANDOVER'
+                        ? (statusFilter as DeliveryStatus)
+                        : undefined;
+                const [returnDeliveryPage, pendingReturnsPage] = await Promise.all([
+                    deliveryService.getDeliveries({
+                        resourceType: 'PURCHASE_RETURN',
+                        page: 0,
+                        size: 100,
+                        status: backendDeliveryStatus,
+                        keyword: searchQuery.trim() || undefined,
+                    }),
+                    supplierReturnService
+                        .getOrdersPage({
+                            status: 'PENDING',
+                            page: 0,
+                            size: 100,
+                            keyword: searchQuery.trim() || undefined,
+                        })
+                        .catch(() => ({ items: [], totalElements: 0, totalPages: 1 })),
+                ]);
                 const list = returnDeliveryPage?.content || [];
                 setPurchaseReturnDeliveries(list);
-                const total = returnDeliveryPage?.totalElements ?? list.length;
+                setPendingReturnOrders(pendingReturnsPage.items);
+                const total = (returnDeliveryPage?.totalElements ?? list.length) + pendingReturnsPage.totalElements;
                 setReturnTotalElements(total);
-                setReturnTotalPages(Math.max(1, returnDeliveryPage?.totalPages || Math.ceil(total / pageSize)));
+                setReturnTotalPages(Math.max(1, Math.ceil(total / pageSize)));
             } else if (activeTab === 'waiting_handover') {
                 const pageRes = await orderFulfillmentService.getWaitingHandoverOrdersPage({
                     page: currentPage - 1,
@@ -267,139 +304,275 @@ export default function HandoverList() {
         }
     };
 
-    const filteredReturnDeliveries = useMemo(() => {
+    const returnHandoverFormRef = useRef<HTMLFormElement>(null);
+    const returnHandoverValidation = useFormValidation<{ carrier: string; tracking: string }>({
+        containerRef: returnHandoverFormRef,
+        rules: {
+            carrier: (val) => (isBlank(val) ? 'Vui lòng chọn đơn vị vận chuyển' : undefined),
+            tracking: (val) => (isBlank(val) ? 'Vui lòng nhập mã vận đơn do ĐVVC cấp' : undefined),
+        },
+    });
+
+    const handleOpenReturnHandoverModal = (order: SupplierReturnOrder) => {
+        setTargetReturnOrder(order);
+        setReturnCarrier(order.carrierName || '');
+        setReturnTracking(order.trackingNumber || '');
+        setReturnCarrierPhone(order.carrierPhone || '');
+        setReturnHandoverNotes('Bàn giao kiện hàng hoàn NCC và chứng từ xuất hoàn trả có chữ ký hai bên.');
+        returnHandoverValidation.resetErrors();
+        setIsReturnHandoverModalOpen(true);
+    };
+
+    const handleReturnCarrierChange = (carrierName: string) => {
+        setReturnCarrier(carrierName);
+        returnHandoverValidation.clearFieldError('carrier');
+        if (!carrierName) return;
+        const carrierObj = POPULAR_LOGISTICS_CARRIERS.find((c) => c.name === carrierName);
+        const prefix = carrierObj?.trackingPrefix || 'TRK-';
+        const randomDigits = Math.floor(10000000 + Math.random() * 90000000);
+        setReturnTracking(`${prefix}${randomDigits}${carrierObj?.code === 'VTP' ? 'VN' : ''}`);
+        returnHandoverValidation.clearFieldError('tracking');
+    };
+
+    const handleConfirmReturnHandover = async (e?: React.FormEvent) => {
+        e?.preventDefault();
+        if (!targetReturnOrder) return;
+        if (!returnHandoverValidation.validateAll({ carrier: returnCarrier, tracking: returnTracking })) return;
+
+        setIsSubmittingReturnHandover(true);
+        try {
+            const updated = await supplierReturnService.handoverToCarrier(targetReturnOrder.id, {
+                carrierName: returnCarrier.trim(),
+                trackingNumber: returnTracking.trim().toUpperCase(),
+                carrierPhone: returnCarrierPhone.trim() || undefined,
+                carrierNotes: returnHandoverNotes.trim() || undefined,
+                staffName: handoverStaff,
+            });
+            toast.success(
+                `Đã bàn giao phiếu hoàn hàng ${updated.code} cho ${returnCarrier}! Mã vận đơn: ${returnTracking.trim().toUpperCase()}.`
+            );
+            setIsReturnHandoverModalOpen(false);
+            setTargetReturnOrder(null);
+            await Promise.all([loadData(true), loadTabCounts()]);
+        } catch (error: unknown) {
+            toast.error(
+                error instanceof Error
+                    ? error.message
+                    : 'Không thể bàn giao phiếu hoàn hàng cho ĐVVC.'
+            );
+        } finally {
+            setIsSubmittingReturnHandover(false);
+        }
+    };
+
+    type PurchaseReturnHandoverRow = {
+        rowKey: string;
+        kind: 'PENDING_RETURN' | 'DELIVERY';
+        code: string;
+        supplierName?: string;
+        supplierCode?: string;
+        carrierName?: string | null;
+        trackingCode?: string | null;
+        serialCount?: number;
+        totalAmount?: number;
+        status: 'WAITING_HANDOVER' | DeliveryStatus;
+        timestamp?: string | null;
+        timestampLabel: string;
+        order?: SupplierReturnOrder;
+        delivery?: DeliveryResponse;
+    };
+
+    const purchaseReturnRows = useMemo<PurchaseReturnHandoverRow[]>(() => {
+        const pendingRows: PurchaseReturnHandoverRow[] = pendingReturnOrders.map((order) => ({
+            rowKey: `pending-${order.id}`,
+            kind: 'PENDING_RETURN',
+            code: order.code,
+            supplierName: order.supplierName,
+            supplierCode: order.supplierCode,
+            carrierName: null,
+            trackingCode: null,
+            serialCount: order.totalQuantity,
+            totalAmount: order.totalEstimatedValue,
+            status: 'WAITING_HANDOVER',
+            timestamp: order.packedAt || order.createdAt,
+            timestampLabel: order.packedAt ? 'Đóng gói' : 'Tạo phiếu',
+            order,
+        }));
+
+        const deliveryRows: PurchaseReturnHandoverRow[] = purchaseReturnDeliveries.map((d) => ({
+            rowKey: `delivery-${d.id}`,
+            kind: 'DELIVERY',
+            code: d.resourceCode || `PR-#${d.resourceId}`,
+            carrierName: d.carrierName,
+            trackingCode: d.trackingCode,
+            status: d.status,
+            timestamp: d.lastModifiedDate || d.createdDate,
+            timestampLabel: 'Bàn giao',
+            delivery: d,
+        }));
+
         const q = searchQuery.toLowerCase().trim();
-        return purchaseReturnDeliveries.filter((d) => {
-            if (statusFilter !== 'ALL' && d.status !== statusFilter) return false;
+        return [...pendingRows, ...deliveryRows].filter((row) => {
+            if (statusFilter !== 'ALL' && row.status !== statusFilter) return false;
+            if (carrierFilter !== 'ALL' && row.carrierName !== carrierFilter) return false;
+            if (fromDate && row.timestamp) {
+                const rowTime = new Date(row.timestamp).getTime();
+                const fromTime = new Date(`${fromDate}T00:00:00`).getTime();
+                if (!isNaN(rowTime) && !isNaN(fromTime) && rowTime < fromTime) return false;
+            }
+            if (toDate && row.timestamp) {
+                const rowTime = new Date(row.timestamp).getTime();
+                const toTime = new Date(`${toDate}T23:59:59`).getTime();
+                if (!isNaN(rowTime) && !isNaN(toTime) && rowTime > toTime) return false;
+            }
             if (!q) return true;
             return (
-                (d.resourceCode || '').toLowerCase().includes(q) ||
-                (d.trackingCode || '').toLowerCase().includes(q) ||
-                (d.carrierName || '').toLowerCase().includes(q) ||
-                String(d.resourceId).includes(q)
+                row.code.toLowerCase().includes(q) ||
+                (row.supplierName || '').toLowerCase().includes(q) ||
+                (row.supplierCode || '').toLowerCase().includes(q) ||
+                (row.carrierName || '').toLowerCase().includes(q) ||
+                (row.trackingCode || '').toLowerCase().includes(q) ||
+                Boolean(row.order?.items.some((it) => it.serialNumber.toLowerCase().includes(q)))
             );
         });
-    }, [purchaseReturnDeliveries, searchQuery, statusFilter]);
+    }, [pendingReturnOrders, purchaseReturnDeliveries, searchQuery, statusFilter, carrierFilter, fromDate, toDate]);
 
-    const returnDeliveryColumns: Column<DeliveryResponse>[] = [
+    const paginatedPurchaseReturnRows = useMemo(() => {
+        const start = (currentPage - 1) * pageSize;
+        return purchaseReturnRows.slice(start, start + pageSize);
+    }, [purchaseReturnRows, currentPage, pageSize]);
+
+    const computedReturnTotalPages = Math.max(1, Math.ceil(purchaseReturnRows.length / pageSize));
+
+    const renderReturnHandoverStatusIndicator = (status: 'WAITING_HANDOVER' | DeliveryStatus) => {
+        const configMap: Record<'WAITING_HANDOVER' | DeliveryStatus, { label: string; dotClass: string }> = {
+            WAITING_HANDOVER: { label: 'Chờ bàn giao ĐVVC', dotClass: 'bg-amber-500' },
+            PICKED_UP: { label: 'Đã lấy hàng', dotClass: 'bg-amber-500' },
+            IN_TRANSIT: { label: 'Đang vận chuyển', dotClass: 'bg-blue-600' },
+            DELIVERED: { label: 'Đã giao tới NCC', dotClass: 'bg-emerald-600' },
+            RETURNED: { label: 'Hoàn về kho', dotClass: 'bg-rose-500' },
+        };
+        const conf = configMap[status] || { label: status, dotClass: 'bg-slate-400' };
+        return (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 whitespace-nowrap">
+                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${conf.dotClass}`} />
+                <span>{conf.label}</span>
+            </span>
+        );
+    };
+
+    const purchaseReturnColumns: Column<PurchaseReturnHandoverRow>[] = [
         {
-            key: 'resourceCode',
-            title: 'Phiếu hoàn hàng NCC',
-            render: (d) => (
+            key: 'code',
+            header: 'Mã phiếu hoàn',
+            render: (row) => (
                 <div className="space-y-0.5">
-                    <div className="font-mono font-semibold text-slate-900">
-                        {d.resourceCode || `PR-#${d.resourceId}`}
+                    <div className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                        {row.code}
                     </div>
-                    <div className="text-[11px] text-slate-500">Vận đơn #{d.id} · PURCHASE_RETURN</div>
+                    <div className="text-xs text-slate-500 tabular-nums">
+                        {row.timestampLabel}: {formatDateTime(row.timestamp)}
+                    </div>
                 </div>
             ),
         },
         {
-            key: 'carrierName',
-            title: 'Đơn vị vận chuyển & Mã vận đơn',
-            render: (d) => (
-                <div className="space-y-0.5">
-                    <div className="font-medium text-slate-800">{d.carrierName || 'Chưa cập nhật ĐVVC'}</div>
-                    <div className="text-xs font-mono text-slate-500">
-                        {d.trackingCode || 'Chưa có mã vận đơn'}
+            key: 'supplier',
+            header: 'Thông tin nhà cung cấp',
+            render: (row) => (
+                <div className="space-y-0.5 max-w-[260px]">
+                    <div className="text-xs font-medium text-slate-900 truncate">
+                        {row.supplierName || 'Hoàn trả nhà cung cấp'}
+                    </div>
+                    <div className="text-xs text-slate-500 font-mono tabular-nums truncate">
+                        {row.supplierCode || (row.delivery ? `Vận đơn #${row.delivery.id}` : '---')}
                     </div>
                 </div>
             ),
         },
         {
-            key: 'status',
-            title: 'Trạng thái vận đơn',
-            render: (d) => {
-                const badgeMap: Record<DeliveryStatus, { label: string; cls: string }> = {
-                    PICKED_UP: {
-                        label: 'Đã lấy hàng',
-                        cls: 'bg-amber-50 text-amber-800 border-amber-200',
-                    },
-                    IN_TRANSIT: {
-                        label: 'Đang vận chuyển',
-                        cls: 'bg-blue-50 text-blue-700 border-blue-200',
-                    },
-                    DELIVERED: {
-                        label: 'Đã giao tới NCC',
-                        cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                    },
-                    RETURNED: {
-                        label: 'Hoàn về kho',
-                        cls: 'bg-rose-50 text-rose-700 border-rose-200',
-                    },
-                };
-                const meta = badgeMap[d.status] || {
-                    label: d.status,
-                    cls: 'bg-slate-100 text-slate-700 border-slate-200',
-                };
+            key: 'carrier',
+            header: 'Đơn vị vận chuyển',
+            render: (row) => {
+                if (!row.carrierName && !row.trackingCode) {
+                    return <span className="text-xs text-slate-400">Chưa bàn giao</span>;
+                }
                 return (
-                    <span className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-md border ${meta.cls}`}>
-                        {meta.label}
-                    </span>
+                    <div className="space-y-1">
+                        <div className="text-xs font-medium text-slate-900">
+                            {row.carrierName || 'ĐVVC đối tác'}
+                        </div>
+                        {row.trackingCode && (
+                            <div className="inline-flex items-center font-mono text-[11px] font-medium text-slate-700 bg-slate-50 px-1.5 py-0.5 rounded-md border border-slate-200 tabular-nums">
+                                {row.trackingCode}
+                            </div>
+                        )}
+                    </div>
                 );
             },
         },
         {
-            key: 'createdDate',
-            title: 'Thời gian',
-            render: (d) => (
-                <div className="text-xs text-slate-600 tabular-nums space-y-0.5">
-                    <div>Tạo: {formatDateTime(d.createdDate)}</div>
-                    {d.lastModifiedDate && (
-                        <div className="text-[11px] text-slate-400">Cập nhật: {formatDateTime(d.lastModifiedDate)}</div>
-                    )}
-                </div>
-            ),
+            key: 'status',
+            header: 'Trạng thái',
+            render: (row) => renderReturnHandoverStatusIndicator(row.status),
         },
         {
             key: 'actions',
-            title: 'Thao tác',
+            header: 'Thao tác',
             align: 'right',
-            render: (d) => {
-                const busy = updatingDeliveryId === d.id;
+            render: (row) => {
+                const delivery = row.delivery;
+                const busy = delivery ? updatingDeliveryId === delivery.id : false;
                 return (
-                    <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                        {d.status === 'PICKED_UP' && (
-                            <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => handleUpdateReturnDeliveryStatus(d, 'IN_TRANSIT')}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                                <Truck className="w-3.5 h-3.5" />
-                                <span>{busy ? 'Đang xử lý...' : 'Chuyển IN_TRANSIT'}</span>
-                            </button>
-                        )}
-                        {d.status === 'IN_TRANSIT' && (
-                            <>
-                                <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={() => handleUpdateReturnDeliveryStatus(d, 'DELIVERED')}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors cursor-pointer disabled:opacity-50"
-                                >
-                                    <CheckCircle2 className="w-3.5 h-3.5" />
-                                    <span>{busy ? 'Đang xử lý...' : 'Đã giao NCC'}</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={() => handleUpdateReturnDeliveryStatus(d, 'RETURNED')}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-md transition-colors cursor-pointer disabled:opacity-50"
-                                >
-                                    <span>Hoàn về kho</span>
-                                </button>
-                            </>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() => navigate('/admin/warehouse/supplier-returns')}
-                            className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 border border-slate-200 rounded-md transition-colors cursor-pointer"
-                            title="Mở danh sách hoàn hàng NCC"
-                        >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                        </button>
-                    </div>
+                    <AdminActionDropdown
+                        maxInline={3}
+                        actions={[
+                            {
+                                key: 'handover-return',
+                                label: 'Bàn giao ĐVVC',
+                                icon: Truck,
+                                variant: 'primary',
+                                highlight: true,
+                                hidden: !canCreateHandover || row.kind !== 'PENDING_RETURN' || !row.order,
+                                onClick: () => row.order && handleOpenReturnHandoverModal(row.order),
+                            },
+                            {
+                                key: 'return-in-transit',
+                                label: busy ? 'Đang xử lý...' : 'Đang vận chuyển',
+                                icon: Truck,
+                                variant: 'primary',
+                                highlight: true,
+                                hidden: !canChangeHandoverStatus || !delivery || delivery.status !== 'PICKED_UP',
+                                onClick: () => delivery && !busy && handleUpdateReturnDeliveryStatus(delivery, 'IN_TRANSIT'),
+                            },
+                            {
+                                key: 'return-delivered',
+                                label: busy ? 'Đang xử lý...' : 'Đã giao NCC',
+                                icon: CheckCircle2,
+                                variant: 'success',
+                                highlight: true,
+                                hidden: !canChangeHandoverStatus || !delivery || delivery.status !== 'IN_TRANSIT',
+                                onClick: () => delivery && !busy && handleUpdateReturnDeliveryStatus(delivery, 'DELIVERED'),
+                            },
+                        ]}
+                        moreActions={[
+                            {
+                                key: 'return-to-warehouse',
+                                label: 'Hoàn về kho',
+                                icon: AlertTriangle,
+                                variant: 'danger',
+                                hidden: !canChangeHandoverStatus || !delivery || delivery.status !== 'IN_TRANSIT',
+                                onClick: () => delivery && !busy && handleUpdateReturnDeliveryStatus(delivery, 'RETURNED'),
+                            },
+                            {
+                                key: 'open-supplier-returns',
+                                label: 'Xem danh sách hoàn hàng NCC',
+                                icon: ExternalLink,
+                                variant: 'primary',
+                                onClick: () => navigate('/admin/warehouse/supplier-returns'),
+                            },
+                        ]}
+                    />
                 );
             },
         },
@@ -851,6 +1024,51 @@ export default function HandoverList() {
     const filterFields: FilterField[] = useMemo(() => {
         const fields: FilterField[] = [];
 
+        if (activeTab === 'purchase_return') {
+            fields.push({
+                id: 'status',
+                label: 'Trạng thái',
+                type: 'select',
+                placeholder: 'Tất cả trạng thái',
+                icon: Clock,
+                options: [
+                    { label: 'Chờ bàn giao ĐVVC', value: 'WAITING_HANDOVER' },
+                    { label: 'Đã lấy hàng', value: 'PICKED_UP' },
+                    { label: 'Đang vận chuyển', value: 'IN_TRANSIT' },
+                    { label: 'Đã giao tới NCC', value: 'DELIVERED' },
+                    { label: 'Hoàn về kho', value: 'RETURNED' },
+                ],
+            });
+
+            fields.push({
+                id: 'carrier',
+                label: 'Đơn vị vận chuyển',
+                type: 'select',
+                placeholder: 'Tất cả ĐVVC',
+                icon: Truck,
+                options: POPULAR_LOGISTICS_CARRIERS.map((c) => ({
+                    label: c.name,
+                    value: c.name,
+                })),
+            });
+
+            fields.push({
+                id: 'fromDate',
+                label: 'Từ ngày',
+                type: 'date',
+                icon: Calendar,
+            });
+
+            fields.push({
+                id: 'toDate',
+                label: 'Đến ngày',
+                type: 'date',
+                icon: Calendar,
+            });
+
+            return fields;
+        }
+
         // Nếu ở tab Đã bàn giao, hiển thị thêm bộ lọc trạng thái vận chuyển và ĐVVC
         if (activeTab === 'handed_over') {
             fields.push({
@@ -911,11 +1129,13 @@ export default function HandoverList() {
     // Filter values passed to AdminFilter (chỉ truyền các giá trị đang kích hoạt thực tế)
     const filterValues = useMemo(() => {
         const vals: Record<string, any> = {};
-        if (activeTab === 'handed_over') {
+        if (activeTab === 'handed_over' || activeTab === 'purchase_return') {
             if (statusFilter && statusFilter !== 'ALL') vals.status = statusFilter;
             if (carrierFilter && carrierFilter !== 'ALL') vals.carrier = carrierFilter;
         }
-        if (typeFilter && typeFilter !== 'ALL') vals.type = typeFilter;
+        if (activeTab !== 'purchase_return' && typeFilter && typeFilter !== 'ALL') {
+            vals.type = typeFilter;
+        }
         if (fromDate) vals.fromDate = fromDate;
         if (toDate) vals.toDate = toDate;
         return vals;
@@ -1056,35 +1276,31 @@ export default function HandoverList() {
             <div className="space-y-4">
                 {activeTab === 'purchase_return' ? (
                     <>
-                        <div className="flex flex-wrap items-center gap-3 bg-white border border-slate-200 rounded-lg p-3">
-                            <SearchBar
-                                value={searchQuery}
-                                onChange={(q) => setSearchQuery(q)}
-                                placeholder="Tìm theo mã phiếu hoàn (PR-...), mã vận đơn, ĐVVC..."
-                                size="sm"
-                                className="flex-1 min-w-[220px]"
-                            />
-                            <select
-                                value={statusFilter}
-                                onChange={(e) => setStatusFilter(e.target.value)}
-                                className="px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                            >
-                                <option value="ALL">Tất cả trạng thái</option>
-                                <option value="PICKED_UP">Đã lấy hàng</option>
-                                <option value="IN_TRANSIT">Đang vận chuyển</option>
-                                <option value="DELIVERED">Đã giao NCC</option>
-                                <option value="RETURNED">Hoàn về kho</option>
-                            </select>
-                        </div>
+                        <AdminFilter
+                            searchQuery={searchQuery}
+                            onSearchChange={(q) => {
+                                setSearchQuery(q);
+                                setCurrentPage(1);
+                            }}
+                            onSearch={(q) => {
+                                setSearchQuery(q);
+                                setCurrentPage(1);
+                            }}
+                            searchPlaceholder="Tìm kiếm theo mã phiếu hoàn, mã vận đơn, nhà cung cấp, ĐVVC..."
+                            fields={filterFields}
+                            values={filterValues}
+                            onFilterChange={handleFilterChange}
+                            onReset={handleResetFilters}
+                        />
 
                         <AdminTable
-                            columns={returnDeliveryColumns}
-                            data={filteredReturnDeliveries}
+                            columns={purchaseReturnColumns}
+                            data={paginatedPurchaseReturnRows}
                             loading={isLoading}
-                            rowKey="id"
+                            rowKey="rowKey"
                             currentPage={currentPage}
-                            totalPages={returnTotalPages}
-                            totalItems={returnTotalElements}
+                            totalPages={computedReturnTotalPages}
+                            totalItems={purchaseReturnRows.length}
                             pageSize={pageSize}
                             pageSizeOptions={[10, 15, 20, 50]}
                             onPageChange={(page) => setCurrentPage(page)}
@@ -1092,7 +1308,7 @@ export default function HandoverList() {
                                 setPageSize(newSize);
                                 setCurrentPage(1);
                             }}
-                            emptyText="Chưa có vận đơn hoàn hàng NCC nào (PURCHASE_RETURN)."
+                            emptyText="Hiện không có phiếu hoàn hàng NCC nào cần bàn giao hoặc đang vận chuyển phù hợp với bộ lọc"
                         />
                     </>
                 ) : (
@@ -1138,6 +1354,146 @@ export default function HandoverList() {
                     </>
                 )}
             </div>
+
+            {/* ======================================================== */}
+            {/* MODAL BÀN GIAO PHIẾU HOÀN HÀNG NCC CHO ĐVVC              */}
+            {/* ======================================================== */}
+            <AdminModal
+                isOpen={isReturnHandoverModalOpen && !!targetReturnOrder}
+                onClose={() => {
+                    returnHandoverValidation.resetErrors();
+                    setIsReturnHandoverModalOpen(false);
+                }}
+                title={`Bàn giao hoàn hàng NCC cho ĐVVC: ${targetReturnOrder?.code || ''}`}
+                subtitle={targetReturnOrder ? `NCC: ${targetReturnOrder.supplierName} • ${targetReturnOrder.totalQuantity} Serial` : ''}
+                size="lg"
+                formRef={returnHandoverFormRef}
+                onSubmit={handleConfirmReturnHandover}
+                footer={
+                    <AdminModalFooter
+                        onCancel={() => {
+                            returnHandoverValidation.resetErrors();
+                            setIsReturnHandoverModalOpen(false);
+                        }}
+                        onSubmit={() => { }}
+                        submitType="submit"
+                        cancelText="Hủy"
+                        submitText="Xác nhận bàn giao"
+                        submitIcon={Truck}
+                        isSubmitting={isSubmittingReturnHandover}
+                    />
+                }
+            >
+                {targetReturnOrder && (
+                    <div className="space-y-4 text-xs">
+                        <div className="border border-slate-200 rounded-md grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50/60 p-3.5">
+                            <div>
+                                <div className="text-[11px] text-slate-500">Nhà cung cấp</div>
+                                <div className="font-medium text-slate-900 truncate mt-0.5">
+                                    {targetReturnOrder.supplierName}
+                                </div>
+                                <div className="text-slate-500 font-mono tabular-nums">{targetReturnOrder.supplierCode}</div>
+                            </div>
+                            <div>
+                                <div className="text-[11px] text-slate-500">Số lượng hoàn</div>
+                                <div className="font-medium text-slate-900 tabular-nums mt-0.5">
+                                    {targetReturnOrder.totalQuantity} mã Serial
+                                </div>
+                            </div>
+                            <div>
+                                <div className="text-[11px] text-slate-500">Ngày tạo phiếu</div>
+                                <div className="font-medium text-slate-900 tabular-nums mt-0.5">
+                                    {formatDateTime(targetReturnOrder.createdAt)}
+                                </div>
+                            </div>
+                            <div className="md:text-right">
+                                <div className="text-[11px] text-slate-500">Giá trị hoàn</div>
+                                <div className="font-semibold text-slate-900 tabular-nums mt-0.5">
+                                    {formatVND(targetReturnOrder.totalEstimatedValue)}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+                            <div className="md:col-span-6">
+                                <AdminSelect
+                                    label="Đơn vị vận chuyển"
+                                    placeholder="Chọn đơn vị vận chuyển..."
+                                    value={returnCarrier}
+                                    error={returnHandoverValidation.errors.carrier}
+                                    onBlur={() =>
+                                        returnHandoverValidation.handleBlur('carrier', {
+                                            carrier: returnCarrier,
+                                            tracking: returnTracking,
+                                        })
+                                    }
+                                    onChange={(e) => handleReturnCarrierChange(e.target.value)}
+                                    required
+                                >
+                                    {POPULAR_LOGISTICS_CARRIERS.map((c) => (
+                                        <option key={c.name} value={c.name}>
+                                            {c.name} ({c.speed} - Hotline: {c.hotline})
+                                        </option>
+                                    ))}
+                                </AdminSelect>
+                            </div>
+
+                            <div className="md:col-span-6">
+                                <AdminInput
+                                    label="Mã vận đơn (Tracking)"
+                                    type="text"
+                                    value={returnTracking}
+                                    error={returnHandoverValidation.errors.tracking}
+                                    onBlur={() =>
+                                        returnHandoverValidation.handleBlur('tracking', {
+                                            carrier: returnCarrier,
+                                            tracking: returnTracking,
+                                        })
+                                    }
+                                    onChange={(e) => {
+                                        returnHandoverValidation.clearFieldError('tracking');
+                                        setReturnTracking(e.target.value);
+                                    }}
+                                    className="font-mono font-semibold tabular-nums"
+                                    placeholder="Ví dụ: VTP-8849201948VN"
+                                    required
+                                />
+                            </div>
+
+                            <div className="md:col-span-6">
+                                <AdminLabel>SĐT tài xế / Tổng đài ĐVVC</AdminLabel>
+                                <AdminInput
+                                    type="text"
+                                    value={returnCarrierPhone}
+                                    onChange={(e) => setReturnCarrierPhone(e.target.value)}
+                                    className="font-mono tabular-nums"
+                                    placeholder="09xx..."
+                                />
+                            </div>
+
+                            <div className="md:col-span-6">
+                                <AdminLabel>Nhân viên kho bàn giao</AdminLabel>
+                                <AdminInput
+                                    type="text"
+                                    value={handoverStaff}
+                                    disabled
+                                    readOnly
+                                    className="bg-slate-50 text-slate-700 cursor-not-allowed"
+                                />
+                            </div>
+
+                            <div className="md:col-span-12">
+                                <AdminLabel>Ghi chú biên bản bàn giao</AdminLabel>
+                                <AdminTextarea
+                                    rows={2}
+                                    value={returnHandoverNotes}
+                                    onChange={(e) => setReturnHandoverNotes(e.target.value)}
+                                />
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </AdminModal>
 
             {/* ======================================================== */}
             {/* MODAL BÀN GIAO ĐƠN HÀNG CHO ĐVVC NGOÀI HỆ THỐNG          */}

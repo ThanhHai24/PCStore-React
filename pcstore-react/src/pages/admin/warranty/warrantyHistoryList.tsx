@@ -92,38 +92,9 @@ export default function WarrantyHistoryList() {
         }
     }, [tableKeyword, filters.status, quickStatusTab, page, pageSize]);
 
-    const [tabCounts, setTabCounts] = useState({
-        total: 0,
-        active: 0,
-        expired: 0,
-        hasRequests: 0,
-    });
-
-    const fetchTabCounts = useCallback(async () => {
-        try {
-            const [allRes, activeRes, expiredRes] = await Promise.all([
-                adminWarrantyService.getAllWarranties({ page: 0, size: 100 }),
-                adminWarrantyService.getAllWarranties({ status: 'ACTIVE', page: 0, size: 1 }),
-                adminWarrantyService.getAllWarranties({ status: 'EXPIRED', page: 0, size: 1 }),
-            ]);
-            setTabCounts({
-                total: Number(allRes.totalElements ?? 0),
-                active: Number(activeRes.totalElements ?? 0),
-                expired: Number(expiredRes.totalElements ?? 0),
-                hasRequests: (allRes.content || []).filter((w) => (w.requestsCount || 0) > 0).length,
-            });
-        } catch {
-            // Giữ nguyên số lượng cũ nếu lỗi mạng tạm thời
-        }
-    }, []);
-
     useEffect(() => {
         fetchTableData();
     }, [fetchTableData]);
-
-    useEffect(() => {
-        fetchTabCounts();
-    }, [fetchTabCounts]);
 
     // Lookup Serial Timeline
     const lookupSerial = async (serial: string) => {
@@ -344,11 +315,11 @@ export default function WarrantyHistoryList() {
     ];
 
     const quickTabs = useMemo(() => [
-        { key: 'ALL', label: 'Tất cả thiết bị', count: tabCounts.total },
-        { key: 'ACTIVE', label: 'Còn hạn', count: tabCounts.active },
-        { key: 'EXPIRED', label: 'Đã hết hạn', count: tabCounts.expired },
-        { key: 'HAS_REQUESTS', label: 'Từng có bảo hành (> 0 lần)', count: tabCounts.hasRequests },
-    ], [tabCounts]);
+        { key: 'ALL', label: 'Tất cả thiết bị' },
+        { key: 'ACTIVE', label: 'Còn hạn' },
+        { key: 'EXPIRED', label: 'Đã hết hạn' },
+        { key: 'HAS_REQUESTS', label: 'Từng có bảo hành (> 0 lần)' },
+    ], []);
 
     const handleTabChange = (key: string) => {
         setQuickStatusTab(key);
@@ -532,13 +503,6 @@ export default function WarrantyHistoryList() {
                             }`}
                         >
                             <span>{tab.label}</span>
-                            <span
-                                className={`px-1.5 py-0.5 rounded-md text-xs font-medium tabular-nums ${
-                                    isActive ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600'
-                                }`}
-                            >
-                                {tab.count}
-                            </span>
                         </button>
                     );
                 })}

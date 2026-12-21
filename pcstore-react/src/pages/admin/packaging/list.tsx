@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
     Box,
+    Building2,
     Package,
     Barcode,
     Search,
@@ -31,6 +32,7 @@ import {
     DollarSign,
     Filter,
     Package2,
+    RotateCcw,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import { AdminTable, AdminActionDropdown, type Column } from '../../../components/admin/common/table';
@@ -50,6 +52,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { orderFulfillmentService } from '../../../services/orderFulfillmentService';
 import { adminOrderService } from '../../../services/adminOrderService';
 import { adminGoodsReceiptService } from '../../../services/adminGoodsReceiptService';
+import { supplierReturnService } from '../../../services/supplierReturnService';
 import { getProductById } from '../../../services/productService';
 import type {
     OrderFulfillmentRecord,
@@ -58,9 +61,23 @@ import type {
 } from '../../../types/orderFulfillment';
 import { FULFILLMENT_STATUS_MAP } from '../../../types/orderFulfillment';
 import type { OrderResponse } from '../../../types/adminOrder';
+import type { SupplierReturnOrder, SupplierReturnStatus } from '../../../types/supplierReturn';
 import { formatVND } from '../../../utils/format';
 import { formatDateTime } from '../../../utils/date';
 import { getValidFirstImageUrl } from '../../../utils/image';
+
+const RETURN_PACK_STATUS_CONFIG: Record<
+    SupplierReturnStatus,
+    { label: string; dotColor: string }
+> = {
+    WAITING_PACK: { label: 'Chờ đóng gói', dotColor: 'bg-amber-500' },
+    WAITING_HANDOVER: { label: 'Chờ bàn giao ĐVVC', dotColor: 'bg-sky-500' },
+    HANDED_OVER: { label: 'Đang gửi trả NCC', dotColor: 'bg-blue-500' },
+    DELIVERED_SUPPLIER: { label: 'Đã giao NCC', dotColor: 'bg-slate-700' },
+    COMPLETED: { label: 'Đã hoàn tất', dotColor: 'bg-emerald-500' },
+    RETURNED_TO_WAREHOUSE: { label: 'Hoàn về kho', dotColor: 'bg-orange-500' },
+    CANCELLED: { label: 'Đã hủy', dotColor: 'bg-slate-400' },
+};
 
 // Format tiền VND
 // Format ngày giờ
@@ -68,12 +85,39 @@ export default function PackagingList() {
     const { toast } = useToast();
     const { user } = useAuth();
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
 
-    // Data State
+    // Active main tab: 'sales_order' | 'supplier_return'
+    const [activeMainTab, setActiveMainTab] = useState<'sales_order' | 'supplier_return'>(
+        searchParams.get('tab') === 'supplier_return' ? 'supplier_return' : 'sales_order'
+    );
+
+    // Data State (Đơn bán hàng)
     const [fulfillments, setFulfillments] = useState<OrderFulfillmentRecord[]>([]);
     const [orders, setOrders] = useState<OrderResponse[]>([]);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+
+    // Data State (Đóng gói hoàn hàng NCC)
+    const [returnOrders, setReturnOrders] = useState<SupplierReturnOrder[]>([]);
+    const [returnTotalElements, setReturnTotalElements] = useState<number>(0);
+    const [returnTotalPages, setReturnTotalPages] = useState<number>(1);
+    const [returnPage, setReturnPage] = useState<number>(1);
+    const [returnPageSize, setReturnPageSize] = useState<number>(10);
+    const [returnSearchQuery, setReturnSearchQuery] = useState('');
+    const [returnStatusFilter, setReturnStatusFilter] = useState<string>('ALL');
+    const [returnFromDate, setReturnFromDate] = useState<string>('');
+    const [returnToDate, setReturnToDate] = useState<string>('');
+    const [isLoadingReturns, setIsLoadingReturns] = useState<boolean>(false);
+    const [isRefreshingReturns, setIsRefreshingReturns] = useState<boolean>(false);
+
+    // Modal Đóng gói hoàn hàng NCC
+    const [isReturnPackModalOpen, setIsReturnPackModalOpen] = useState(false);
+    const [returnPackTarget, setReturnPackTarget] = useState<SupplierReturnOrder | null>(null);
+    const [returnPackNotes, setReturnPackNotes] = useState(
+        'Đã lấy các serial chỉ định từ khu hàng lỗi, đóng gói thùng xốp theo quy chuẩn bảo quản và dán tem niêm phong.'
+    );
+    const [isSubmittingReturnPack, setIsSubmittingReturnPack] = useState(false);
 
     // Search & Filter states
     const [searchQuery, setSearchQuery] = useState('');
@@ -204,6 +248,146 @@ export default function PackagingList() {
     useEffect(() => {
         loadData();
     }, [loadData]);
+
+    /**
+     * Tải danh sách phiếu hoàn hàng NCC cần đóng gói / bàn giao
+     */
+    const loadReturnOrders = useCallback(async (isRefresh = false) => {
+        if (isRefresh) setIsRefreshingReturns(true);
+        else setIsLoadingReturns(true);
+
+        try {
+            const res = await supplierReturnService.getOrdersPage({
+                page: Math.max(0, returnPage - 1),
+                size: returnPageSize,
+                keyword: returnSearchQuery.trim() || undefined,
+                status: returnStatusFilter !== 'ALL' ? returnStatusFilter : undefined,
+                fromDate: returnFromDate ? `${returnFromDate}T00:00:00Z` : undefined,
+                toDate: returnToDate ? `${returnToDate}T23:59:59Z` : undefined,
+            });
+            setReturnOrders(res.items);
+            setReturnTotalElements(res.totalElements);
+            setReturnTotalPages(res.totalPages);
+        } catch (err: any) {
+            setReturnOrders([]);
+            setReturnTotalElements(0);
+            setReturnTotalPages(1);
+            toast.error(err?.message || 'Không thể tải danh sách phiếu hoàn hàng NCC.');
+        } finally {
+            setIsLoadingReturns(false);
+            setIsRefreshingReturns(false);
+        }
+    }, [toast, returnPage, returnPageSize, returnSearchQuery, returnStatusFilter, returnFromDate, returnToDate]);
+
+    useEffect(() => {
+        loadReturnOrders();
+    }, [loadReturnOrders]);
+
+    const filteredReturnOrders = useMemo(() => {
+        return returnOrders.filter((order) => {
+            if (returnStatusFilter === 'WAITING_PACK' && order.status !== 'WAITING_PACK') return false;
+            if (returnStatusFilter === 'WAITING_HANDOVER' && order.status !== 'WAITING_HANDOVER') return false;
+            if (returnStatusFilter === 'HANDED_OVER' && order.status !== 'HANDED_OVER') return false;
+            return true;
+        });
+    }, [returnOrders, returnStatusFilter]);
+
+    const returnStats = useMemo(() => {
+        let waitingPack = 0;
+        let waitingHandover = 0;
+        let handedOver = 0;
+        returnOrders.forEach((o) => {
+            if (o.status === 'WAITING_PACK') waitingPack++;
+            if (o.status === 'WAITING_HANDOVER') waitingHandover++;
+            if (o.status === 'HANDED_OVER') handedOver++;
+        });
+        return { waitingPack, waitingHandover, handedOver };
+    }, [returnOrders]);
+
+    const handleOpenReturnPackModal = (order: SupplierReturnOrder) => {
+        setReturnPackTarget(order);
+        setReturnPackNotes(
+            order.warehouseNotes ||
+            'Đã lấy các serial chỉ định từ khu hàng lỗi, đóng gói thùng xốp theo quy chuẩn bảo quản và dán tem niêm phong.'
+        );
+        setIsReturnPackModalOpen(true);
+    };
+
+    const handleConfirmReturnPack = async () => {
+        if (!returnPackTarget) return;
+        setIsSubmittingReturnPack(true);
+        try {
+            const updated = await supplierReturnService.confirmPacking(returnPackTarget.id, {
+                warehouseStaff: warehouseStaff,
+                warehouseNotes: returnPackNotes,
+                packedItemIds: returnPackTarget.items.map((it) => it.id),
+            });
+            toast.success(
+                `Đã xác nhận đóng gói phiếu hoàn hàng ${updated.code}! Chuyển sang Quản lý đơn bàn giao để bàn giao ĐVVC.`
+            );
+            setIsReturnPackModalOpen(false);
+            setReturnPackTarget(null);
+            await loadReturnOrders(true);
+        } catch (err: any) {
+            toast.error(err?.message || 'Lỗi khi xác nhận đóng gói phiếu hoàn hàng NCC.');
+        } finally {
+            setIsSubmittingReturnPack(false);
+        }
+    };
+
+    const returnFilterFields: FilterField[] = useMemo(
+        () => [
+            {
+                id: 'status',
+                label: 'Trạng thái hoàn hàng',
+                type: 'select',
+                placeholder: 'Tất cả trạng thái',
+                icon: Clock,
+                options: [
+                    { label: 'Chờ đóng gói', value: 'WAITING_PACK' },
+                    { label: 'Chờ bàn giao ĐVVC', value: 'WAITING_HANDOVER' },
+                    { label: 'Đang gửi trả NCC', value: 'HANDED_OVER' },
+                    { label: 'Đã hoàn tất', value: 'COMPLETED' },
+                ],
+            },
+            {
+                id: 'fromDate',
+                label: 'Từ ngày tạo',
+                type: 'date',
+                icon: Calendar,
+            },
+            {
+                id: 'toDate',
+                label: 'Đến ngày tạo',
+                type: 'date',
+                icon: Calendar,
+            },
+        ],
+        []
+    );
+
+    const returnFilterValues = useMemo(() => {
+        const vals: Record<string, any> = {};
+        if (returnStatusFilter && returnStatusFilter !== 'ALL') vals.status = returnStatusFilter;
+        if (returnFromDate) vals.fromDate = returnFromDate;
+        if (returnToDate) vals.toDate = returnToDate;
+        return vals;
+    }, [returnStatusFilter, returnFromDate, returnToDate]);
+
+    const handleReturnFilterChange = (newValues: Record<string, any>) => {
+        setReturnStatusFilter(newValues.status || 'ALL');
+        setReturnFromDate(newValues.fromDate || '');
+        setReturnToDate(newValues.toDate || '');
+        setReturnPage(1);
+    };
+
+    const handleResetReturnFilters = () => {
+        setReturnSearchQuery('');
+        setReturnStatusFilter('ALL');
+        setReturnFromDate('');
+        setReturnToDate('');
+        setReturnPage(1);
+    };
 
     // Thống kê nhanh cho thủ kho
     const stats = useMemo(() => {
@@ -983,6 +1167,157 @@ export default function PackagingList() {
         },
     ];
 
+    const returnColumns: Column<SupplierReturnOrder>[] = [
+        {
+            key: 'code',
+            header: 'Mã phiếu hoàn',
+            render: (order) => {
+                const receiptCode = order.items[0]?.goodsReceiptCode;
+                return (
+                    <div className="space-y-0.5 min-w-0">
+                        <div className="flex items-center gap-1.5 whitespace-nowrap">
+                            <span className="font-mono text-xs font-semibold tabular-nums text-slate-900">
+                                {order.code}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleCopy(order.code);
+                                }}
+                                className="p-0.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                                title="Sao chép mã phiếu hoàn"
+                            >
+                                {copiedSerial === order.code ? (
+                                    <Check className="w-3 h-3 text-emerald-600" />
+                                ) : (
+                                    <Copy className="w-3 h-3" />
+                                )}
+                            </button>
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono tabular-nums truncate max-w-[200px]">
+                            {receiptCode ? `Phiếu nhập: ${receiptCode}` : order.trackingNumber ? `VĐ: ${order.trackingNumber}` : '---'}
+                        </div>
+                    </div>
+                );
+            },
+        },
+        {
+            key: 'supplier',
+            header: 'Nhà cung cấp',
+            render: (order) => (
+                <div className="space-y-0.5 min-w-0 max-w-[220px]">
+                    <div className="text-sm font-medium text-slate-900 truncate" title={order.supplierName}>
+                        {order.supplierName}
+                    </div>
+                    <div className="text-xs text-slate-500 font-mono tabular-nums truncate">
+                        {order.supplierCode}
+                    </div>
+                </div>
+            ),
+        },
+        {
+            key: 'reason',
+            header: 'Lý do / Yêu cầu kho',
+            render: (order) => (
+                <div className="space-y-0.5 max-w-[240px]">
+                    <div
+                        className="text-xs text-slate-700 line-clamp-2"
+                        title={order.returnReasonGeneral || order.managerNotes || ''}
+                    >
+                        {order.returnReasonGeneral || order.managerNotes || '---'}
+                    </div>
+                    {order.carrierName && (
+                        <div className="text-[11px] text-slate-500 font-mono tabular-nums truncate">
+                            {order.carrierName}{order.trackingNumber ? ` · ${order.trackingNumber}` : ''}
+                        </div>
+                    )}
+                </div>
+            ),
+        },
+        {
+            key: 'serials',
+            header: 'SL hoàn',
+            align: 'right',
+            render: (order) => (
+                <div className="space-y-0.5 text-right tabular-nums">
+                    <div className="text-xs font-medium text-slate-900 whitespace-nowrap">
+                        {order.totalQuantity} Serial
+                    </div>
+                    <div
+                        className="font-mono text-[11px] text-slate-500 truncate max-w-[160px] ml-auto"
+                        title={order.items.map((it) => it.serialNumber).join(', ')}
+                    >
+                        {order.items.map((it) => it.serialNumber).join(', ')}
+                    </div>
+                </div>
+            ),
+        },
+        {
+            key: 'totalValue',
+            header: 'Giá trị hoàn',
+            align: 'right',
+            render: (order) => (
+                <div className="text-sm font-semibold text-slate-900 text-right tabular-nums whitespace-nowrap">
+                    {formatVND(order.totalEstimatedValue)}
+                </div>
+            ),
+        },
+        {
+            key: 'status',
+            header: 'Trạng thái',
+            render: (order) => {
+                const conf = RETURN_PACK_STATUS_CONFIG[order.status] || RETURN_PACK_STATUS_CONFIG.WAITING_PACK;
+                return (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 whitespace-nowrap">
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${conf.dotColor}`} />
+                        <span>{conf.label}</span>
+                    </span>
+                );
+            },
+        },
+        {
+            key: 'createdAt',
+            header: 'Ngày tạo phiếu',
+            align: 'right',
+            render: (order) => (
+                <div className="text-xs text-slate-600 text-right tabular-nums whitespace-nowrap">
+                    {formatDateTime(order.createdAt)}
+                </div>
+            ),
+        },
+        {
+            key: 'actions',
+            header: 'Thao tác',
+            align: 'right',
+            render: (order) => (
+                <AdminActionDropdown
+                    maxInline={3}
+                    actions={[
+                        {
+                            key: 'pack-return',
+                            label: 'Đóng gói',
+                            icon: Box,
+                            variant: 'primary',
+                            highlight: true,
+                            hidden: order.status !== 'WAITING_PACK',
+                            onClick: () => handleOpenReturnPackModal(order),
+                        },
+                        {
+                            key: 'handover-return',
+                            label: 'Bàn giao ĐVVC',
+                            icon: Truck,
+                            variant: 'primary',
+                            highlight: true,
+                            hidden: order.status !== 'WAITING_HANDOVER' && order.status !== 'HANDED_OVER',
+                            onClick: () => navigate('/admin/warehouse/handover?tab=purchase_return'),
+                        },
+                    ]}
+                />
+            ),
+        },
+    ];
+
     const totalRequiredPackingQty = targetOrder
         ? targetOrder.items.reduce((sum, it) => sum + (it.quantity || 0), 0)
         : 0;
@@ -996,7 +1331,9 @@ export default function PackagingList() {
                         Quản lý đóng gói hàng
                     </h1>
                     <p className="text-sm text-slate-500 mt-0.5 tabular-nums">
-                        {stats.totalPackaging} đơn · {stats.readyToPack} chờ đóng gói · {stats.packingInProgress} đang xử lý · {stats.packedWaitingHandover} đã đóng gói
+                        {activeMainTab === 'sales_order'
+                            ? `${stats.totalPackaging} đơn bán · ${stats.readyToPack} chờ đóng gói · ${stats.packingInProgress} đang xử lý · ${stats.packedWaitingHandover} đã đóng gói`
+                            : `${returnTotalElements} phiếu hoàn NCC · ${returnStats.waitingPack} chờ đóng gói · ${returnStats.waitingHandover} chờ bàn giao ĐVVC · ${returnStats.handedOver} đang gửi trả`}
                     </p>
                 </div>
 
@@ -1004,49 +1341,145 @@ export default function PackagingList() {
                 <div className="flex items-center gap-2">
                     <button
                         type="button"
-                        onClick={() => loadData(true)}
-                        disabled={isRefreshing || isLoading}
+                        onClick={() => {
+                            if (activeMainTab === 'sales_order') loadData(true);
+                            else loadReturnOrders(true);
+                        }}
+                        disabled={
+                            activeMainTab === 'sales_order'
+                                ? isRefreshing || isLoading
+                                : isRefreshingReturns || isLoadingReturns
+                        }
                         className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
                         title="Tải lại dữ liệu"
                     >
-                        <RefreshCw className={`w-4 h-4 text-slate-500 ${isRefreshing ? 'animate-spin text-blue-600' : ''}`} />
+                        <RefreshCw
+                            className={`w-4 h-4 text-slate-500 ${(activeMainTab === 'sales_order' ? isRefreshing : isRefreshingReturns)
+                                ? 'animate-spin text-blue-600'
+                                : ''
+                                }`}
+                        />
                         <span>Làm mới</span>
                     </button>
                 </div>
             </div>
 
-            {/* Single-row Toolbar: Search + Filters */}
-            <AdminFilter
-                searchQuery={searchQuery}
-                onSearchChange={(q) => {
-                    setSearchQuery(q);
-                    setCurrentPage(1);
-                }}
-                searchPlaceholder="Tìm theo mã đơn hàng, tên/SĐT khách hàng, mã Serial..."
-                fields={filterFields}
-                values={filterValues}
-                onFilterChange={handleFilterChange}
-                onReset={handleResetFilters}
-            />
+            {/* Main View Tabs: Đơn bán hàng | Đóng gói hoàn hàng NCC */}
+            <div className="flex items-center gap-5 border-b border-slate-200">
+                <button
+                    type="button"
+                    onClick={() => {
+                        setActiveMainTab('sales_order');
+                        setSearchParams({}, { replace: true });
+                    }}
+                    className={`flex items-center gap-2 pb-2.5 px-0.5 border-b-2 font-medium text-sm transition-colors cursor-pointer focus-visible:outline-none ${activeMainTab === 'sales_order'
+                        ? 'border-blue-600 text-blue-600'
+                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                        }`}
+                >
+                    <Package className="w-4 h-4" />
+                    <span>Đóng gói đơn bán</span>
+                    <span className="text-xs px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 tabular-nums font-medium">
+                        {totalElements}
+                    </span>
+                </button>
 
-            {/* Main Packaging Table (Border-first, no outer card-in-card) */}
-            <AdminTable
-                columns={columns}
-                data={paginatedRecords}
-                loading={isLoading}
-                rowKey="orderId"
-                currentPage={currentPage}
-                totalPages={totalPages}
-                totalItems={totalElements}
-                pageSize={pageSize}
-                pageSizeOptions={[10, 15, 20, 50]}
-                onPageChange={(page) => setCurrentPage(page)}
-                onPageSizeChange={(size) => {
-                    setPageSize(size);
-                    setCurrentPage(1);
-                }}
-                emptyText="Không có đơn hàng nào cần đóng gói phù hợp với bộ lọc"
-            />
+                <button
+                    type="button"
+                    onClick={() => {
+                        setActiveMainTab('supplier_return');
+                        setSearchParams({ tab: 'supplier_return' }, { replace: true });
+                    }}
+                    className={`flex items-center gap-2 pb-2.5 px-0.5 border-b-2 font-medium text-sm transition-colors cursor-pointer focus-visible:outline-none ${activeMainTab === 'supplier_return'
+                        ? 'border-blue-600 text-blue-600'
+                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                        }`}
+                >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Đóng gói hoàn hàng NCC</span>
+                    {returnTotalElements > 0 && (
+                        <span className="text-xs px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 tabular-nums font-medium">
+                            {returnTotalElements}
+                        </span>
+                    )}
+                </button>
+            </div>
+
+            {/* TAB 1: ĐÓNG GÓI ĐƠN BÁN HÀNG */}
+            {activeMainTab === 'sales_order' && (
+                <div className="space-y-4">
+                    {/* Single-row Toolbar: Search + Filters */}
+                    <AdminFilter
+                        searchQuery={searchQuery}
+                        onSearchChange={(q) => {
+                            setSearchQuery(q);
+                            setCurrentPage(1);
+                        }}
+                        searchPlaceholder="Tìm theo mã đơn hàng, tên/SĐT khách hàng, mã Serial..."
+                        fields={filterFields}
+                        values={filterValues}
+                        onFilterChange={handleFilterChange}
+                        onReset={handleResetFilters}
+                    />
+
+                    {/* Main Packaging Table (Border-first, no outer card-in-card) */}
+                    <AdminTable
+                        columns={columns}
+                        data={paginatedRecords}
+                        loading={isLoading}
+                        rowKey="orderId"
+                        currentPage={currentPage}
+                        totalPages={totalPages}
+                        totalItems={totalElements}
+                        pageSize={pageSize}
+                        pageSizeOptions={[10, 15, 20, 50]}
+                        onPageChange={(page) => setCurrentPage(page)}
+                        onPageSizeChange={(size) => {
+                            setPageSize(size);
+                            setCurrentPage(1);
+                        }}
+                        emptyText="Không có đơn hàng nào cần đóng gói phù hợp với bộ lọc"
+                    />
+                </div>
+            )}
+
+            {/* TAB 2: ĐÓNG GÓI HOÀN HÀNG NCC */}
+            {activeMainTab === 'supplier_return' && (
+                <div className="space-y-4">
+                    <AdminFilter
+                        searchQuery={returnSearchQuery}
+                        onSearchChange={(q) => {
+                            setReturnSearchQuery(q);
+                            setReturnPage(1);
+                        }}
+                        searchPlaceholder="Tìm theo mã phiếu hoàn, nhà cung cấp, mã vận đơn..."
+                        fields={returnFilterFields}
+                        values={returnFilterValues}
+                        onFilterChange={handleReturnFilterChange}
+                        onReset={handleResetReturnFilters}
+                    />
+
+                    <AdminTable<SupplierReturnOrder>
+                        columns={returnColumns}
+                        data={filteredReturnOrders}
+                        loading={isLoadingReturns}
+                        rowKey="id"
+                        currentPage={returnPage}
+                        totalPages={returnTotalPages}
+                        totalItems={returnTotalElements}
+                        pageSize={returnPageSize}
+                        pageSizeOptions={[10, 15, 20, 50]}
+                        onPageChange={(page) => setReturnPage(page)}
+                        onPageSizeChange={(size) => {
+                            setReturnPageSize(size);
+                            setReturnPage(1);
+                        }}
+                        itemUnitName="phiếu hoàn"
+                        emptyText="Không có phiếu hoàn hàng NCC nào cần đóng gói phù hợp với bộ lọc"
+                        emptyIcon={RotateCcw}
+                    />
+                </div>
+            )}
 
             {/* ======================================================== */}
             {/* MODAL LẤY HÀNG TRONG KHO & ĐÓNG GÓI SẢN PHẨM (GIAI ĐOẠN 3) */}
@@ -1480,6 +1913,89 @@ export default function PackagingList() {
                             <div className="space-y-10">
                                 <p className="font-semibold text-slate-700">Đơn vị vận chuyển (Ký nhận)</p>
                                 <p className="text-slate-400 italic">(Ký và ghi rõ họ tên)</p>
+                            </div>
+                        </div>
+                    </div>
+                </AdminModal>
+            )}
+
+            {/* ======================================================== */}
+            {/* MODAL ĐÓNG GÓI PHIẾU HOÀN HÀNG NCC                       */}
+            {/* ======================================================== */}
+            {returnPackTarget && (
+                <AdminModal
+                    isOpen={isReturnPackModalOpen}
+                    onClose={() => setIsReturnPackModalOpen(false)}
+                    title={
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                            <span>Đóng gói hoàn hàng NCC</span>
+                            <span className="font-mono tabular-nums text-xs px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200">
+                                {returnPackTarget.code}
+                            </span>
+                        </div>
+                    }
+                    subtitle={`NCC: ${returnPackTarget.supplierName} • ${returnPackTarget.totalQuantity} Serial`}
+                    size="lg"
+                    footer={
+                        <AdminModalFooter
+                            onCancel={() => setIsReturnPackModalOpen(false)}
+                            onSubmit={handleConfirmReturnPack}
+                            cancelText="Hủy"
+                            submitText="Xác nhận đóng gói"
+                            submitIcon={CheckCircle2}
+                            isSubmitting={isSubmittingReturnPack}
+                        />
+                    }
+                >
+                    <div className="space-y-4 text-xs">
+                        {returnPackTarget.managerNotes && (
+                            <div className="p-3.5 bg-slate-50/60 border border-slate-200 rounded-md text-slate-700 space-y-1">
+                                <div className="font-semibold text-slate-800">Yêu cầu từ Quản lý cửa hàng</div>
+                                <p className="leading-relaxed">{returnPackTarget.managerNotes}</p>
+                            </div>
+                        )}
+
+                        <div className="space-y-1.5">
+                            <AdminLabel className="tabular-nums">
+                                Danh sách Serial lỗi cần đóng gói ({returnPackTarget.items.length})
+                            </AdminLabel>
+                            <div className="border border-slate-200 rounded-md bg-white divide-y divide-slate-200/80 max-h-52 overflow-y-auto">
+                                {returnPackTarget.items.map((it) => (
+                                    <div key={it.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                                        <div className="min-w-0">
+                                            <span className="font-mono font-semibold tabular-nums text-slate-900">
+                                                {it.serialNumber}
+                                            </span>
+                                            <span className="text-slate-500 ml-2 truncate">{it.productName}</span>
+                                        </div>
+                                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 shrink-0">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                            Đã kiểm
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+                            <div className="md:col-span-5">
+                                <AdminLabel>Nhân viên kho đóng gói</AdminLabel>
+                                <AdminInput
+                                    type="text"
+                                    value={warehouseStaff}
+                                    disabled
+                                    readOnly
+                                    className="bg-slate-50 text-slate-700 cursor-not-allowed"
+                                />
+                            </div>
+                            <div className="md:col-span-7">
+                                <AdminLabel>Quy cách & Ghi chú đóng gói</AdminLabel>
+                                <AdminTextarea
+                                    rows={2}
+                                    value={returnPackNotes}
+                                    onChange={(e) => setReturnPackNotes(e.target.value)}
+                                    placeholder="Ghi chú quy chuẩn đóng gói thùng xốp, dán tem niêm phong..."
+                                />
                             </div>
                         </div>
                     </div>

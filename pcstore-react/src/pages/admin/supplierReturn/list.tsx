@@ -64,6 +64,8 @@ import {
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
 import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
+import { usePermission } from '../../../hooks/usePermission';
+import { PERMISSIONS, ROLES } from '../../../config/rbac';
 import { adminSupplierService } from '../../../services/adminSupplierService';
 import { supplierReturnService } from '../../../services/supplierReturnService';
 import type {
@@ -188,6 +190,19 @@ const POPULAR_CARRIERS = [
 export default function SupplierReturnList() {
     const { toast } = useToast();
     const navigate = useNavigate();
+    const { hasPermission, isRole } = usePermission();
+
+    const isAdmin = isRole(ROLES.ADMIN);
+    const isStoreManager = isRole(ROLES.STORE_MANAGER);
+    const isWarehouseStaff = isRole(ROLES.WAREHOUSE_STAFF);
+
+    // Phân quyền thao tác tự động theo role người dùng đăng nhập
+    const canCreateReturn = hasPermission(PERMISSIONS.SUPPLIER_RETURNS_CREATE);
+    const canPackOrder = isAdmin || isWarehouseStaff || hasPermission(PERMISSIONS.PACKAGING_STATUS);
+    const canHandoverCarrier = isAdmin || isWarehouseStaff || hasPermission(PERMISSIONS.HANDOVERS_CREATE);
+    const canUpdateHandover = isAdmin || isWarehouseStaff || hasPermission(PERMISSIONS.HANDOVERS_STATUS);
+    const canConfirmDelivered = isAdmin || isStoreManager || isWarehouseStaff || hasPermission(PERMISSIONS.HANDOVERS_STATUS);
+    const canCompleteReturn = isAdmin || isStoreManager || hasPermission(PERMISSIONS.SUPPLIER_RETURNS_STATUS);
 
     // Data State
     const [returnOrders, setReturnOrders] = useState<SupplierReturnOrder[]>([]);
@@ -200,9 +215,6 @@ export default function SupplierReturnList() {
 
     // Active View Tabs: 'orders' | 'defective_pool'
     const [activeMainTab, setActiveMainTab] = useState<'orders' | 'defective_pool'>('orders');
-
-    // Role View Filter: 'ALL' | 'STORE_MANAGER' | 'WAREHOUSE_STAFF' | 'CARRIER_SUPPLIER'
-    const [selectedRoleView, setSelectedRoleView] = useState<'ALL' | 'STORE_MANAGER' | 'WAREHOUSE_STAFF' | 'CARRIER_SUPPLIER'>('ALL');
 
     // Search, Filters & Pagination cho Đơn hoàn hàng (Tab 1)
     const [searchQuery, setSearchQuery] = useState('');
@@ -441,21 +453,6 @@ export default function SupplierReturnList() {
      */
     const filteredOrders = useMemo(() => {
         return returnOrders.filter((order) => {
-            // Lọc theo Role View
-            if (selectedRoleView === 'STORE_MANAGER') {
-                if (order.status !== 'WAITING_PACK' && order.status !== 'DELIVERED_SUPPLIER' && order.status !== 'COMPLETED') {
-                    return false;
-                }
-            } else if (selectedRoleView === 'WAREHOUSE_STAFF') {
-                if (order.status !== 'WAITING_PACK' && order.status !== 'WAITING_HANDOVER') {
-                    return false;
-                }
-            } else if (selectedRoleView === 'CARRIER_SUPPLIER') {
-                if (order.status !== 'HANDED_OVER' && order.status !== 'DELIVERED_SUPPLIER') {
-                    return false;
-                }
-            }
-
             const q = searchQuery.trim().toLowerCase();
             const matchSearch =
                 !q ||
@@ -502,7 +499,7 @@ export default function SupplierReturnList() {
 
             return matchSearch && matchStatus && matchSupplier && matchResolution && matchCarrier && matchDate;
         });
-    }, [returnOrders, searchQuery, statusFilter, supplierFilter, resolutionFilter, carrierFilter, fromDate, toDate, selectedRoleView]);
+    }, [returnOrders, searchQuery, statusFilter, supplierFilter, resolutionFilter, carrierFilter, fromDate, toDate]);
 
     const paginatedOrders = filteredOrders;
     const totalOrderPages = orderTotalPages;
@@ -948,7 +945,6 @@ export default function SupplierReturnList() {
         setCarrierFilter('ALL');
         setFromDate('');
         setToDate('');
-        setSelectedRoleView('ALL');
         setCurrentPage(1);
     };
 
@@ -1115,17 +1111,17 @@ export default function SupplierReturnList() {
                                 icon: Box,
                                 variant: 'warning',
                                 highlight: true,
-                                hidden: order.status !== 'WAITING_PACK',
+                                hidden: !canPackOrder || order.status !== 'WAITING_PACK',
                                 onClick: () => handleOpenPackModal(order),
                             },
                             {
                                 key: 'handover-carrier',
-                                label: 'Giao ĐVVC',
+                                label: 'Bàn giao ĐVVC',
                                 icon: Truck,
                                 variant: 'primary',
                                 highlight: true,
-                                hidden: order.status !== 'WAITING_PACK' && order.status !== 'WAITING_HANDOVER',
-                                onClick: () => handleOpenHandoverModal(order),
+                                hidden: !canHandoverCarrier || (order.status !== 'WAITING_PACK' && order.status !== 'WAITING_HANDOVER'),
+                                onClick: () => navigate('/admin/warehouse/handover?tab=purchase_return'),
                             },
                             {
                                 key: 'go-shipping-transit',
@@ -1133,7 +1129,7 @@ export default function SupplierReturnList() {
                                 icon: Truck,
                                 variant: 'primary',
                                 highlight: true,
-                                hidden: order.status !== 'HANDED_OVER' || order.deliveryStatus !== 'PICKED_UP',
+                                hidden: !canUpdateHandover || order.status !== 'HANDED_OVER' || order.deliveryStatus !== 'PICKED_UP',
                                 onClick: () => navigate('/admin/warehouse/handover?tab=purchase_return'),
                             },
                             {
@@ -1142,7 +1138,7 @@ export default function SupplierReturnList() {
                                 icon: Building2,
                                 variant: 'primary',
                                 highlight: true,
-                                hidden: order.status !== 'HANDED_OVER' || order.deliveryStatus === 'PICKED_UP',
+                                hidden: !canConfirmDelivered || order.status !== 'HANDED_OVER' || order.deliveryStatus === 'PICKED_UP',
                                 onClick: () => handleOpenDeliveredModal(order),
                             },
                             {
@@ -1151,7 +1147,7 @@ export default function SupplierReturnList() {
                                 icon: CheckCircle2,
                                 variant: 'success',
                                 highlight: true,
-                                hidden: order.status !== 'DELIVERED_SUPPLIER',
+                                hidden: !canCompleteReturn || order.status !== 'DELIVERED_SUPPLIER',
                                 onClick: () => handleOpenCompleteModal(order),
                             },
                             {
@@ -1280,7 +1276,7 @@ export default function SupplierReturnList() {
                             icon: ShieldAlert,
                             variant: 'danger',
                             highlight: true,
-                            hidden: item.isInActiveReturnOrder,
+                            hidden: !canCreateReturn || item.isInActiveReturnOrder,
                             onClick: () => handleOpenCreateModal(item.supplierId, [item.serialNumber]),
                         },
                     ]}
@@ -1328,7 +1324,7 @@ export default function SupplierReturnList() {
             </div>
 
             {/* ======================================================== */}
-            {/* VIEW MODE TABS NAVIGATION & ROLE FILTER                  */}
+            {/* VIEW MODE TABS NAVIGATION                                */}
             {/* ======================================================== */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200">
                 <div className="flex items-center gap-5">
@@ -1368,36 +1364,6 @@ export default function SupplierReturnList() {
                         )}
                     </button>
                 </div>
-
-                {/* Compact Role View Selector */}
-                {activeMainTab === 'orders' && (
-                    <div className="hidden lg:flex items-center gap-1.5 pb-2">
-                        <span className="text-xs text-slate-500">Vai trò:</span>
-                        <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs font-medium">
-                            {[
-                                { key: 'ALL', label: 'Tất cả' },
-                                { key: 'STORE_MANAGER', label: 'Quản lý' },
-                                { key: 'WAREHOUSE_STAFF', label: 'Thủ kho' },
-                                { key: 'CARRIER_SUPPLIER', label: 'ĐVVC / NCC' },
-                            ].map((role) => (
-                                <button
-                                    key={role.key}
-                                    type="button"
-                                    onClick={() => {
-                                        setSelectedRoleView(role.key as any);
-                                        setCurrentPage(1);
-                                    }}
-                                    className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${selectedRoleView === role.key
-                                        ? 'bg-white text-slate-900 border border-slate-200'
-                                        : 'text-slate-600 hover:text-slate-900 border border-transparent'
-                                        }`}
-                                >
-                                    {role.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                )}
             </div>
 
             {/* ======================================================== */}
@@ -1418,14 +1384,16 @@ export default function SupplierReturnList() {
                         onFilterChange={handleFilterChange}
                         onReset={handleResetFilters}
                         actions={
-                            <button
-                                type="button"
-                                onClick={() => handleOpenCreateModal()}
-                                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
-                            >
-                                <RotateCcw className="w-3.5 h-3.5 text-white" />
-                                <span>Tạo phiếu hoàn hàng</span>
-                            </button>
+                            canCreateReturn ? (
+                                <button
+                                    type="button"
+                                    onClick={() => handleOpenCreateModal()}
+                                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                                >
+                                    <RotateCcw className="w-3.5 h-3.5 text-white" />
+                                    <span>Tạo phiếu hoàn hàng</span>
+                                </button>
+                            ) : undefined
                         }
                     />
 
@@ -1492,14 +1460,16 @@ export default function SupplierReturnList() {
                             setCandidatePage(1);
                         }}
                         actions={
-                            <button
-                                type="button"
-                                onClick={() => handleOpenCreateModal()}
-                                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
-                            >
-                                <RotateCcw className="w-3.5 h-3.5 text-white" />
-                                <span>Tạo phiếu hoàn hàng</span>
-                            </button>
+                            canCreateReturn ? (
+                                <button
+                                    type="button"
+                                    onClick={() => handleOpenCreateModal()}
+                                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md border border-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
+                                >
+                                    <RotateCcw className="w-3.5 h-3.5 text-white" />
+                                    <span>Tạo phiếu hoàn hàng</span>
+                                </button>
+                            ) : undefined
                         }
                     />
 
@@ -2073,7 +2043,7 @@ export default function SupplierReturnList() {
                                 </strong>
                             </div>
                             <div className="flex items-center gap-2 flex-wrap">
-                                {selectedOrder.status === 'WAITING_PACK' && (
+                                {canPackOrder && selectedOrder.status === 'WAITING_PACK' && (
                                     <AdminButton
                                         type="button"
                                         size="sm"
@@ -2084,19 +2054,22 @@ export default function SupplierReturnList() {
                                         Kho đóng gói
                                     </AdminButton>
                                 )}
-                                {(selectedOrder.status === 'WAITING_PACK' ||
+                                {canHandoverCarrier && (selectedOrder.status === 'WAITING_PACK' ||
                                     selectedOrder.status === 'WAITING_HANDOVER') && (
                                         <AdminButton
                                             type="button"
                                             size="sm"
                                             variant="primary"
-                                            onClick={() => handleOpenHandoverModal(selectedOrder)}
+                                            onClick={() => {
+                                                setIsDetailModalOpen(false);
+                                                navigate('/admin/warehouse/handover?tab=purchase_return');
+                                            }}
                                             icon={Truck}
                                         >
                                             Bàn giao ĐVVC
                                         </AdminButton>
                                     )}
-                                {selectedOrder.status === 'HANDED_OVER' && selectedOrder.deliveryStatus === 'PICKED_UP' && (
+                                {canUpdateHandover && selectedOrder.status === 'HANDED_OVER' && selectedOrder.deliveryStatus === 'PICKED_UP' && (
                                     <AdminButton
                                         type="button"
                                         size="sm"
@@ -2110,7 +2083,7 @@ export default function SupplierReturnList() {
                                         Chuyển vận chuyển
                                     </AdminButton>
                                 )}
-                                {selectedOrder.status === 'HANDED_OVER' && selectedOrder.deliveryStatus !== 'PICKED_UP' && (
+                                {canConfirmDelivered && selectedOrder.status === 'HANDED_OVER' && selectedOrder.deliveryStatus !== 'PICKED_UP' && (
                                     <AdminButton
                                         type="button"
                                         size="sm"
@@ -2121,7 +2094,7 @@ export default function SupplierReturnList() {
                                         Đã giao tới NCC
                                     </AdminButton>
                                 )}
-                                {selectedOrder.status === 'DELIVERED_SUPPLIER' && (
+                                {canCompleteReturn && selectedOrder.status === 'DELIVERED_SUPPLIER' && (
                                     <AdminButton
                                         type="button"
                                         size="sm"

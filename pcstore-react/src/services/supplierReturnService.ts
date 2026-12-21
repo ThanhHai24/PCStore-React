@@ -1,9 +1,8 @@
 import { API_ENDPOINTS } from '../config/api';
 import { fetchWithAuth } from './apiClient';
 import { adminSupplierService } from './adminSupplierService';
-import { productService } from './productService';
 import { deliveryService } from './deliveryService';
-import type { ProductSerialResponse, ProductSerialStatus } from '../types/adminGoodsReceipt';
+import type { ProductSerialStatus } from '../types/adminGoodsReceipt';
 import type {
   SupplierReturnOrder,
   SupplierReturnStatus,
@@ -579,7 +578,8 @@ export const supplierReturnService = {
   },
 
   /**
-   * Lấy danh sách serial chờ hoàn trả phân trang trực tiếp từ GET /api/product-serials?status=PENDING_RETURN
+   * Lấy danh sách serial lỗi đủ điều kiện chờ hoàn trả NCC (DEFECTIVE & PENDING_RETURN chưa thuộc đơn hoàn đang hoạt động)
+   * Lấy qua GET /api/purchase-returns/available-serials theo từng NCC để có đủ thông tin phiếu nhập, NCC và giá vốn.
    */
   async getPendingReturnSerials(params: {
     page?: number;
@@ -592,62 +592,76 @@ export const supplierReturnService = {
     totalElements: number;
     totalPages: number;
   }> {
-    const query = new URLSearchParams();
-    query.set('status', params.status || 'PENDING_RETURN');
-    query.set('page', String(params.page ?? 0));
-    query.set('size', String(params.size ?? 10));
-    query.set('sort', 'createdDate,DESC');
+    const page = Math.max(0, params.page ?? 0);
+    const size = Math.max(1, params.size ?? 10);
+    const supRes = await adminSupplierService.getAllSuppliers({ size: 200 }).catch(() => ({ content: [] }));
+    const allSuppliers = supRes?.content || [];
 
-    if (params.supplierId && params.supplierId !== 'ALL') {
-      query.set('supplierId', String(params.supplierId));
-    }
-    if (params.keyword && params.keyword.trim()) {
-      query.set('keyword', params.keyword.trim());
-    }
+    const hasSpecificSupplier =
+      params.supplierId !== undefined &&
+      params.supplierId !== '' &&
+      params.supplierId !== 'ALL' &&
+      Number(params.supplierId) > 0;
 
-    const url = `${API_ENDPOINTS.ADMIN.PRODUCT_SERIALS}?${query.toString()}`;
-    const [serialRes, prodRes, supRes] = await Promise.all([
-      fetchWithAuth(url),
-      productService.getProducts({ size: 200 }).catch(() => ({ content: [] })),
-      adminSupplierService.getAllSuppliers({ size: 100 }).catch(() => ({ content: [] })),
-    ]);
+    const targetSuppliers = hasSpecificSupplier
+      ? allSuppliers.filter((s) => Number(s.id) === Number(params.supplierId))
+      : allSuppliers;
 
-    if (!serialRes.ok) {
-      throw new Error(await parseErrorMessage(serialRes, 'Không thể tải danh sách serial chờ hoàn trả'));
-    }
+    // Trường hợp lọc theo supplierId nhưng chưa có trong danh sách suppliers
+    const supplierList =
+      targetSuppliers.length > 0
+        ? targetSuppliers.map((s) => ({ id: s.id, name: s.name, code: s.code }))
+        : hasSpecificSupplier
+        ? [{ id: Number(params.supplierId), name: undefined, code: undefined }]
+        : [];
 
-    const pageData = await serialRes.json();
-    const rawSerials: ProductSerialResponse[] = pageData?.content || [];
-    const prodMap = new Map<number, any>();
-    (prodRes?.content || []).forEach((p: any) => prodMap.set(p.id, p));
+    const perSupplierLists = await Promise.all(
+      supplierList.map((s) =>
+        this.getAvailableSerialsForSupplier(s.id, { name: s.name, code: s.code }).catch(() => [])
+      )
+    );
 
-    const supMap = new Map<number, any>();
-    (supRes?.content || []).forEach((s: any) => supMap.set(s.id, s));
-
-    const items: DefectiveSerialCandidate[] = rawSerials.map((ser) => {
-      const prod = prodMap.get(ser.productId);
-      const supId = prod?.supplierId ? Number(prod.supplierId) : (params.supplierId && params.supplierId !== 'ALL' ? Number(params.supplierId) : 0);
-      const sup = supId ? supMap.get(supId) : undefined;
-      return {
-        serialId: ser.id,
-        serialNumber: ser.serialNumber,
-        productId: ser.productId,
-        productName: prod?.name || `Sản phẩm #${ser.productId}`,
-        productCode: prod?.code || `SP-${ser.productId}`,
-        productPrice: prod?.price || 0,
-        supplierId: sup?.id || supId || 0,
-        supplierName: sup?.name || (supId ? `NCC #${supId}` : 'Theo phiếu nhập'),
-        supplierCode: sup?.code || (supId ? `NCC-${supId}` : '---'),
-        defectReason: `Trạng thái kho: ${ser.status}`,
-        status: ser.status,
-        isInActiveReturnOrder: false,
-      };
+    const uniqueBySerial = new Map<string, DefectiveSerialCandidate>();
+    perSupplierLists.flat().forEach((item) => {
+      if (!uniqueBySerial.has(item.serialNumber)) {
+        uniqueBySerial.set(item.serialNumber, item);
+      }
     });
+
+    let merged = Array.from(uniqueBySerial.values());
+
+    // Lọc tìm kiếm theo serial, tên/mã linh kiện, mã phiếu nhập, tên/mã NCC
+    const q = params.keyword?.trim().toLowerCase();
+    if (q) {
+      merged = merged.filter(
+        (item) =>
+          item.serialNumber.toLowerCase().includes(q) ||
+          item.productName.toLowerCase().includes(q) ||
+          item.productCode.toLowerCase().includes(q) ||
+          (item.goodsReceiptCode && item.goodsReceiptCode.toLowerCase().includes(q)) ||
+          item.supplierName.toLowerCase().includes(q) ||
+          item.supplierCode.toLowerCase().includes(q) ||
+          item.defectReason.toLowerCase().includes(q)
+      );
+    }
+
+    // Sắp xếp mới nhất lên đầu theo ngày nhập hoặc serialId
+    merged.sort((a, b) => {
+      const timeA = a.receiptDate ? new Date(a.receiptDate).getTime() : 0;
+      const timeB = b.receiptDate ? new Date(b.receiptDate).getTime() : 0;
+      if (timeB !== timeA) return timeB - timeA;
+      return (b.serialId || 0) - (a.serialId || 0);
+    });
+
+    const totalElements = merged.length;
+    const totalPages = Math.max(1, Math.ceil(totalElements / size));
+    const start = page * size;
+    const items = merged.slice(start, start + size);
 
     return {
       items,
-      totalElements: pageData?.totalElements ?? items.length,
-      totalPages: pageData?.totalPages ?? 1,
+      totalElements,
+      totalPages,
     };
   },
 
@@ -679,22 +693,30 @@ export const supplierReturnService = {
     const defectiveStatuses = new Set<string>(['DEFECTIVE', 'PENDING_RETURN']);
     return (data || [])
       .filter((ser) => defectiveStatuses.has(String(ser.status || '').toUpperCase()))
-      .map((ser) => ({
-        serialId: ser.productSerialId,
-        serialNumber: ser.serialNumber,
-        productId: ser.productId,
-        productName: ser.productName || `Sản phẩm #${ser.productId}`,
-        productCode: ser.productCode || `SP-${ser.productId}`,
-        productPrice: ser.unitCost || 0,
-        supplierId,
-        supplierName: supplierInfo?.name || `NCC #${supplierId}`,
-        supplierCode: supplierInfo?.code || `NCC-${supplierId}`,
-        goodsReceiptCode: ser.receiptCode || undefined,
-        receiptDate: ser.receiptDate || undefined,
-        defectReason: `Trạng thái kho: ${ser.status}`,
-        status: ser.status,
-        isInActiveReturnOrder: false,
-      }));
+      .map((ser) => {
+        const normalizedStatus = String(ser.status || '').toUpperCase();
+        const defectReason =
+          normalizedStatus === 'PENDING_RETURN'
+            ? 'Hàng lỗi khi kiểm nhập kho — chờ lập phiếu hoàn trả NCC'
+            : 'Linh kiện lỗi / hư hỏng — đủ điều kiện hoàn trả NCC';
+
+        return {
+          serialId: ser.productSerialId,
+          serialNumber: ser.serialNumber,
+          productId: ser.productId,
+          productName: ser.productName || `Sản phẩm #${ser.productId}`,
+          productCode: ser.productCode || `SP-${ser.productId}`,
+          productPrice: ser.unitCost || 0,
+          supplierId,
+          supplierName: supplierInfo?.name || `NCC #${supplierId}`,
+          supplierCode: supplierInfo?.code || `NCC-${supplierId}`,
+          goodsReceiptCode: ser.receiptCode || undefined,
+          receiptDate: ser.receiptDate || undefined,
+          defectReason,
+          status: ser.status,
+          isInActiveReturnOrder: false,
+        };
+      });
   },
 
   /**

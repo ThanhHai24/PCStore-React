@@ -49,7 +49,7 @@ import { AdminConfirmModal } from '../../../components/admin/common/confirmModal
 import { useToast } from '../../../components/admin/common/toast';
 import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import { usePermission } from '../../../hooks/usePermission';
-import { PERMISSIONS } from '../../../config/rbac';
+import { PERMISSIONS, ROLES } from '../../../config/rbac';
 import { adminGoodsReceiptService } from '../../../services/adminGoodsReceiptService';
 import { adminPurchaseOrderService } from '../../../services/adminPurchaseOrderService';
 import { adminSupplierService } from '../../../services/adminSupplierService';
@@ -272,12 +272,13 @@ export const SERIAL_STATUS_CONFIG: Record<
 export default function GoodsReceiptList() {
     const { toast } = useToast();
     const location = useLocation();
-    const { hasPermission } = usePermission();
+    const { hasPermission, isRole } = usePermission();
 
     const isInboundReadOnlyView = location.pathname.toLowerCase().includes('/warehouse/inbound');
     const canCreateReceipt = !isInboundReadOnlyView && hasPermission(PERMISSIONS.RECEIPTS_CREATE);
     const canEditReceipt = !isInboundReadOnlyView && hasPermission(PERMISSIONS.RECEIPTS_EDIT);
     const canDeleteReceipt = !isInboundReadOnlyView && hasPermission(PERMISSIONS.RECEIPTS_DELETE);
+    const canApproveReceipt = !isInboundReadOnlyView && isRole(ROLES.ADMIN, ROLES.STORE_MANAGER);
 
     // Data State
     const [rawReceipts, setRawReceipts] = useState<GoodsReceiptResponse[]>([]);
@@ -665,14 +666,14 @@ export default function GoodsReceiptList() {
         setBarcodeStatus('GOOD_CONDITION');
 
         try {
+            // Fetch full receipt first so status is always synced with backend
+            const fullReceipt = await adminGoodsReceiptService.getReceiptById(receipt.numericId);
+            setScanningReceipt(mapBackendToUI(fullReceipt));
+
             // Load PO items template for comparison
             const itemsInfo: PurchaseOrderItemReceiptInfo[] =
-                await adminGoodsReceiptService.getOrderItemsForReceipt(receipt.purchaseOrderId);
-            const infoMap = new Map<number, PurchaseOrderItemReceiptInfo>();
-            itemsInfo.forEach((it) => infoMap.set(it.id, it));
+                await adminGoodsReceiptService.getOrderItemsForReceipt(fullReceipt.purchaseOrderId);
 
-            // Fetch full receipt in case serials were updated
-            const fullReceipt = await adminGoodsReceiptService.getReceiptById(receipt.numericId);
             const receiptItemMap = new Map<number, (typeof fullReceipt.items)[0]>();
             (fullReceipt.items || []).forEach((it) => receiptItemMap.set(it.purchaseOrderItemId, it));
 
@@ -698,7 +699,6 @@ export default function GoodsReceiptList() {
             });
 
             setFormItems(mappedItems);
-            setScanningReceipt(mapBackendToUI(fullReceipt));
         } catch (err: any) {
             toast.error(err?.message || 'Không thể tải chi tiết mặt hàng để quét Serial.');
         } finally {
@@ -850,11 +850,20 @@ export default function GoodsReceiptList() {
             return;
         }
 
-        const updated = [...formItems];
-        const cur = updated[itemIndex].serials[serialIndex].status;
-        updated[itemIndex].serials[serialIndex].status =
-            cur === 'GOOD_CONDITION' ? 'DEFECTIVE' : 'GOOD_CONDITION';
-        setFormItems(updated);
+        setFormItems((prev) =>
+            prev.map((it, idx) =>
+                idx === itemIndex
+                    ? {
+                        ...it,
+                        serials: it.serials.map((s, sIdx) =>
+                            sIdx === serialIndex
+                                ? { ...s, status: s.status === 'GOOD_CONDITION' ? 'DEFECTIVE' : 'GOOD_CONDITION' }
+                                : s
+                        ),
+                    }
+                    : it
+            )
+        );
     };
 
     /**
@@ -866,9 +875,13 @@ export default function GoodsReceiptList() {
             return;
         }
 
-        const updated = [...formItems];
-        updated[itemIndex].serials.splice(serialIndex, 1);
-        setFormItems(updated);
+        setFormItems((prev) =>
+            prev.map((it, idx) =>
+                idx === itemIndex
+                    ? { ...it, serials: it.serials.filter((_, sIdx) => sIdx !== serialIndex) }
+                    : it
+            )
+        );
     };
 
     /**
@@ -880,9 +893,9 @@ export default function GoodsReceiptList() {
             return;
         }
 
-        const updated = [...formItems];
-        updated[itemIndex].serials = [];
-        setFormItems(updated);
+        setFormItems((prev) =>
+            prev.map((it, idx) => (idx === itemIndex ? { ...it, serials: [] } : it))
+        );
     };
 
     /**
@@ -995,6 +1008,14 @@ export default function GoodsReceiptList() {
             setScanningReceipt(mapBackendToUI(updated));
         } catch (err: any) {
             toast.error(err?.message || 'Có lỗi xảy ra khi lưu danh sách Serial.');
+            // Đồng bộ lại trạng thái thực tế từ BE phòng trường hợp phiếu không còn ở DRAFT
+            try {
+                const latest = await adminGoodsReceiptService.getReceiptById(scanningReceipt.numericId);
+                setScanningReceipt(mapBackendToUI(latest));
+                await loadReceipts(true);
+            } catch {
+                // Non-blocking sync
+            }
         } finally {
             setIsSavingSerials(false);
         }
@@ -1036,13 +1057,30 @@ export default function GoodsReceiptList() {
                     items: selectedItems,
                 });
 
-                // Chuyển DRAFT -> PENDING
-                await adminGoodsReceiptService.updateReceiptStatus(scanningReceipt.numericId, 'PENDING');
+                // Chuyển DRAFT -> PENDING và đồng bộ state ngay để tránh lệch trạng thái nếu bước sau lỗi
+                const pendingReceipt = await adminGoodsReceiptService.updateReceiptStatus(
+                    scanningReceipt.numericId,
+                    'PENDING'
+                );
+                setScanningReceipt(mapBackendToUI(pendingReceipt));
                 currentStatus = 'PENDING';
+
+                // Nhân viên kho chỉ được gửi kiểm hàng (DRAFT -> PENDING), không có quyền duyệt CONFIRMED
+                if (!canApproveReceipt) {
+                    toast.success(`Đã lưu Serial và gửi phiếu "${scanningReceipt.code}" sang trạng thái Đang kiểm hàng chờ Quản lý duyệt.`);
+                    setIsScanModalOpen(false);
+                    setScanningReceipt(null);
+                    await loadReceipts(true);
+                    return;
+                }
             }
 
-            // 2. Chuyển PENDING -> CONFIRMED (Hoàn tất nhập kho)
+            // 2. Chuyển PENDING -> CONFIRMED (Hoàn tất nhập kho - chỉ ADMIN / MANAGER)
             if (currentStatus === 'PENDING') {
+                if (!canApproveReceipt) {
+                    toast.warning('Chỉ Quản lý hoặc Quản trị viên mới có quyền xác nhận hoàn tất nhập kho.');
+                    return;
+                }
                 await adminGoodsReceiptService.updateReceiptStatus(scanningReceipt.numericId, 'CONFIRMED');
             }
 
@@ -1060,6 +1098,14 @@ export default function GoodsReceiptList() {
             await loadPurchaseOrders();
         } catch (err: any) {
             toast.error(err?.message || 'Có lỗi xảy ra khi hoàn thành phiếu nhập.');
+            // Đồng bộ lại trạng thái phiếu và bảng nếu một trong các bước trước đã thành công
+            try {
+                const latest = await adminGoodsReceiptService.getReceiptById(scanningReceipt.numericId);
+                setScanningReceipt(mapBackendToUI(latest));
+                await loadReceipts(true);
+            } catch {
+                // Non-blocking sync
+            }
         } finally {
             setIsCompletingReceipt(false);
         }
@@ -1424,7 +1470,7 @@ export default function GoodsReceiptList() {
                             label: 'Xác nhận hoàn tất nhập kho',
                             icon: CheckCircle2,
                             variant: 'success',
-                            hidden: !canEditReceipt || item.status !== 'PENDING',
+                            hidden: !canApproveReceipt || item.status !== 'PENDING',
                             onClick: () => handleRequestStatusAction(item, 'CONFIRMED'),
                         },
                         {
@@ -1432,7 +1478,7 @@ export default function GoodsReceiptList() {
                             label: 'Từ chối nhận hàng',
                             icon: XCircle,
                             variant: 'danger',
-                            hidden: !canEditReceipt || item.status !== 'PENDING',
+                            hidden: !canApproveReceipt || item.status !== 'PENDING',
                             dividerBefore: true,
                             onClick: () => handleRequestStatusAction(item, 'REJECTED'),
                         },
@@ -1915,18 +1961,24 @@ export default function GoodsReceiptList() {
                                         Lưu danh sách Serial
                                     </AdminButton>
                                 )}
-                                <AdminButton
-                                    type="button"
-                                    variant="primary"
-                                    size="sm"
-                                    onClick={handleCompleteReceipt}
-                                    disabled={isSavingSerials || isCompletingReceipt || totalScannedSerials === 0}
-                                    isLoading={isCompletingReceipt}
-                                    icon={CheckCircle2}
-                                    title="Xác nhận hoàn tất phiếu nhập và chuyển trạng thái đơn PO sang ĐÃ NHẬN"
-                                >
-                                    Hoàn thành nhập kho
-                                </AdminButton>
+                                {(canApproveReceipt || scanningReceipt.status === 'DRAFT') && (
+                                    <AdminButton
+                                        type="button"
+                                        variant="primary"
+                                        size="sm"
+                                        onClick={handleCompleteReceipt}
+                                        disabled={isSavingSerials || isCompletingReceipt || totalScannedSerials === 0}
+                                        isLoading={isCompletingReceipt}
+                                        icon={canApproveReceipt ? CheckCircle2 : Send}
+                                        title={
+                                            canApproveReceipt
+                                                ? 'Xác nhận hoàn tất phiếu nhập và chuyển trạng thái đơn PO sang ĐÃ NHẬN'
+                                                : 'Lưu danh sách Serial và gửi phiếu sang trạng thái Đang kiểm hàng chờ Quản lý duyệt'
+                                        }
+                                    >
+                                        {canApproveReceipt ? 'Hoàn thành nhập kho' : 'Gửi kiểm hàng'}
+                                    </AdminButton>
+                                )}
                             </div>
                         </AdminModalFooter>
                     }
@@ -2264,7 +2316,7 @@ export default function GoodsReceiptList() {
                                 </strong>
                             </div>
                             <div className="flex items-center gap-2 flex-wrap">
-                                {(selectedReceipt.status === 'DRAFT' || selectedReceipt.status === 'PENDING') && (
+                                {canEditReceipt && (selectedReceipt.status === 'DRAFT' || selectedReceipt.status === 'PENDING') && (
                                     <AdminButton
                                         type="button"
                                         size="sm"
@@ -2278,7 +2330,7 @@ export default function GoodsReceiptList() {
                                         Quét & Nhập Serial
                                     </AdminButton>
                                 )}
-                                {selectedReceipt.status === 'PENDING' && (
+                                {canApproveReceipt && selectedReceipt.status === 'PENDING' && (
                                     <>
                                         <AdminButton
                                             type="button"
@@ -2300,7 +2352,7 @@ export default function GoodsReceiptList() {
                                         </AdminButton>
                                     </>
                                 )}
-                                {selectedReceipt.status === 'DRAFT' && (
+                                {canEditReceipt && selectedReceipt.status === 'DRAFT' && (
                                     <AdminButton
                                         type="button"
                                         size="sm"
@@ -2516,7 +2568,7 @@ export default function GoodsReceiptList() {
                                         </AdminSelect>
                                     </div>
 
-                                    {(selectedReceipt.status === 'DRAFT' || selectedReceipt.status === 'PENDING') && (
+                                    {canEditReceipt && (selectedReceipt.status === 'DRAFT' || selectedReceipt.status === 'PENDING') && (
                                         <AdminButton
                                             type="button"
                                             variant="primary"

@@ -38,6 +38,7 @@ import {
 } from '../../../components/admin/common/modal';
 import { useToast } from '../../../components/admin/common/toast';
 import { adminGoodsReceiptService } from '../../../services/adminGoodsReceiptService';
+import { adminProductService } from '../../../services/adminProductService';
 import { productService } from '../../../services/productService';
 import type {
     ProductSerialResponse,
@@ -46,6 +47,7 @@ import type {
 } from '../../../types/adminGoodsReceipt';
 import type { ProductResponse } from '../../../types/adminProduct';
 import { formatDateTime } from '../../../utils/date';
+import { getValidFirstImageUrl } from '../../../utils/image';
 
 // Flattened UI Model for Serials Table
 export interface ProductSerialUI {
@@ -185,13 +187,38 @@ export const SERIAL_STATUS_MAP: Record<
     },
 };
 
+function ProductThumbnail({ src, alt }: { src?: string | null; alt: string }) {
+    const [hasError, setHasError] = useState(false);
+
+    useEffect(() => {
+        setHasError(false);
+    }, [src]);
+
+    if (!src || hasError) {
+        return (
+            <div className="w-9 h-9 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                <Package className="w-4 h-4" />
+            </div>
+        );
+    }
+
+    return (
+        <img
+            src={src}
+            alt={alt}
+            className="w-9 h-9 rounded-md object-cover border border-slate-200 shrink-0 bg-slate-50"
+            onError={() => setHasError(true)}
+        />
+    );
+}
+
 export default function ProductSerialList() {
     const { toast } = useToast();
     const location = useLocation();
     const navigate = useNavigate();
 
     // Data states
-    const [serials, setSerials] = useState<ProductSerialUI[]>([]);
+    const [rawSerials, setRawSerials] = useState<ProductSerialResponse[]>([]);
     const [totalElements, setTotalElements] = useState<number>(0);
     const [totalPages, setTotalPages] = useState<number>(1);
     const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -200,7 +227,11 @@ export default function ProductSerialList() {
 
     // Metadata dictionaries
     const [products, setProducts] = useState<ProductResponse[]>([]);
+    const [extraProducts, setExtraProducts] = useState<Record<number, ProductResponse>>({});
+    const [isProductsLoaded, setIsProductsLoaded] = useState<boolean>(false);
     const [receipts, setReceipts] = useState<GoodsReceiptResponse[]>([]);
+    const fetchedProductIdsRef = useRef<Set<number>>(new Set());
+    const loadRequestIdRef = useRef<number>(0);
 
     // Filters & Pagination
     const [searchQuery, setSearchQuery] = useState('');
@@ -229,15 +260,16 @@ export default function ProductSerialList() {
     // Maps for fast lookups
     const productMap = useMemo(() => {
         const map = new Map<number, ProductResponse>();
-        products.forEach((p) => map.set(p.id, p));
+        products.forEach((p) => map.set(Number(p.id), p));
+        Object.values(extraProducts).forEach((p) => map.set(Number(p.id), p));
         return map;
-    }, [products]);
+    }, [products, extraProducts]);
 
     const receiptByItemId = useMemo(() => {
         const map = new Map<number, GoodsReceiptResponse>();
         receipts.forEach((gr) => {
             (gr.items || []).forEach((item) => {
-                map.set(item.id, gr);
+                map.set(Number(item.id), gr);
             });
         });
         return map;
@@ -246,12 +278,27 @@ export default function ProductSerialList() {
     // Load lookup metadata once (products & goods receipts for display/filter dropdowns)
     useEffect(() => {
         let cancelled = false;
+        const loadProducts = async (): Promise<ProductResponse[]> => {
+            try {
+                const res = await adminProductService.getAllProducts({ page: 0, size: 100 });
+                return res.content || [];
+            } catch {
+                try {
+                    const fallbackRes = await productService.getProducts({ page: 0, size: 100 });
+                    return (fallbackRes.content || []) as unknown as ProductResponse[];
+                } catch {
+                    return [];
+                }
+            }
+        };
+
         Promise.all([
-            productService.getProducts({ size: 200 }).catch(() => ({ content: [] as ProductResponse[] })),
-            adminGoodsReceiptService.getAllReceipts({ size: 100 }).catch(() => ({ content: [] as GoodsReceiptResponse[] })),
-        ]).then(([prodRes, grRes]) => {
+            loadProducts(),
+            adminGoodsReceiptService.getAllReceipts({ page: 0, size: 100 }).catch(() => ({ content: [] as GoodsReceiptResponse[] })),
+        ]).then(([prodList, grRes]) => {
             if (cancelled) return;
-            setProducts((prodRes.content || []) as unknown as ProductResponse[]);
+            setProducts(prodList);
+            setIsProductsLoaded(true);
             setReceipts(grRes.content || []);
         });
         return () => {
@@ -259,11 +306,56 @@ export default function ProductSerialList() {
         };
     }, []);
 
+    // Fetch any missing products referenced by current page serials (e.g. beyond first 100 products)
+    useEffect(() => {
+        if (!isProductsLoaded || rawSerials.length === 0) return;
+
+        const missingIds = Array.from(
+            new Set(
+                rawSerials
+                    .map((s) => Number(s.productId))
+                    .filter((id) => Number.isFinite(id) && id > 0 && !productMap.has(id) && !fetchedProductIdsRef.current.has(id))
+            )
+        );
+
+        if (missingIds.length === 0) return;
+
+        missingIds.forEach((id) => fetchedProductIdsRef.current.add(id));
+
+        let cancelled = false;
+        Promise.all(
+            missingIds.map((id) =>
+                adminProductService
+                    .getProductById(id)
+                    .catch(() => productService.getProductById(id))
+                    .catch(() => null)
+            )
+        ).then((results) => {
+            if (cancelled) return;
+            const found = results.filter((p): p is ProductResponse => Boolean(p && p.id != null));
+            if (found.length > 0) {
+                setExtraProducts((prev) => {
+                    const next = { ...prev };
+                    found.forEach((p) => {
+                        next[Number(p.id)] = p;
+                    });
+                    return next;
+                });
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isProductsLoaded, rawSerials, productMap]);
+
     /**
      * Load paginated Serials from Backend (GET /api/product-serials)
+     * Supports searching by both Serial Number and Product Name / SKU
      */
     const loadAllSerials = useCallback(
         async (isRefresh = false) => {
+            const reqId = ++loadRequestIdRef.current;
             if (isRefresh) {
                 setIsRefreshing(true);
             } else {
@@ -271,56 +363,189 @@ export default function ProductSerialList() {
             }
             setError(null);
 
+            const trimmedQuery = searchQuery.trim();
+            const normalizedStatus = (statusFilter && statusFilter !== 'ALL' ? statusFilter : undefined) as any;
+            const selectedProductId = productFilter && productFilter !== 'ALL' ? Number(productFilter) : undefined;
+
             try {
-                const serialRes = await adminGoodsReceiptService.getAllSerials({
-                    keyword: searchQuery.trim() || undefined,
-                    status: (statusFilter && statusFilter !== 'ALL' ? statusFilter : undefined) as any,
-                    productId: productFilter && productFilter !== 'ALL' ? Number(productFilter) : undefined,
-                    page: currentPage - 1,
-                    size: pageSize,
+                // Case 1: No search query OR a specific product is already selected -> standard server-side pagination
+                if (!trimmedQuery || selectedProductId !== undefined) {
+                    const serialRes = await adminGoodsReceiptService.getAllSerials({
+                        keyword: trimmedQuery || undefined,
+                        status: normalizedStatus,
+                        productId: selectedProductId,
+                        page: currentPage - 1,
+                        size: pageSize,
+                    });
+
+                    if (reqId !== loadRequestIdRef.current) return;
+
+                    const serialItems = serialRes.content || [];
+                    const total = serialRes.totalElements ?? serialItems.length;
+                    setTotalElements(total);
+                    setTotalPages(Math.max(1, serialRes.totalPages || Math.ceil(total / pageSize)));
+                    setRawSerials(serialItems);
+                    return;
+                }
+
+                // Case 2: Search query without productFilter -> search both by serial keyword AND by product name/SKU
+                const searchMatchingProducts = async (): Promise<ProductResponse[]> => {
+                    try {
+                        const res = await adminProductService.getAllProducts({
+                            keyword: trimmedQuery,
+                            page: 0,
+                            size: 15,
+                        });
+                        return res.content || [];
+                    } catch {
+                        try {
+                            const fallback = await productService.getProducts({
+                                keyword: trimmedQuery,
+                                page: 0,
+                                size: 15,
+                            });
+                            return (fallback.content || []) as unknown as ProductResponse[];
+                        } catch {
+                            return [];
+                        }
+                    }
+                };
+
+                const [serialByKeywordRes, matchingProducts] = await Promise.all([
+                    adminGoodsReceiptService
+                        .getAllSerials({
+                            keyword: trimmedQuery,
+                            status: normalizedStatus,
+                            page: currentPage - 1,
+                            size: pageSize,
+                        })
+                        .catch(() => ({
+                            content: [] as ProductSerialResponse[],
+                            totalElements: 0,
+                            totalPages: 1,
+                        })),
+                    searchMatchingProducts(),
+                ]);
+
+                if (reqId !== loadRequestIdRef.current) return;
+
+                // Cache matched products immediately so names & images render without extra lookups
+                if (matchingProducts.length > 0) {
+                    setExtraProducts((prev) => {
+                        const next = { ...prev };
+                        matchingProducts.forEach((p) => {
+                            next[Number(p.id)] = p;
+                        });
+                        return next;
+                    });
+                }
+
+                const keywordSerials = serialByKeywordRes.content || [];
+
+                // Subcase 2a: No product matched -> pure serial search result
+                if (matchingProducts.length === 0) {
+                    const total = serialByKeywordRes.totalElements ?? keywordSerials.length;
+                    setTotalElements(total);
+                    setTotalPages(Math.max(1, serialByKeywordRes.totalPages || Math.ceil(total / pageSize)));
+                    setRawSerials(keywordSerials);
+                    return;
+                }
+
+                // Subcase 2b: Exactly 1 product matched and no direct serial keyword match -> clean server-side pagination by productId
+                if (matchingProducts.length === 1 && keywordSerials.length === 0) {
+                    const prodSerialRes = await adminGoodsReceiptService.getAllSerials({
+                        productId: matchingProducts[0].id,
+                        status: normalizedStatus,
+                        page: currentPage - 1,
+                        size: pageSize,
+                    });
+
+                    if (reqId !== loadRequestIdRef.current) return;
+
+                    const items = prodSerialRes.content || [];
+                    const total = prodSerialRes.totalElements ?? items.length;
+                    setTotalElements(total);
+                    setTotalPages(Math.max(1, prodSerialRes.totalPages || Math.ceil(total / pageSize)));
+                    setRawSerials(items);
+                    return;
+                }
+
+                // Subcase 2c: Multiple products matched (or both serial & product matches) -> merge, deduplicate & paginate
+                const productSerialResponses = await Promise.all(
+                    matchingProducts.map((p) =>
+                        adminGoodsReceiptService
+                            .getAllSerials({
+                                productId: p.id,
+                                status: normalizedStatus,
+                                page: 0,
+                                size: 100,
+                            })
+                            .catch(() => ({ content: [] as ProductSerialResponse[] }))
+                    )
+                );
+
+                if (reqId !== loadRequestIdRef.current) return;
+
+                const mergedMap = new Map<string, ProductSerialResponse>();
+                keywordSerials.forEach((s) => mergedMap.set(String(s.id || s.serialNumber), s));
+                productSerialResponses.forEach((res) => {
+                    (res.content || []).forEach((s) => mergedMap.set(String(s.id || s.serialNumber), s));
                 });
 
-                const serialItems = serialRes.content || [];
-                const total = serialRes.totalElements ?? serialItems.length;
+                const mergedList = Array.from(mergedMap.values()).sort((a, b) => {
+                    const timeA = a.createdDate ? new Date(a.createdDate).getTime() : 0;
+                    const timeB = b.createdDate ? new Date(b.createdDate).getTime() : 0;
+                    if (timeB !== timeA) return timeB - timeA;
+                    return (b.id || 0) - (a.id || 0);
+                });
+
+                const total = mergedList.length;
+                const startIdx = (currentPage - 1) * pageSize;
+                const pageSlice = mergedList.slice(startIdx, startIdx + pageSize);
+
                 setTotalElements(total);
-                setTotalPages(Math.max(1, serialRes.totalPages || Math.ceil(total / pageSize)));
-
-                const mappedSerials: ProductSerialUI[] = serialItems.map((ser) => {
-                    const prod = productMap.get(ser.productId);
-                    const gr = ser.receiptItemId ? receiptByItemId.get(ser.receiptItemId) : undefined;
-                    return {
-                        id: String(ser.id || ser.serialNumber),
-                        numericId: ser.id,
-                        serialNumber: ser.serialNumber,
-                        productId: ser.productId,
-                        productName: prod?.name || `Sản phẩm #${ser.productId}`,
-                        productCode: prod?.code || `SP-${ser.productId}`,
-                        productImage: prod?.imageUrl,
-                        goodsReceiptId: gr?.id,
-                        goodsReceiptCode: gr?.code,
-                        receiptDate: gr?.receivedAt ? formatDateTime(gr.receivedAt) : undefined,
-                        status: ser.status,
-                        isTerminated: Boolean(ser.isTerminated || ser.terminated),
-                        createdDate: formatDateTime(ser.createdDate),
-                        createdBy: ser.createdBy,
-                        lastModifiedDate: formatDateTime(ser.lastModifiedDate),
-                        lastModifiedBy: ser.lastModifiedBy,
-                        rawSerial: ser,
-                    };
-                });
-
-                setSerials(mappedSerials);
+                setTotalPages(Math.max(1, Math.ceil(total / pageSize)));
+                setRawSerials(pageSlice);
             } catch (err: any) {
+                if (reqId !== loadRequestIdRef.current) return;
                 const msg = err?.message || 'Không thể tải danh sách Serial từ hệ thống.';
                 setError(msg);
                 toast.error(msg);
             } finally {
-                setIsLoading(false);
-                setIsRefreshing(false);
+                if (reqId === loadRequestIdRef.current) {
+                    setIsLoading(false);
+                    setIsRefreshing(false);
+                }
             }
         },
-        [toast, searchQuery, statusFilter, productFilter, currentPage, pageSize, productMap, receiptByItemId]
+        [toast, searchQuery, statusFilter, productFilter, currentPage, pageSize]
     );
+
+    const serials: ProductSerialUI[] = useMemo(() => {
+        return rawSerials.map((ser) => {
+            const prod = productMap.get(Number(ser.productId));
+            const gr = ser.receiptItemId ? receiptByItemId.get(Number(ser.receiptItemId)) : undefined;
+            return {
+                id: String(ser.id || ser.serialNumber),
+                numericId: ser.id,
+                serialNumber: ser.serialNumber,
+                productId: ser.productId,
+                productName: prod?.name || `Sản phẩm #${ser.productId}`,
+                productCode: prod?.code || `SP-${ser.productId}`,
+                productImage: getValidFirstImageUrl(prod?.imageUrl) || null,
+                goodsReceiptId: gr?.id,
+                goodsReceiptCode: gr?.code,
+                receiptDate: gr?.receivedAt ? formatDateTime(gr.receivedAt) : undefined,
+                status: ser.status,
+                isTerminated: Boolean(ser.isTerminated || ser.terminated),
+                createdDate: formatDateTime(ser.createdDate),
+                createdBy: ser.createdBy,
+                lastModifiedDate: formatDateTime(ser.lastModifiedDate),
+                lastModifiedBy: ser.lastModifiedBy,
+                rawSerial: ser,
+            };
+        });
+    }, [rawSerials, productMap, receiptByItemId]);
 
     useEffect(() => {
         loadAllSerials();
@@ -343,19 +568,10 @@ export default function ProductSerialList() {
     }, [location.search]);
 
     /**
-     * Filtered serials computation
+     * Filtered serials computation (applies client-only filters not sent to backend)
      */
     const filteredSerials = useMemo(() => {
         return serials.filter((s) => {
-            // Search query (serial or product name/code)
-            const cleanQuery = searchQuery.trim().toLowerCase();
-            const matchSearch =
-                !cleanQuery ||
-                s.serialNumber.toLowerCase().includes(cleanQuery) ||
-                s.productName.toLowerCase().includes(cleanQuery) ||
-                s.productCode.toLowerCase().includes(cleanQuery) ||
-                (s.goodsReceiptCode && s.goodsReceiptCode.toLowerCase().includes(cleanQuery));
-
             // Status filter
             const matchStatus = statusFilter === 'ALL' || s.status === statusFilter;
 
@@ -377,9 +593,9 @@ export default function ProductSerialList() {
                 (terminatedFilter === 'ACTIVE' && !s.isTerminated) ||
                 (terminatedFilter === 'TERMINATED' && s.isTerminated);
 
-            return matchSearch && matchStatus && matchProduct && matchReceipt && matchTerminated;
+            return matchStatus && matchProduct && matchReceipt && matchTerminated;
         });
-    }, [serials, searchQuery, statusFilter, productFilter, receiptFilter, terminatedFilter]);
+    }, [serials, statusFilter, productFilter, receiptFilter, terminatedFilter]);
 
     // Paginated serials (already paginated server-side)
     const paginatedSerials = filteredSerials;
@@ -414,7 +630,7 @@ export default function ProductSerialList() {
             defective,
             technical,
         };
-    }, [serials]);
+    }, [serials, totalElements]);
 
     /**
      * Copy Serial to clipboard
@@ -459,7 +675,18 @@ export default function ProductSerialList() {
 
             // Fallback: Query backend API /api/product-serials/by-serial/{serialNumber}
             const apiFound = await adminGoodsReceiptService.getSerialByNumber(query);
-            const prod = productMap.get(apiFound.productId);
+            let prod = productMap.get(Number(apiFound.productId));
+            if (!prod && apiFound.productId) {
+                const fetched = await adminProductService
+                    .getProductById(apiFound.productId)
+                    .catch(() => productService.getProductById(apiFound.productId))
+                    .catch(() => null);
+                if (fetched) {
+                    prod = fetched;
+                    setExtraProducts((prev) => ({ ...prev, [Number(fetched.id)]: fetched }));
+                }
+            }
+            const gr = apiFound.receiptItemId ? receiptByItemId.get(Number(apiFound.receiptItemId)) : undefined;
 
             const resultUI: ProductSerialUI = {
                 id: String(apiFound.id || apiFound.serialNumber),
@@ -468,7 +695,10 @@ export default function ProductSerialList() {
                 productId: apiFound.productId,
                 productName: prod?.name || `Sản phẩm #${apiFound.productId}`,
                 productCode: prod?.code || `SP-${apiFound.productId}`,
-                productImage: prod?.imageUrl,
+                productImage: getValidFirstImageUrl(prod?.imageUrl) || null,
+                goodsReceiptId: gr?.id,
+                goodsReceiptCode: gr?.code,
+                receiptDate: gr?.receivedAt ? formatDateTime(gr.receivedAt) : undefined,
                 status: apiFound.status,
                 isTerminated: Boolean(apiFound.isTerminated || apiFound.terminated),
                 createdDate: formatDateTime(apiFound.createdDate),
@@ -651,7 +881,7 @@ export default function ProductSerialList() {
                 type: 'select',
                 placeholder: 'Tất cả sản phẩm',
                 icon: Package,
-                options: products.map((p) => ({
+                options: Array.from(productMap.values()).map((p) => ({
                     label: `${p.code} - ${p.name}`,
                     value: String(p.id),
                 })),
@@ -681,7 +911,7 @@ export default function ProductSerialList() {
                 ],
             },
         ],
-        [products, receipts]
+        [productMap, receipts]
     );
 
     // Active filter values passed to AdminFilter (only truly active filters)
@@ -785,20 +1015,7 @@ export default function ProductSerialList() {
             header: 'Sản phẩm',
             render: (item) => (
                 <div className="flex items-center gap-3 min-w-0">
-                    {item.productImage ? (
-                        <img
-                            src={item.productImage}
-                            alt={item.productName}
-                            className="w-9 h-9 rounded-md object-cover border border-slate-200 shrink-0 bg-slate-50"
-                            onError={(e) => {
-                                (e.currentTarget as HTMLImageElement).style.display = 'none';
-                            }}
-                        />
-                    ) : (
-                        <div className="w-9 h-9 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
-                            <Package className="w-4 h-4" />
-                        </div>
-                    )}
+                    <ProductThumbnail src={item.productImage} alt={item.productName} />
                     <div className="min-w-0">
                         <div className="text-sm font-medium text-slate-900 line-clamp-1 max-w-[240px]" title={item.productName}>
                             {item.productName}
@@ -928,7 +1145,7 @@ export default function ProductSerialList() {
                     setSearchQuery(q);
                     setCurrentPage(1);
                 }}
-                searchPlaceholder="Tìm mã Serial, tên sản phẩm, mã SKU, mã phiếu nhập..."
+                searchPlaceholder="Tìm mã Serial, tên sản phẩm, mã SKU..."
                 fields={filterFields}
                 values={filterValues}
                 onFilterChange={handleFilterChange}

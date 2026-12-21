@@ -76,8 +76,8 @@ function normalizeRequestStatus(st: WarrantyRequestItem['status']): NormalizedRe
 function isExchangedRequest(item: WarrantyRequestItem): boolean {
     return Boolean(
         item.replacementSerialNumber ||
-            item.resolutionType === 'EXCHANGE_1_1' ||
-            item.resolutionType === 'NEW_EXCHANGE'
+        item.resolutionType === 'EXCHANGE_1_1' ||
+        item.resolutionType === 'NEW_EXCHANGE'
     );
 }
 
@@ -493,17 +493,17 @@ export default function TechnicalHandlingList() {
             const toastMeta =
                 targetStatus === 'COMPLETED'
                     ? {
-                          type: 'success' as const,
-                          title: 'Hoàn thành bảo hành',
-                          message: `Phiếu ${selectedRequest.requestCode} đã chuyển sang Hoàn tất.`,
-                      }
+                        type: 'success' as const,
+                        title: 'Hoàn thành bảo hành',
+                        message: `Phiếu ${selectedRequest.requestCode} đã chuyển sang Hoàn tất.`,
+                    }
                     : targetStatus === 'REJECTED'
-                      ? {
+                        ? {
                             type: 'warning' as const,
                             title: 'Đã từ chối bảo hành',
                             message: `Phiếu ${selectedRequest.requestCode} đã chuyển sang Từ chối bảo hành.`,
                         }
-                      : {
+                        : {
                             type: 'success' as const,
                             title: 'Cập nhật thành công',
                             message: `Đã lưu biên bản xử lý kỹ thuật cho ca ${selectedRequest.requestCode}`,
@@ -595,12 +595,12 @@ export default function TechnicalHandlingList() {
                 st === 'PENDING'
                     ? 'Chờ nhận ca'
                     : st === 'IN_PROGRESS'
-                      ? 'Đang xử lý'
-                      : st === 'COMPLETED'
-                        ? isExchangedRequest(r)
-                            ? 'Hoàn tất (Đổi mới 1:1)'
-                            : 'Hoàn tất'
-                        : 'Từ chối bảo hành';
+                        ? 'Đang xử lý'
+                        : st === 'COMPLETED'
+                            ? isExchangedRequest(r)
+                                ? 'Hoàn tất (Đổi mới 1:1)'
+                                : 'Hoàn tất'
+                            : 'Từ chối bảo hành';
             return [
                 `"${r.requestCode}"`,
                 `"${r.serialNumber}"`,
@@ -684,21 +684,20 @@ export default function TechnicalHandlingList() {
                         </div>
                         {exState.isExchangeRequested && (
                             <div
-                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium whitespace-nowrap ${
-                                    exState.isWaitingWarehouse && st !== 'COMPLETED'
-                                        ? 'bg-blue-50 border-blue-200 text-blue-800'
-                                        : exState.isReadyToComplete && st !== 'COMPLETED'
-                                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                                          : 'bg-amber-50 border-amber-200 text-amber-800'
-                                }`}
+                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium whitespace-nowrap ${exState.isWaitingWarehouse && st !== 'COMPLETED'
+                                    ? 'bg-blue-50 border-blue-200 text-blue-800'
+                                    : exState.isReadyToComplete && st !== 'COMPLETED'
+                                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                        : 'bg-amber-50 border-amber-200 text-amber-800'
+                                    }`}
                             >
                                 <ArrowLeftRight className="w-2.5 h-2.5 shrink-0" />
                                 <span>
                                     {exState.isWaitingWarehouse && st !== 'COMPLETED'
                                         ? 'Chờ kho gán SN đổi 1:1'
                                         : exState.assignedSerial
-                                          ? `${st === 'COMPLETED' ? 'Đổi 1:1' : 'Sẵn sàng đổi 1:1'}: ${exState.assignedSerial}`
-                                          : 'Đổi mới 1:1'}
+                                            ? `${st === 'COMPLETED' ? 'Đổi 1:1' : 'Sẵn sàng đổi 1:1'}: ${exState.assignedSerial}`
+                                            : 'Đổi mới 1:1'}
                                 </span>
                             </div>
                         )}
@@ -736,10 +735,10 @@ export default function TechnicalHandlingList() {
                     item.faultType === 'MANUFACTURER'
                         ? { label: 'Lỗi NSX (Miễn phí)', cls: 'bg-slate-50 text-slate-700 border-slate-200' }
                         : item.faultType === 'USER_DAMAGE'
-                        ? { label: 'Lỗi ngoại lực', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
-                        : item.faultType === 'SOFTWARE'
-                        ? { label: 'Lỗi phần mềm / BIOS', cls: 'bg-slate-50 text-slate-700 border-slate-200' }
-                        : { label: 'Chưa kết luận', cls: 'bg-slate-50 text-slate-500 border-slate-200' };
+                            ? { label: 'Lỗi ngoại lực', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
+                            : item.faultType === 'SOFTWARE'
+                                ? { label: 'Lỗi phần mềm / BIOS', cls: 'bg-slate-50 text-slate-700 border-slate-200' }
+                                : { label: 'Chưa kết luận', cls: 'bg-slate-50 text-slate-500 border-slate-200' };
 
                 return (
                     <div className="space-y-1">
@@ -884,13 +883,13 @@ export default function TechnicalHandlingList() {
                             label: exState.isReadyToComplete
                                 ? 'Hoàn tất đổi mới 1:1'
                                 : exState.isWaitingWarehouse
-                                  ? 'Đổi mới 1:1 (Chờ kho gán SN)'
-                                  : 'Đổi mới 1:1',
+                                    ? 'Đổi mới 1:1 (Chờ kho gán SN)'
+                                    : 'Đổi mới 1:1',
                             description: exState.isReadyToComplete
                                 ? `Thủ kho đã gán SN ${exState.assignedSerial}`
                                 : exState.isWaitingWarehouse
-                                  ? 'Đang chờ Thủ kho gán Serial tại Kho linh kiện'
-                                  : 'Yêu cầu kho xuất máy hoặc đổi 1:1 tại quầy',
+                                    ? 'Đang chờ Thủ kho gán Serial tại Kho linh kiện'
+                                    : 'Yêu cầu kho xuất máy hoặc đổi 1:1 tại quầy',
                             icon: ArrowLeftRight,
                             variant: exState.isReadyToComplete ? 'success' : 'warning',
                             onClick: () => handleOpenExchange(item),
@@ -1007,17 +1006,15 @@ export default function TechnicalHandlingList() {
                             key={tab.key}
                             type="button"
                             onClick={() => handleTabChange(tab.key)}
-                            className={`pb-2.5 text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-2 border-b-2 -mb-px cursor-pointer focus-visible:outline-none focus-visible:text-blue-600 ${
-                                isActive
-                                    ? 'border-blue-600 text-blue-600'
-                                    : 'border-transparent text-slate-500 hover:text-slate-900'
-                            }`}
+                            className={`pb-2.5 text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-2 border-b-2 -mb-px cursor-pointer focus-visible:outline-none focus-visible:text-blue-600 ${isActive
+                                ? 'border-blue-600 text-blue-600'
+                                : 'border-transparent text-slate-500 hover:text-slate-900'
+                                }`}
                         >
                             <span>{tab.label}</span>
                             <span
-                                className={`px-1.5 py-0.5 rounded-md text-xs font-medium tabular-nums ${
-                                    isActive ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600'
-                                }`}
+                                className={`px-1.5 py-0.5 rounded-md text-xs font-medium tabular-nums ${isActive ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600'
+                                    }`}
                             >
                                 {tab.count}
                             </span>
@@ -1177,8 +1174,8 @@ export default function TechnicalHandlingList() {
                                 onChange={(e) => setFaultType(e.target.value)}
                                 options={[
                                     { label: 'Lỗi nhà sản xuất (Bảo hành miễn phí)', value: 'MANUFACTURER' },
-                                    { label: 'Lỗi do người dùng / Rơi vỡ / Sét đánh (Sửa tính phí)', value: 'USER_DAMAGE' },
-                                    { label: 'Lỗi phần mềm / Xung đột driver / BIOS', value: 'SOFTWARE' },
+                                    { label: 'Lỗi do người dùng(Sửa tính phí)', value: 'USER_DAMAGE' },
+                                    { label: 'Lỗi phần mềm', value: 'SOFTWARE' },
                                     { label: 'Khác', value: 'OTHER' },
                                 ]}
                             />
@@ -1234,13 +1231,12 @@ export default function TechnicalHandlingList() {
                                 <AdminLabel required>Chọn linh kiện từ kho</AdminLabel>
                                 <div className="relative">
                                     <div
-                                        className={`flex items-center rounded-md border bg-white transition-colors ${
-                                            partValidation.errors.sparePartProductId
-                                                ? 'border-red-500 ring-1 ring-red-500'
-                                                : isPartDropdownOpen
-                                                  ? 'border-blue-600 ring-1 ring-blue-600'
-                                                  : 'border-slate-300 hover:border-slate-400'
-                                        }`}
+                                        className={`flex items-center rounded-md border bg-white transition-colors ${partValidation.errors.sparePartProductId
+                                            ? 'border-red-500 ring-1 ring-red-500'
+                                            : isPartDropdownOpen
+                                                ? 'border-blue-600 ring-1 ring-blue-600'
+                                                : 'border-slate-300 hover:border-slate-400'
+                                            }`}
                                     >
                                         <span className="inline-flex items-center pl-3 text-slate-400 shrink-0">
                                             <Search className="w-4 h-4" />
@@ -1361,13 +1357,12 @@ export default function TechnicalHandlingList() {
                                                                 e.preventDefault();
                                                                 handleSelectPartProduct(p);
                                                             }}
-                                                            className={`w-full text-left px-3 py-2 rounded-md transition-colors flex items-center justify-between gap-3 cursor-pointer ${
-                                                                isSelected
-                                                                    ? 'bg-blue-50 text-blue-700'
-                                                                    : isHighlighted
-                                                                      ? 'bg-slate-100 text-slate-900'
-                                                                      : 'text-slate-900 hover:bg-slate-50'
-                                                            }`}
+                                                            className={`w-full text-left px-3 py-2 rounded-md transition-colors flex items-center justify-between gap-3 cursor-pointer ${isSelected
+                                                                ? 'bg-blue-50 text-blue-700'
+                                                                : isHighlighted
+                                                                    ? 'bg-slate-100 text-slate-900'
+                                                                    : 'text-slate-900 hover:bg-slate-50'
+                                                                }`}
                                                         >
                                                             <div className="min-w-0 flex-1">
                                                                 <div className="flex items-center gap-1.5 text-xs">
@@ -1592,8 +1587,8 @@ export default function TechnicalHandlingList() {
                                                     {selectedRequest.exchangedAt
                                                         ? formatDateTime(selectedRequest.exchangedAt)
                                                         : selectedRequest.completedAt
-                                                          ? formatDateTime(selectedRequest.completedAt)
-                                                          : '—'}
+                                                            ? formatDateTime(selectedRequest.completedAt)
+                                                            : '—'}
                                                 </div>
                                             </div>
                                         </div>

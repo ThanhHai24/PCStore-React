@@ -61,6 +61,7 @@ export default function ProductWarrantyList() {
     const { hasPermission } = usePermission();
 
     const canActivateWarranty = hasPermission(PERMISSIONS.PRODUCT_WARRANTY_ACTIVATE);
+    const canViewWarrantyRequests = hasPermission(PERMISSIONS.WARRANTY_REQUESTS_VIEW);
     const canIntakeWarranty = hasPermission(PERMISSIONS.WARRANTY_REQUESTS_CONFIRM);
     const canViewWarrantyHistory = hasPermission(PERMISSIONS.WARRANTY_HISTORY_VIEW);
 
@@ -584,13 +585,15 @@ export default function ProductWarrantyList() {
                     <AdminButton variant="secondary" icon={<Download className="w-4 h-4" />} onClick={handleExport}>
                         Xuất file
                     </AdminButton>
-                    <AdminButton
-                        variant="primary"
-                        icon={<Wrench className="w-4 h-4" />}
-                        onClick={() => navigate('/admin/warranty/requests')}
-                    >
-                        Phiếu yêu cầu bảo hành
-                    </AdminButton>
+                    {canViewWarrantyRequests && (
+                        <AdminButton
+                            variant="primary"
+                            icon={<Wrench className="w-4 h-4" />}
+                            onClick={() => navigate('/admin/warranty/requests')}
+                        >
+                            Phiếu yêu cầu bảo hành
+                        </AdminButton>
+                    )}
                 </div>
             </div>
 

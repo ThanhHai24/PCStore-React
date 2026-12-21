@@ -517,7 +517,13 @@ export const BuildPc: React.FC = () => {
     });
 
     const activeSlot = driveItems.find((item) => item.index === activeSlotIndex);
-    const filteredProducts = activeSlotIndex ? slotProductsMap[activeSlotIndex] || [] : [];
+    const filteredProducts = activeSlotIndex
+        ? (slotProductsMap[activeSlotIndex] || []).filter(
+              (product) =>
+                  product.stockStatus === 'Còn hàng' &&
+                  (product.stockQuantity === undefined || product.stockQuantity > 0)
+          )
+        : [];
 
     return (
         <div className="builder-print-root max-w-[1250px] mx-auto px-4 py-5 space-y-4 font-sans text-slate-900">

@@ -67,6 +67,7 @@ import {
 } from '../../../types/orderFulfillment';
 import { formatVND } from '../../../utils/format';
 import { formatDateTime } from '../../../utils/date';
+import { buildPackingSlipRows, type PackingSlipRow } from '../../../utils/packingSlipItems';
 
 // Format tiền VND
 // Format ngày giờ
@@ -154,6 +155,27 @@ export default function HandoverList() {
     // Modal In Biên bản bàn giao
     const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
     const [printRecord, setPrintRecord] = useState<OrderFulfillmentRecord | null>(null);
+    const [printRows, setPrintRows] = useState<PackingSlipRow[]>([]);
+    const [isLoadingPrintRows, setIsLoadingPrintRows] = useState(false);
+
+    useEffect(() => {
+        if (!isPrintModalOpen || !printRecord) {
+            setPrintRows([]);
+            return;
+        }
+        let cancelled = false;
+        setIsLoadingPrintRows(true);
+        buildPackingSlipRows(printRecord)
+            .then((rows) => {
+                if (!cancelled) setPrintRows(rows);
+            })
+            .finally(() => {
+                if (!cancelled) setIsLoadingPrintRows(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [isPrintModalOpen, printRecord]);
 
     // Modal Xem chi tiết lộ trình ĐVVC ngoại hệ thống
     const [isTrackingModalOpen, setIsTrackingModalOpen] = useState(false);
@@ -1706,14 +1728,78 @@ export default function HandoverList() {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-200">
-                                        {printRecord.assignedSerials.map((s, idx) => (
-                                            <tr key={s.serialNumber}>
-                                                <td className="py-2 px-3 text-slate-500 text-xs tabular-nums">{idx + 1}</td>
-                                                <td className="py-2 px-3 font-medium text-slate-900">{s.productName}</td>
-                                                <td className="py-2 px-3 font-mono font-medium text-slate-700 tabular-nums">{s.serialNumber}</td>
-                                                <td className="py-2 px-3 text-right text-slate-900 tabular-nums whitespace-nowrap">{formatVND(s.productPrice)}</td>
+                                        {isLoadingPrintRows ? (
+                                            <tr>
+                                                <td colSpan={4} className="py-6 px-3 text-center text-xs text-slate-500">
+                                                    Đang tải chi tiết sản phẩm & linh kiện...
+                                                </td>
                                             </tr>
-                                        ))}
+                                        ) : (
+                                            printRows.map((row) => {
+                                                if (row.rowType === 'pc_bundle') {
+                                                    return (
+                                                        <tr key={row.key} className="bg-slate-50/80">
+                                                            <td className="py-2 px-3 text-slate-500 text-xs font-semibold tabular-nums">
+                                                                {row.indexNumber}
+                                                            </td>
+                                                            <td className="py-2 px-3 font-semibold text-slate-900">
+                                                                <div className="flex items-center gap-2 flex-wrap">
+                                                                    <span>{row.productName}</span>
+                                                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                                                                        Bộ PC{row.quantity > 1 ? ` ×${row.quantity}` : ''}
+                                                                    </span>
+                                                                </div>
+                                                            </td>
+                                                            <td className="py-2 px-3 text-xs text-slate-500">
+                                                                {row.componentCount ? `Gồm ${row.componentCount} linh kiện` : '—'}
+                                                            </td>
+                                                            <td className="py-2 px-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                                                                {row.price !== null ? formatVND(row.price) : '—'}
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                }
+
+                                                if (row.rowType === 'pc_component') {
+                                                    return (
+                                                        <tr key={row.key} className="bg-white">
+                                                            <td className="py-1.5 px-3 text-xs text-slate-300"></td>
+                                                            <td className="py-1.5 pl-7 pr-3 text-xs text-slate-700">
+                                                                <span className="text-slate-400 mr-1.5">↳</span>
+                                                                <span>{row.productName}</span>
+                                                                {row.quantity > 1 && (
+                                                                    <span className="ml-1 text-slate-500">(×{row.quantity})</span>
+                                                                )}
+                                                            </td>
+                                                            <td className="py-1.5 px-3 font-mono font-medium text-slate-700 tabular-nums text-xs">
+                                                                {row.serialNumber || <span className="text-slate-400 font-sans">—</span>}
+                                                            </td>
+                                                            <td className="py-1.5 px-3 text-right text-xs text-slate-400"></td>
+                                                        </tr>
+                                                    );
+                                                }
+
+                                                return (
+                                                    <tr key={row.key}>
+                                                        <td className="py-2 px-3 text-slate-500 text-xs tabular-nums">
+                                                            {row.indexNumber}
+                                                        </td>
+                                                        <td className="py-2 px-3 font-medium text-slate-900">
+                                                            {row.productName}
+                                                            {row.quantity > 1 && (
+                                                                <span className="ml-1 text-xs text-slate-500">(×{row.quantity})</span>
+                                                            )}
+                                                        </td>
+                                                        <td className="py-2 px-3 font-mono font-medium text-slate-700 tabular-nums">
+                                                            {row.serialNumber || '—'}
+                                                        </td>
+                                                        <td className="py-2 px-3 text-right text-slate-900 tabular-nums whitespace-nowrap">
+                                                            {row.price !== null ? formatVND(row.price) : '—'}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })
+                                        )}
                                     </tbody>
                                 </table>
                             </div>

@@ -613,17 +613,15 @@ export default function WarrantyRequestList() {
                             key={tab.key}
                             type="button"
                             onClick={() => handleTabChange(tab.key)}
-                            className={`pb-2.5 text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-2 border-b-2 -mb-px cursor-pointer focus-visible:outline-none focus-visible:text-blue-600 ${
-                                isActive
+                            className={`pb-2.5 text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-2 border-b-2 -mb-px cursor-pointer focus-visible:outline-none focus-visible:text-blue-600 ${isActive
                                     ? 'border-blue-600 text-blue-600'
                                     : 'border-transparent text-slate-500 hover:text-slate-900'
-                            }`}
+                                }`}
                         >
                             <span>{tab.label}</span>
                             <span
-                                className={`px-1.5 py-0.5 rounded-md text-xs font-medium tabular-nums ${
-                                    isActive ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600'
-                                }`}
+                                className={`px-1.5 py-0.5 rounded-md text-xs font-medium tabular-nums ${isActive ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600'
+                                    }`}
                             >
                                 {tab.count}
                             </span>
@@ -708,13 +706,12 @@ export default function WarrantyRequestList() {
                             <AdminLabel required>Chọn thiết bị / Số serial cần bảo hành</AdminLabel>
                             <div className="relative">
                                 <div
-                                    className={`flex items-center rounded-md border bg-white transition-colors ${
-                                        createValidation.errors.selectedWarrantyId
+                                    className={`flex items-center rounded-md border bg-white transition-colors ${createValidation.errors.selectedWarrantyId
                                             ? 'border-red-500 ring-1 ring-red-500'
                                             : isWarrantyDropdownOpen
-                                              ? 'border-blue-600 ring-1 ring-blue-600'
-                                              : 'border-slate-300 hover:border-slate-400'
-                                    }`}
+                                                ? 'border-blue-600 ring-1 ring-blue-600'
+                                                : 'border-slate-300 hover:border-slate-400'
+                                        }`}
                                 >
                                     <span className="inline-flex items-center pl-3 text-slate-400 shrink-0">
                                         <Search className="w-4 h-4" />
@@ -836,13 +833,12 @@ export default function WarrantyRequestList() {
                                                             e.preventDefault();
                                                             handleSelectWarrantyCandidate(w);
                                                         }}
-                                                        className={`w-full text-left px-3 py-2 rounded-md transition-colors flex items-center justify-between gap-3 cursor-pointer ${
-                                                            isSelected
+                                                        className={`w-full text-left px-3 py-2 rounded-md transition-colors flex items-center justify-between gap-3 cursor-pointer ${isSelected
                                                                 ? 'bg-blue-50 text-blue-700'
                                                                 : isHighlighted
-                                                                  ? 'bg-slate-100 text-slate-900'
-                                                                  : 'text-slate-900 hover:bg-slate-50'
-                                                        }`}
+                                                                    ? 'bg-slate-100 text-slate-900'
+                                                                    : 'text-slate-900 hover:bg-slate-50'
+                                                            }`}
                                                     >
                                                         <div className="min-w-0 flex-1">
                                                             <div className="flex items-center gap-1.5 text-xs">
@@ -866,11 +862,10 @@ export default function WarrantyRequestList() {
                                                         </div>
                                                         <div className="flex items-center gap-2 shrink-0">
                                                             <span
-                                                                className={`text-[11px] font-medium tabular-nums ${
-                                                                    w.remainingDays > 0
+                                                                className={`text-[11px] font-medium tabular-nums ${w.remainingDays > 0
                                                                         ? 'text-emerald-700'
                                                                         : 'text-rose-600'
-                                                                }`}
+                                                                    }`}
                                                             >
                                                                 {w.remainingDays > 0
                                                                     ? `Còn ${w.remainingDays} ngày`
@@ -936,7 +931,7 @@ export default function WarrantyRequestList() {
                                 label="Mô tả hiện tượng lỗi khách hàng phản ánh"
                                 required
                                 rows={3}
-                                placeholder="Mô tả chi tiết: máy không lên hình, sập nguồn ngẫu nhiên, cổng mạng không nhận..."
+                                placeholder="Mô tả chi tiết"
                                 value={issueDescription}
                                 error={createValidation.errors.issueDescription}
                                 onBlur={() => createValidation.handleBlur('issueDescription', { selectedWarrantyId, issueDescription })}

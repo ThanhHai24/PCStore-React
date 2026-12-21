@@ -1277,7 +1277,7 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
                         }
                         helperText={
                             mode === 'create'
-                                ? 'Mật khẩu được mã hóa an toàn trên máy chủ.'
+                                ? ''
                                 : 'Tối thiểu 8 ký tự nếu đặt lại mật khẩu.'
                         }
                     />

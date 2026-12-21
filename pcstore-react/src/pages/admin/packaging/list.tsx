@@ -65,6 +65,7 @@ import type { SupplierReturnOrder, SupplierReturnStatus } from '../../../types/s
 import { formatVND } from '../../../utils/format';
 import { formatDateTime } from '../../../utils/date';
 import { getValidFirstImageUrl } from '../../../utils/image';
+import { buildPackingSlipRows, type PackingSlipRow } from '../../../utils/packingSlipItems';
 
 const RETURN_PACK_STATUS_CONFIG: Record<
     SupplierReturnStatus,
@@ -128,8 +129,6 @@ export default function PackagingList() {
     const [toDate, setToDate] = useState<string>('');
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [pageSize, setPageSize] = useState<number>(10);
-    const [totalElements, setTotalElements] = useState<number>(0);
-    const [totalPages, setTotalPages] = useState<number>(1);
 
     // Stepper workflow toggle
     const [showWorkflowGuide, setShowWorkflowGuide] = useState(true);
@@ -184,57 +183,106 @@ export default function PackagingList() {
     // Modal In phiếu đóng gói
     const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
     const [printRecord, setPrintRecord] = useState<OrderFulfillmentRecord | null>(null);
+    const [printRows, setPrintRows] = useState<PackingSlipRow[]>([]);
+    const [isLoadingPrintRows, setIsLoadingPrintRows] = useState(false);
+
+    useEffect(() => {
+        if (!isPrintModalOpen || !printRecord) {
+            setPrintRows([]);
+            return;
+        }
+        let cancelled = false;
+        setIsLoadingPrintRows(true);
+        const cachedOrder = orders.find((o) => o.id === printRecord.orderId) || null;
+        buildPackingSlipRows(printRecord, cachedOrder)
+            .then((rows) => {
+                if (!cancelled) setPrintRows(rows);
+            })
+            .finally(() => {
+                if (!cancelled) setIsLoadingPrintRows(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [isPrintModalOpen, printRecord, orders]);
 
     // Copy helper
     const [copiedSerial, setCopiedSerial] = useState<string | null>(null);
 
     /**
-     * Tải dữ liệu theo từng trang từ Backend
+     * Tải toàn bộ đơn hàng thuộc giai đoạn đóng gói kho (CONFIRMED & DELIVERING) từ Backend
+     * rồi lọc & phân trang chuẩn ở FE để tránh bị lẫn đơn PENDING/COMPLETED/CANCELLED làm trang chỉ còn 1-2 đơn.
      */
     const loadData = useCallback(async (isRefresh = false) => {
         if (isRefresh) setIsRefreshing(true);
         else setIsLoading(true);
 
         try {
-            // Map statusFilter sang OrderStatus của BE nếu có thể
-            const backendStatus =
-                statusFilter === 'READY_TO_PACK'
-                    ? 'CONFIRMED'
-                    : statusFilter === 'PACKING_IN_PROGRESS' ||
-                        statusFilter === 'PACKED_WAITING_HANDOVER' ||
-                        statusFilter === 'HANDED_OVER_TO_CARRIER'
-                        ? 'DELIVERING'
-                        : undefined;
+            const baseParams = {
+                keyword: searchQuery.trim() || undefined,
+                type: typeFilter !== 'ALL' ? (typeFilter as 'ONLINE' | 'IN_STORE') : undefined,
+                fromDate: fromDate ? `${fromDate}T00:00:00Z` : undefined,
+                toDate: toDate ? `${toDate}T23:59:59Z` : undefined,
+                sort: ['createdDate,desc'],
+            };
+
+            const fetchAllByStatus = async (status: 'CONFIRMED' | 'DELIVERING'): Promise<OrderResponse[]> => {
+                const batchSize = 100;
+                const maxPages = 20;
+                const firstPage = await adminOrderService.getAllOrders({
+                    ...baseParams,
+                    status,
+                    page: 0,
+                    size: batchSize,
+                });
+                const items: OrderResponse[] = [...(firstPage?.content || [])];
+                const pages = Math.min(firstPage?.totalPages || 1, maxPages);
+
+                if (pages > 1) {
+                    const restPages = await Promise.all(
+                        Array.from({ length: pages - 1 }, (_, idx) =>
+                            adminOrderService.getAllOrders({
+                                ...baseParams,
+                                status,
+                                page: idx + 1,
+                                size: batchSize,
+                            })
+                        )
+                    );
+                    restPages.forEach((p) => {
+                        if (p?.content?.length) items.push(...p.content);
+                    });
+                }
+
+                return items;
+            };
 
             try {
-                const res = await adminOrderService.getAllOrders({
-                    page: currentPage - 1,
-                    size: pageSize,
-                    keyword: searchQuery.trim() || undefined,
-                    status: backendStatus as any,
-                    type: typeFilter !== 'ALL' ? (typeFilter as any) : undefined,
-                    fromDate: fromDate ? `${fromDate}T00:00:00Z` : undefined,
-                    toDate: toDate ? `${toDate}T23:59:59Z` : undefined,
-                    sort: ['createdDate,desc'],
-                });
-                const content = res?.content || [];
-                setOrders(content);
-                const total = res?.totalElements ?? content.length;
-                setTotalElements(total);
-                setTotalPages(Math.max(1, res?.totalPages || Math.ceil(total / pageSize)));
+                const [confirmedOrders, deliveringOrders] = await Promise.all([
+                    fetchAllByStatus('CONFIRMED'),
+                    fetchAllByStatus('DELIVERING'),
+                ]);
 
-                content.forEach((ord) => {
-                    orderFulfillmentService.ensureFulfillmentRecord(ord);
+                const dedupedMap = new Map<number, OrderResponse>();
+                [...confirmedOrders, ...deliveringOrders].forEach((ord) => {
+                    dedupedMap.set(ord.id, ord);
                 });
-                const backendIds = new Set(content.map((o) => o.id));
-                setFulfillments(
-                    orderFulfillmentService.getFulfillments().filter((f) => backendIds.has(f.orderId))
+
+                const mergedOrders = Array.from(dedupedMap.values()).sort((a, b) => {
+                    const timeA = a.createdDate ? new Date(a.createdDate).getTime() : 0;
+                    const timeB = b.createdDate ? new Date(b.createdDate).getTime() : 0;
+                    return timeB - timeA || b.id - a.id;
+                });
+
+                setOrders(mergedOrders);
+
+                const mappedFulfillments = mergedOrders.map((ord) =>
+                    orderFulfillmentService.ensureFulfillmentRecord(ord)
                 );
+                setFulfillments(mappedFulfillments);
             } catch (err) {
                 setOrders([]);
                 setFulfillments([]);
-                setTotalElements(0);
-                setTotalPages(1);
                 toast.error((err as Error)?.message || 'Không thể tải danh sách đơn hàng từ hệ thống');
             }
         } catch (error: any) {
@@ -243,7 +291,7 @@ export default function PackagingList() {
             setIsLoading(false);
             setIsRefreshing(false);
         }
-    }, [toast, currentPage, pageSize, searchQuery, statusFilter, typeFilter, fromDate, toDate]);
+    }, [toast, searchQuery, typeFilter, fromDate, toDate]);
 
     useEffect(() => {
         loadData();
@@ -638,8 +686,21 @@ export default function PackagingList() {
         });
     }, [fulfillments, searchQuery, statusFilter, typeFilter, serialFilter, fromDate, toDate]);
 
-    // Đã phân trang từ server
-    const paginatedRecords = filteredRecords;
+    // Phân trang chuẩn theo danh sách đã lọc
+    const totalElements = filteredRecords.length;
+    const totalPages = Math.max(1, Math.ceil(totalElements / pageSize));
+    const safeCurrentPage = Math.min(currentPage, totalPages);
+
+    useEffect(() => {
+        if (currentPage > totalPages) {
+            setCurrentPage(totalPages);
+        }
+    }, [currentPage, totalPages]);
+
+    const paginatedRecords = useMemo(() => {
+        const start = (safeCurrentPage - 1) * pageSize;
+        return filteredRecords.slice(start, start + pageSize);
+    }, [filteredRecords, safeCurrentPage, pageSize]);
 
     /**
      * Mở Modal Lấy hàng & Đóng gói
@@ -1428,7 +1489,7 @@ export default function PackagingList() {
                         data={paginatedRecords}
                         loading={isLoading}
                         rowKey="orderId"
-                        currentPage={currentPage}
+                        currentPage={safeCurrentPage}
                         totalPages={totalPages}
                         totalItems={totalElements}
                         pageSize={pageSize}
@@ -1872,17 +1933,89 @@ export default function PackagingList() {
                                             <th className="py-2 px-3 text-left">Tên sản phẩm</th>
                                             <th className="py-2 px-3 text-left">Mã Serial</th>
                                             <th className="py-2 px-3 text-right">Ngày nhập</th>
+                                            <th className="py-2 px-3 text-right">Giá trị</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-200/80">
-                                        {printRecord.assignedSerials.map((s, idx) => (
-                                            <tr key={s.serialNumber} className="hover:bg-slate-50">
-                                                <td className="py-2 px-3 text-center text-slate-400 font-mono tabular-nums text-xs">{idx + 1}</td>
-                                                <td className="py-2 px-3 font-medium text-slate-900">{s.productName}</td>
-                                                <td className="py-2 px-3 font-mono font-semibold tabular-nums text-slate-900">{s.serialNumber}</td>
-                                                <td className="py-2 px-3 text-right text-slate-600 text-xs tabular-nums whitespace-nowrap">{s.receiptDate || 'FIFO'}</td>
+                                        {isLoadingPrintRows ? (
+                                            <tr>
+                                                <td colSpan={5} className="py-6 px-3 text-center text-xs text-slate-500">
+                                                    Đang tải chi tiết sản phẩm & linh kiện...
+                                                </td>
                                             </tr>
-                                        ))}
+                                        ) : (
+                                            printRows.map((row) => {
+                                                if (row.rowType === 'pc_bundle') {
+                                                    return (
+                                                        <tr key={row.key} className="bg-slate-50/80">
+                                                            <td className="py-2 px-3 text-center text-slate-500 font-mono tabular-nums text-xs font-semibold">
+                                                                {row.indexNumber}
+                                                            </td>
+                                                            <td className="py-2 px-3 font-semibold text-slate-900">
+                                                                <div className="flex items-center gap-2 flex-wrap">
+                                                                    <span>{row.productName}</span>
+                                                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                                                                        Bộ PC{row.quantity > 1 ? ` ×${row.quantity}` : ''}
+                                                                    </span>
+                                                                </div>
+                                                            </td>
+                                                            <td className="py-2 px-3 text-xs text-slate-500">
+                                                                {row.componentCount ? `Gồm ${row.componentCount} linh kiện` : '—'}
+                                                            </td>
+                                                            <td className="py-2 px-3 text-right text-slate-400 text-xs">—</td>
+                                                            <td className="py-2 px-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                                                                {row.price !== null ? formatVND(row.price) : '—'}
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                }
+
+                                                if (row.rowType === 'pc_component') {
+                                                    return (
+                                                        <tr key={row.key} className="bg-white hover:bg-slate-50/60">
+                                                            <td className="py-1.5 px-3 text-center text-xs text-slate-300"></td>
+                                                            <td className="py-1.5 pl-7 pr-3 text-xs text-slate-700">
+                                                                <span className="text-slate-400 mr-1.5">↳</span>
+                                                                <span>{row.productName}</span>
+                                                                {row.quantity > 1 && (
+                                                                    <span className="ml-1 text-slate-500">(×{row.quantity})</span>
+                                                                )}
+                                                            </td>
+                                                            <td className="py-1.5 px-3 font-mono font-medium tabular-nums text-slate-800 text-xs">
+                                                                {row.serialNumber || <span className="text-slate-400 font-sans">—</span>}
+                                                            </td>
+                                                            <td className="py-1.5 px-3 text-right text-slate-500 text-xs tabular-nums whitespace-nowrap">
+                                                                {row.receiptDate || '—'}
+                                                            </td>
+                                                            <td className="py-1.5 px-3 text-right text-xs text-slate-400"></td>
+                                                        </tr>
+                                                    );
+                                                }
+
+                                                return (
+                                                    <tr key={row.key} className="hover:bg-slate-50">
+                                                        <td className="py-2 px-3 text-center text-slate-400 font-mono tabular-nums text-xs">
+                                                            {row.indexNumber}
+                                                        </td>
+                                                        <td className="py-2 px-3 font-medium text-slate-900">
+                                                            {row.productName}
+                                                            {row.quantity > 1 && (
+                                                                <span className="ml-1 text-xs text-slate-500">(×{row.quantity})</span>
+                                                            )}
+                                                        </td>
+                                                        <td className="py-2 px-3 font-mono font-semibold tabular-nums text-slate-900">
+                                                            {row.serialNumber || '—'}
+                                                        </td>
+                                                        <td className="py-2 px-3 text-right text-slate-600 text-xs tabular-nums whitespace-nowrap">
+                                                            {row.receiptDate || 'FIFO'}
+                                                        </td>
+                                                        <td className="py-2 px-3 text-right font-medium text-slate-900 tabular-nums whitespace-nowrap">
+                                                            {row.price !== null ? formatVND(row.price) : '—'}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })
+                                        )}
                                     </tbody>
                                 </table>
                             </div>

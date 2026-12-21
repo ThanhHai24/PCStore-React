@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-export const DEFAULT_STORE_TITLE = 'PCStore - Linh kiện & Xây dựng cấu hình PC';
+export const DEFAULT_STORE_TITLE = 'PCStore - Cửa hàng máy tính & linh kiện';
 export const STORE_TITLE_SUFFIX = 'PCStore';
 export const ADMIN_TITLE_SUFFIX = 'Quản trị PCStore';
 

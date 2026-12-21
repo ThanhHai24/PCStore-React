@@ -16,7 +16,7 @@ import {
     Loader2,
     X,
 } from 'lucide-react';
-import { extractApiErrorMessage } from '../../../utils/error';
+import { extractApiErrorMessage, formatErrorMessageText } from '../../../utils/error';
 
 export type ToastType =
     | 'success'
@@ -168,7 +168,7 @@ export const AdminToastCard: React.FC<ToastCardProps> = ({
             role={variant.role}
             onMouseEnter={onMouseEnter}
             onMouseLeave={onMouseLeave}
-            className={`pointer-events-auto relative w-full max-w-sm rounded-md bg-white border border-slate-200 border-l-[3px] ${variant.accentBorder} shadow-md px-3.5 py-3 flex items-start gap-2.5 font-sans transition-all duration-200 ${
+            className={`pointer-events-auto relative w-full max-w-md rounded-md bg-white border border-slate-200 border-l-[3px] ${variant.accentBorder} shadow-md px-3.5 py-3 flex items-start gap-2.5 font-sans transition-all duration-200 ${
                 toast.isLeaving
                     ? 'opacity-0 translate-x-3 scale-[0.98]'
                     : 'opacity-100 translate-x-0 scale-100 animate-in fade-in slide-in-from-right-3 duration-200'
@@ -183,13 +183,13 @@ export const AdminToastCard: React.FC<ToastCardProps> = ({
                             {toast.title}
                         </p>
                         {toast.message && (
-                            <div className="mt-0.5 text-xs text-slate-600 leading-relaxed line-clamp-3 break-words tabular-nums">
+                            <div className="mt-0.5 text-xs text-slate-600 leading-relaxed whitespace-pre-line break-words tabular-nums">
                                 {toast.message}
                             </div>
                         )}
                     </>
                 ) : (
-                    <div className="text-sm font-medium text-slate-900 leading-snug line-clamp-3 break-words tabular-nums">
+                    <div className="text-sm font-medium text-slate-900 leading-snug whitespace-pre-line break-words tabular-nums">
                         {toast.message}
                     </div>
                 )}
@@ -253,7 +253,7 @@ export const AdminToastContainer: React.FC<ToastContainerProps> = ({
         <div
             aria-live="polite"
             aria-relevant="additions text"
-            className={`fixed z-[9999] flex flex-col gap-2 w-[calc(100vw-2rem)] max-w-sm pointer-events-none ${POSITION_CLASSES[position]}`}
+            className={`fixed z-[9999] flex flex-col gap-2 w-[calc(100vw-2rem)] max-w-md pointer-events-none ${POSITION_CLASSES[position]}`}
         >
             {toasts.map((item) => (
                 <AdminToastCard
@@ -388,9 +388,16 @@ export const ToastProvider: React.FC<ToastProviderProps> = ({
 
     const addToast = useCallback(
         (toast: Omit<ToastItem, 'id'>): string => {
+            const isErrorLike =
+                toast.type === 'error' || toast.type === 'err' || toast.type === 'warning';
+            const normalizedMessage =
+                typeof toast.message === 'string' && isErrorLike
+                    ? formatErrorMessageText(toast.message)
+                    : toast.message;
+
             // Deduplicate identical consecutive toasts within 800ms to prevent spam
-            if (typeof toast.message === 'string') {
-                const sig = `${toast.type}|${toast.title ?? ''}|${toast.message}`;
+            if (typeof normalizedMessage === 'string') {
+                const sig = `${toast.type}|${toast.title ?? ''}|${normalizedMessage}`;
                 const now = Date.now();
                 if (
                     recentToastRef.current &&
@@ -404,13 +411,21 @@ export const ToastProvider: React.FC<ToastProviderProps> = ({
 
             const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
             const isWaitType = toast.type === 'wait' || toast.type === 'loading';
+            const isErrorType = toast.type === 'error' || toast.type === 'err';
             const duration =
-                toast.duration !== undefined ? toast.duration : isWaitType ? 0 : defaultDuration;
+                toast.duration !== undefined
+                    ? toast.duration
+                    : isWaitType
+                    ? 0
+                    : isErrorType
+                    ? Math.max(defaultDuration, 6000)
+                    : defaultDuration;
 
             const newToast: InternalToastItem = {
                 id,
                 duration,
                 ...toast,
+                message: normalizedMessage,
             };
 
             setToasts((prev) => [newToast, ...prev].slice(0, 5));

@@ -210,7 +210,7 @@ export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
  * Cờ tạm thời cấp toàn quyền cho ADMIN để thuận tiện kiểm thử/vận hành.
  * Đổi về `false` để áp dụng lại ma trận quyền tách biệt chặt chẽ giữa ADMIN và các role khác.
  */
-export const ADMIN_FULL_ACCESS_TEMP = true;
+export const ADMIN_FULL_ACCESS_TEMP = false;
 
 const STRICT_ADMIN_PERMISSIONS: Permission[] = [
   PERMISSIONS.DASHBOARD_VIEW,

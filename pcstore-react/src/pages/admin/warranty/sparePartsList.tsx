@@ -29,12 +29,14 @@ import { AdminTable, AdminActionDropdown, type Column } from '../../../component
 import {
     AdminModal,
     AdminModalFooter,
-    AdminSelect,
     AdminInput,
     AdminButton,
     AdminLabel,
 } from '../../../components/admin/common/modal';
+import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
+import { usePermission } from '../../../hooks/usePermission';
+import { PERMISSIONS } from '../../../config/rbac';
 import { adminWarrantyService } from '../../../services/adminWarrantyService';
 import { adminGoodsReceiptService } from '../../../services/adminGoodsReceiptService';
 import type { SparePartItem, WarrantyRequestStatus } from '../../../types/adminWarranty';
@@ -46,6 +48,58 @@ interface AssignedSerialEntry {
     serialNumber: string;
 }
 
+type PartStepTargetStatus = 'RESERVED' | 'INSTALLED' | 'RETURNED' | 'CANCELLED';
+
+const normalizePartStatus = (
+    status: SparePartItem['status']
+): 'PENDING' | 'RESERVED' | 'INSTALLED' | 'RETURNED' | 'CANCELLED' => {
+    if (status === 'PENDING' || status === 0) return 'PENDING';
+    if (status === 'RESERVED' || status === 1) return 'RESERVED';
+    if (status === 'INSTALLED' || status === 2) return 'INSTALLED';
+    if (status === 'RETURNED' || status === 3) return 'RETURNED';
+    return 'CANCELLED';
+};
+
+const PART_STEP_CONFIG: Record<
+    PartStepTargetStatus,
+    {
+        title: string;
+        confirmText: string;
+        description: string;
+        successLabel: string;
+        variant: 'primary' | 'success' | 'warning' | 'danger';
+    }
+> = {
+    RESERVED: {
+        title: 'Xác nhận duyệt giữ kho',
+        confirmText: 'Duyệt giữ kho',
+        description: 'Linh kiện sẽ được chuyển sang trạng thái Đã giữ kho cho ca sửa chữa này.',
+        successLabel: 'Đã giữ kho',
+        variant: 'primary',
+    },
+    INSTALLED: {
+        title: 'Xác nhận đã lắp vào máy',
+        confirmText: 'Xác nhận đã lắp',
+        description: 'Linh kiện sẽ được ghi nhận là Đã lắp vào thiết bị khách hàng.',
+        successLabel: 'Đã lắp vào máy',
+        variant: 'success',
+    },
+    RETURNED: {
+        title: 'Xác nhận hoàn trả linh kiện về kho',
+        confirmText: 'Hoàn trả kho',
+        description: 'Linh kiện và các mã Serial đã gán (nếu có) sẽ được hoàn trả lại kho.',
+        successLabel: 'Đã hoàn kho',
+        variant: 'warning',
+    },
+    CANCELLED: {
+        title: 'Xác nhận hủy cấp linh kiện',
+        confirmText: 'Xác nhận hủy',
+        description: 'Yêu cầu cấp linh kiện này sẽ bị hủy và giải phóng Serial đang giữ (nếu có).',
+        successLabel: 'Đã hủy',
+        variant: 'danger',
+    },
+};
+
 const isPartAssignableStatus = (status: SparePartItem['status']) =>
     status === 'PENDING' || status === 0 || status === 'RESERVED' || status === 1;
 
@@ -56,6 +110,8 @@ const isRequestLockedStatus = (status?: WarrantyRequestStatus | null) =>
 export default function SparePartsList() {
     const navigate = useNavigate();
     const { addToast } = useToast();
+    const { hasPermission } = usePermission();
+    const canViewTechnicalHandling = hasPermission(PERMISSIONS.TECHNICAL_PROCESSING_VIEW);
 
     // Data State
     const [loading, setLoading] = useState<boolean>(true);
@@ -72,10 +128,11 @@ export default function SparePartsList() {
     });
     const [quickStatusTab, setQuickStatusTab] = useState<string>('ALL');
 
-    // Modals - Update Status
-    const [selectedPart, setSelectedPart] = useState<SparePartItem | null>(null);
-    const [isStatusModalOpen, setIsStatusModalOpen] = useState<boolean>(false);
-    const [newStatus, setNewStatus] = useState<string>('INSTALLED');
+    // Confirm Step Transition Modal
+    const [pendingStepAction, setPendingStepAction] = useState<{
+        part: SparePartItem;
+        targetStatus: PartStepTargetStatus;
+    } | null>(null);
     const [isUpdating, setIsUpdating] = useState<boolean>(false);
 
     // Modals - Assign / Remove Serials
@@ -361,25 +418,25 @@ export default function SparePartsList() {
         isRequestLockedStatus(parentRequestStatus) ||
         (serialTargetPart ? !isPartAssignableStatus(serialTargetPart.status) : true);
 
-    // Open Status Modal
-    const handleOpenStatus = (part: SparePartItem) => {
-        setSelectedPart(part);
-        setNewStatus(String(part.status));
-        setIsStatusModalOpen(true);
+    // Open Step Confirmation Modal
+    const handleOpenStepConfirm = (part: SparePartItem, targetStatus: PartStepTargetStatus) => {
+        setPendingStepAction({ part, targetStatus });
     };
 
-    // Update Status
-    const handleConfirmStatus = async () => {
-        if (!selectedPart) return;
+    // Execute Step Transition
+    const handleConfirmStepAction = async () => {
+        if (!pendingStepAction) return;
+        const { part, targetStatus } = pendingStepAction;
+        const stepCfg = PART_STEP_CONFIG[targetStatus];
         setIsUpdating(true);
         try {
-            await adminWarrantyService.updatePartStatus(selectedPart.warrantyRequestId, selectedPart.id, newStatus);
+            await adminWarrantyService.updatePartStatus(part.warrantyRequestId, part.id, targetStatus);
             addToast({
                 type: 'success',
                 title: 'Đã cập nhật linh kiện',
-                message: `Linh kiện "${selectedPart.productName}" đã chuyển sang trạng thái ${newStatus}.`,
+                message: `Linh kiện "${part.productName}" đã chuyển sang trạng thái ${stepCfg.successLabel}.`,
             });
-            setIsStatusModalOpen(false);
+            setPendingStepAction(null);
             fetchParts();
             fetchTabCounts();
         } catch (error: any) {
@@ -553,33 +610,79 @@ export default function SparePartsList() {
             header: 'Thao tác',
             align: 'right',
             render: (item) => {
-                const canAssign = Boolean(item.productId) && isPartAssignableStatus(item.status);
+                const status = normalizePartStatus(item.status);
+                const hasProduct = Boolean(item.productId);
+                const hasAssignedSerials = Boolean(item.serialNumbers && item.serialNumbers.length > 0);
+                const hasEnoughSerials = (item.serialNumbers?.length ?? 0) >= item.quantity;
                 const actions = [];
 
-                if (canAssign) {
+                if (status === 'PENDING') {
+                    if (hasProduct) {
+                        actions.push({
+                            key: 'assign-serials',
+                            label: hasAssignedSerials ? 'Đổi / Gỡ Serial' : 'Gán Serial từ kho',
+                            icon: Barcode,
+                            variant: 'primary' as const,
+                            highlight: !hasEnoughSerials,
+                            onClick: () => handleOpenSerialModal(item),
+                        });
+                    }
+                    if (!hasProduct || hasEnoughSerials) {
+                        actions.push({
+                            key: 'reserve-part',
+                            label: 'Duyệt giữ kho',
+                            icon: CheckCircle2,
+                            variant: 'success' as const,
+                            highlight: true,
+                            onClick: () => handleOpenStepConfirm(item, 'RESERVED'),
+                        });
+                    }
                     actions.push({
-                        key: 'assign-serials',
-                        label:
-                            item.serialNumbers && item.serialNumbers.length > 0
-                                ? 'Đổi / Gỡ Serial'
-                                : 'Gán Serial từ kho',
-                        icon: Barcode,
-                        variant: 'primary' as const,
+                        key: 'cancel-part',
+                        label: 'Hủy linh kiện',
+                        icon: XCircle,
+                        variant: 'danger' as const,
+                        onClick: () => handleOpenStepConfirm(item, 'CANCELLED'),
+                    });
+                } else if (status === 'RESERVED') {
+                    actions.push({
+                        key: 'install-part',
+                        label: 'Xác nhận đã lắp',
+                        icon: CheckCircle2,
+                        variant: 'success' as const,
                         highlight: true,
-                        onClick: () => handleOpenSerialModal(item),
+                        onClick: () => handleOpenStepConfirm(item, 'INSTALLED'),
+                    });
+                    if (hasProduct) {
+                        actions.push({
+                            key: 'assign-serials',
+                            label: 'Đổi / Gỡ Serial',
+                            icon: Barcode,
+                            variant: 'default' as const,
+                            onClick: () => handleOpenSerialModal(item),
+                        });
+                    }
+                    actions.push({
+                        key: 'return-part',
+                        label: 'Hoàn trả kho',
+                        icon: RotateCcw,
+                        variant: 'warning' as const,
+                        onClick: () => handleOpenStepConfirm(item, 'RETURNED'),
+                    });
+                    actions.push({
+                        key: 'cancel-part',
+                        label: 'Hủy linh kiện',
+                        icon: XCircle,
+                        variant: 'danger' as const,
+                        onClick: () => handleOpenStepConfirm(item, 'CANCELLED'),
                     });
                 }
 
-                actions.push({
-                    key: 'change-status',
-                    label: 'Đổi trạng thái linh kiện',
-                    icon: RefreshCw,
-                    variant: canAssign ? ('default' as const) : ('primary' as const),
-                    highlight: !canAssign,
-                    onClick: () => handleOpenStatus(item),
-                });
+                if (actions.length === 0) {
+                    return <span className="text-xs text-slate-400">—</span>;
+                }
 
-                return <AdminActionDropdown actions={actions} />;
+                return <AdminActionDropdown maxInline={2} actions={actions} />;
             },
         },
     ];
@@ -642,13 +745,15 @@ export default function SparePartsList() {
                     <AdminButton variant="secondary" icon={<Download className="w-4 h-4" />} onClick={handleExport}>
                         Xuất file
                     </AdminButton>
-                    <AdminButton
-                        variant="primary"
-                        icon={<ClipboardList className="w-4 h-4" />}
-                        onClick={() => navigate('/admin/warranty/technical-handling')}
-                    >
-                        Ca kỹ thuật đang xử lý
-                    </AdminButton>
+                    {canViewTechnicalHandling && (
+                        <AdminButton
+                            variant="primary"
+                            icon={<ClipboardList className="w-4 h-4" />}
+                            onClick={() => navigate('/admin/warranty/technical-handling')}
+                        >
+                            Ca kỹ thuật đang xử lý
+                        </AdminButton>
+                    )}
                 </div>
             </div>
 
@@ -959,66 +1064,32 @@ export default function SparePartsList() {
                 </div>
             </AdminModal>
 
-            {/* Modal Update Part Status */}
-            <AdminModal
-                isOpen={isStatusModalOpen}
-                onClose={() => setIsStatusModalOpen(false)}
-                title="Cập nhật trạng thái linh kiện thay thế"
-                size="md"
-                footer={
-                    <AdminModalFooter
-                        onCancel={() => setIsStatusModalOpen(false)}
-                        cancelText="Hủy"
-                        onSubmit={handleConfirmStatus}
-                        isSubmitting={isUpdating}
-                        submitText="Lưu"
+            {/* Confirm Step Transition Modal */}
+            {pendingStepAction && (() => {
+                const { part, targetStatus } = pendingStepAction;
+                const stepCfg = PART_STEP_CONFIG[targetStatus];
+                return (
+                    <AdminConfirmModal
+                        isOpen={Boolean(pendingStepAction)}
+                        onClose={() => {
+                            if (!isUpdating) setPendingStepAction(null);
+                        }}
+                        onConfirm={handleConfirmStepAction}
+                        isLoading={isUpdating}
+                        variant={stepCfg.variant}
+                        title={stepCfg.title}
+                        message={`Thực hiện bước "${stepCfg.confirmText}" cho linh kiện "${part.productName}"?`}
+                        description={stepCfg.description}
+                        confirmText={stepCfg.confirmText}
+                        cancelText="Đóng"
+                        itemPreview={{
+                            title: part.productName,
+                            subtitle: `Phiếu ${part.requestCode} · SL: ${part.quantity} · ${formatVND(part.totalCost)}`,
+                            badge: part.productCode,
+                        }}
                     />
-                }
-            >
-                <div className="space-y-4">
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 bg-slate-50/60 border border-slate-200 rounded-md text-xs">
-                        <div className="col-span-2">
-                            <div className="text-slate-500">Linh kiện</div>
-                            <div className="font-semibold text-slate-900 mt-0.5 truncate">{selectedPart?.productName}</div>
-                            <div className="font-mono text-[11px] text-slate-500 tabular-nums">
-                                {selectedPart?.productCode}
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-slate-500">Phiếu bảo hành</div>
-                            <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
-                                {selectedPart?.requestCode}
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-slate-500">Số lượng / Giá trị</div>
-                            <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
-                                SL: {selectedPart?.quantity}
-                            </div>
-                            <div className="font-mono text-[11px] text-slate-500 tabular-nums">
-                                {formatVND(selectedPart?.totalCost)}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
-                        <div className="md:col-span-12">
-                            <AdminLabel required>Trạng thái mới của linh kiện</AdminLabel>
-                            <AdminSelect
-                                value={newStatus}
-                                onChange={(e) => setNewStatus(e.target.value)}
-                                options={[
-                                    { label: 'Chờ duyệt xuất kho', value: 'PENDING' },
-                                    { label: 'Đang giữ cho ca sửa', value: 'RESERVED' },
-                                    { label: 'Đã lắp ráp vào thiết bị khách', value: 'INSTALLED' },
-                                    { label: 'Hoàn trả lại kho kỹ thuật', value: 'RETURNED' },
-                                    { label: 'Hủy bỏ cấp linh kiện', value: 'CANCELLED' },
-                                ]}
-                            />
-                        </div>
-                    </div>
-                </div>
-            </AdminModal>
+                );
+            })()}
         </div>
     );
 }

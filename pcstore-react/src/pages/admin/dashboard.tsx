@@ -51,6 +51,21 @@ export const AdminDashboard: React.FC = () => {
   const [lowStockAlerts, setLowStockAlerts] = useState<LowStockProductDto[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const handleStartDateChange = (nextStart: string) => {
+    setStartDate(nextStart);
+    if (nextStart && endDate && nextStart > endDate) {
+      setEndDate(nextStart);
+    }
+  };
+
+  const handleEndDateChange = (nextEnd: string) => {
+    if (nextEnd && startDate && nextEnd < startDate) {
+      setEndDate(startDate);
+      return;
+    }
+    setEndDate(nextEnd);
+  };
+
   const handleSelectPreset = (preset: '7D' | '30D' | 'THIS_QUARTER' | 'THIS_YEAR') => {
     setActivePreset(preset);
     const now = new Date();
@@ -174,14 +189,16 @@ export const AdminDashboard: React.FC = () => {
             <input
               type="date"
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              max={endDate || undefined}
+              onChange={(e) => handleStartDateChange(e.target.value)}
               className="bg-transparent border-none text-xs font-medium text-slate-700 focus:outline-none"
             />
             <span className="text-slate-300">—</span>
             <input
               type="date"
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              min={startDate || undefined}
+              onChange={(e) => handleEndDateChange(e.target.value)}
               className="bg-transparent border-none text-xs font-medium text-slate-700 focus:outline-none"
             />
           </div>

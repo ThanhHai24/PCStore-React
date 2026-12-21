@@ -14,7 +14,9 @@ import type {
 
 async function handleResponse<T>(res: Response, fallbackMsg: string): Promise<T> {
   const contentType = res.headers.get('content-type');
-  const isJson = contentType && contentType.includes('application/json');
+  const isJson = Boolean(
+    contentType && (contentType.includes('application/json') || contentType.includes('+json'))
+  );
   const data = isJson ? await res.json().catch(() => null) : await res.text().catch(() => null);
 
   if (!res.ok) {

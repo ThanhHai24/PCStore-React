@@ -65,6 +65,13 @@ interface HomeCategorySection {
 const isCategoryActive = (status: CategoryTreeResponse['status']): boolean =>
     status !== 0 && String(status).toUpperCase() !== 'INACTIVE';
 
+const isProductInStock = (product: ProductResponse): boolean => {
+    const status = String(product.status || '').toUpperCase();
+    if (status === 'INACTIVE' || status === 'OUT_OF_STOCK') return false;
+    if (typeof product.availableStock === 'number' && product.availableStock <= 0) return false;
+    return true;
+};
+
 const filterActiveCategoryTree = (nodes: CategoryTreeResponse[]): CategoryTreeResponse[] =>
     nodes
         .filter((node) => isCategoryActive(node.status))
@@ -184,7 +191,15 @@ export const Home: React.FC = () => {
             ]);
 
             if (trendingRes.status === 'fulfilled' && Array.isArray(trendingRes.value)) {
-                setTrendingProducts(trendingRes.value.map(mapRecommendationToCardProps));
+                setTrendingProducts(
+                    trendingRes.value
+                        .filter(
+                            (item) =>
+                                item.inStock !== false &&
+                                (typeof item.availableStock !== 'number' || item.availableStock > 0)
+                        )
+                        .map(mapRecommendationToCardProps)
+                );
             } else {
                 setTrendingProducts([]);
             }
@@ -194,7 +209,7 @@ export const Home: React.FC = () => {
             }
 
             const rawProducts: ProductResponse[] = (productsRes.value?.content || []).filter(
-                (p) => String(p.status || '').toUpperCase() !== 'INACTIVE'
+                isProductInStock
             );
             setAllProductsCount(rawProducts.length);
 
@@ -258,10 +273,8 @@ export const Home: React.FC = () => {
                     let finalProducts = matched;
                     if (finalProducts.length === 0) {
                         try {
-                            const directRes = await getProducts({ categoryId: root.id, size: 12, sort: ['id,desc'] });
-                            finalProducts = (directRes?.content || []).filter(
-                                (p) => String(p.status || '').toUpperCase() !== 'INACTIVE'
-                            );
+                            const directRes = await getProducts({ categoryId: root.id, size: 24, sort: ['id,desc'] });
+                            finalProducts = (directRes?.content || []).filter(isProductInStock);
                         } catch {
                             finalProducts = [];
                         }
@@ -378,42 +391,6 @@ export const Home: React.FC = () => {
                     viewAllLink="/products"
                 />
             )}
-
-            {/* Outstanding Categories Bar */}
-            <div className="box-category-outstanding space-y-4">
-                <div className="title-box flex items-center justify-between">
-                    <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-2 uppercase tracking-tight">
-                        Danh mục nổi bật
-                    </h2>
-                </div>
-                <div className="list-category-outstanding grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-3 p-4 bg-white rounded-2xl shadow-sm border border-gray-100">
-                    {[
-                        { title: 'PC Gaming', icon: <Gamepad2 className="w-6 h-6" />, href: '/category/pc-gaming' },
-                        { title: 'Laptop', icon: <Laptop className="w-6 h-6 text-indigo-600" />, href: '/category/laptop' },
-                        { title: 'PC Đồ Họa', icon: <Monitor className="w-6 h-6" />, href: '/category/pc-do-hoa' },
-                        { title: 'PC Văn Phòng', icon: <Briefcase className="w-6 h-6" />, href: '/category/pc-van-phong' },
-                        { title: 'PC AI', icon: <Sparkles className="w-6 h-6 text-amber-500" />, href: '/category/pc-ai' },
-                        { title: 'CPU Vi Xử Lý', icon: <Cpu className="w-6 h-6" />, href: '/category/cpu-bo-vi-xu-ly' },
-                        { title: 'VGA Card', icon: <Tv className="w-6 h-6" />, href: '/category/vga-card-do-hoa' },
-                        { title: 'Mainboard', icon: <CircuitBoard className="w-6 h-6" />, href: '/category/mainboard-bo-mach-chu' },
-                        { title: 'RAM Bộ Nhớ', icon: <MemoryStick className="w-6 h-6" />, href: '/category/ram-bo-nho-trong' },
-                        { title: 'Ổ Cứng SSD', icon: <HardDrive className="w-6 h-6" />, href: '/category/o-cung-hdd-ssd' },
-                    ].map((cat, idx) => (
-                        <Link
-                            key={idx}
-                            to={cat.href}
-                            className="group flex flex-col items-center justify-center p-3 rounded-xl hover:bg-blue-50/70 hover:border-blue-200 border border-transparent transition-all duration-300 cursor-pointer"
-                        >
-                            <div className="w-12 h-12 mb-2 rounded-full bg-gray-50 group-hover:bg-blue-600 group-hover:text-white text-blue-600 flex items-center justify-center transition-all duration-300 shadow-sm group-hover:scale-110 group-hover:shadow-md">
-                                {cat.icon}
-                            </div>
-                            <span className="title text-xs font-semibold text-gray-700 group-hover:text-blue-600 text-center transition-colors line-clamp-1">
-                                {cat.title}
-                            </span>
-                        </Link>
-                    ))}
-                </div>
-            </div>
 
             {/* Trạng thái Loading / Error / Empty / Nội dung sản phẩm */}
             {loading ? (

@@ -324,6 +324,11 @@ export default function OrderList() {
     const [orderToCancel, setOrderToCancel] = useState<OrderUI | null>(null);
     const [isCancelling, setIsCancelling] = useState(false);
 
+    // Reject Modal State
+    const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
+    const [orderToReject, setOrderToReject] = useState<OrderUI | null>(null);
+    const [isRejecting, setIsRejecting] = useState(false);
+
     // Delete Modal State
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [orderToDelete, setOrderToDelete] = useState<OrderUI | null>(null);
@@ -1008,6 +1013,39 @@ export default function OrderList() {
             toast.error(err.message || 'Không thể hủy đơn hàng này', 'Lỗi');
         } finally {
             setIsCancelling(false);
+        }
+    };
+
+    // Open Reject Confirm Modal
+    const handlePromptReject = (order: OrderUI, e?: React.MouseEvent) => {
+        e?.stopPropagation();
+        setOrderToReject(order);
+        setIsRejectModalOpen(true);
+    };
+
+    // Execute Reject Order
+    const handleConfirmReject = async () => {
+        if (!orderToReject) return;
+
+        try {
+            setIsRejecting(true);
+            const updated = await orderFulfillmentService.updateOrderStatusAwareOfDelivery(
+                orderToReject.numericId,
+                'REJECTED'
+            );
+            orderFulfillmentService.ensureFulfillmentRecord(updated);
+            toast.success(`Đã từ chối đơn hàng "${updated.code}" thành công`);
+            setIsRejectModalOpen(false);
+
+            if (selectedOrder && selectedOrder.numericId === orderToReject.numericId) {
+                setSelectedOrder(mapToUI(updated));
+            }
+
+            fetchOrders(true);
+        } catch (err: any) {
+            toast.error(err.message || 'Không thể từ chối đơn hàng này', 'Lỗi');
+        } finally {
+            setIsRejecting(false);
         }
     };
 
@@ -1835,14 +1873,29 @@ export default function OrderList() {
                             >
                                 In hóa đơn
                             </AdminButton>
-                            <AdminButton
-                                type="button"
-                                variant="primary"
-                                onClick={() => handlePromptStatusChange(selectedOrder)}
-                                icon={<RefreshCw className="w-4 h-4" />}
-                            >
-                                Cập nhật trạng thái
-                            </AdminButton>
+                            {selectedOrder.status === 'PENDING' && (
+                                <>
+                                    <AdminButton
+                                        type="button"
+                                        variant="danger"
+                                        onClick={() => handlePromptReject(selectedOrder)}
+                                        icon={<Ban className="w-4 h-4" />}
+                                    >
+                                        Từ chối
+                                    </AdminButton>
+                                    <AdminButton
+                                        type="button"
+                                        variant="primary"
+                                        onClick={() => {
+                                            setIsDetailModalOpen(false);
+                                            handleOpenAppraisalModal(selectedOrder);
+                                        }}
+                                        icon={<ShieldCheck className="w-4 h-4" />}
+                                    >
+                                        Xử lý đơn
+                                    </AdminButton>
+                                </>
+                            )}
                             <AdminButton
                                 type="button"
                                 variant="secondary"
@@ -2748,6 +2801,27 @@ export default function OrderList() {
                         title: orderToCancel.code,
                         subtitle: `${orderToCancel.recipientName} · ${formatVND(orderToCancel.finalAmount)}`,
                         badge: ORDER_STATUS_CONFIG[orderToCancel.status]?.label,
+                    }}
+                />
+            )}
+
+            {/* 3.6. REJECT ORDER CONFIRM MODAL */}
+            {orderToReject && (
+                <AdminConfirmModal
+                    isOpen={isRejectModalOpen}
+                    onClose={() => setIsRejectModalOpen(false)}
+                    onConfirm={handleConfirmReject}
+                    isLoading={isRejecting}
+                    variant="danger"
+                    title="Xác nhận từ chối đơn hàng"
+                    message={`Bạn có chắc chắn muốn từ chối đơn hàng "${orderToReject.code}" không?`}
+                    description="Đơn hàng sẽ được chuyển sang trạng thái Đã từ chối và không tiếp tục xử lý."
+                    confirmText="Xác nhận từ chối"
+                    cancelText="Đóng"
+                    itemPreview={{
+                        title: orderToReject.code,
+                        subtitle: `${orderToReject.recipientName} · ${formatVND(orderToReject.finalAmount)}`,
+                        badge: ORDER_STATUS_CONFIG[orderToReject.status]?.label,
                     }}
                 />
             )}

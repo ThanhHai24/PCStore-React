@@ -155,64 +155,135 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
     return COMPONENT_SPEC_TEMPLATES.find((t) => t.id === selectedTemplateId) || null;
   }, [categorySpecInfo.template, selectedTemplateId]);
 
-  // Parse incoming value string
+  // Parse incoming value string (supports JSON array/object, double-encoded JSON,
+  // newline / semicolon / pipe / comma-separated "Key: Value" pairs)
   const parseValueToItems = useCallback((valStr: string): SpecItemData[] => {
     if (!valStr || !valStr.trim()) return [];
-    const trimmed = valStr.trim();
+    let trimmed = valStr.trim();
 
-    // 1. JSON parse
-    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        if (Array.isArray(parsed)) {
-          return parsed.map((item: any) => {
-            const rawImg = item.productImage || item.imageUrl || item.image || '';
-            const cleanImg = typeof rawImg === 'string' ? rawImg.split(';')[0].trim() : undefined;
+    const splitPlainTextSpecs = (text: string): SpecItemData[] => {
+      let segments = text
+        .split(/[\r\n;|]+/)
+        .map((l) => l.trim())
+        .filter(Boolean);
 
-            return {
-              key: String(item.key || item.name || 'Thông số'),
-              name: String(item.value || item.name || item.val || ''),
-              warranty: item.warranty || undefined,
-              productId: item.productId ? String(item.productId) : undefined,
-              productCode: item.productCode || item.sku || undefined,
-              productPrice: item.productPrice || item.price ? Number(item.productPrice || item.price) : undefined,
-              productImage: cleanImg || undefined,
-            };
-          });
+      // If still a single segment with multiple comma-separated "Key: Value" pairs, split before each next key
+      if (segments.length === 1 && (segments[0].match(/[^,:]+:\s*[^,]+/g)?.length || 0) > 1) {
+        const commaSplit = segments[0]
+          .split(/,\s*(?=[^,:;|\r\n]{1,40}:\s*)/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        if (commaSplit.length > 1) {
+          segments = commaSplit;
         }
-        if (typeof parsed === 'object') {
-          return Object.entries(parsed).map(([k, v]) => ({
-            key: k,
-            name: String(v),
-            warranty: undefined,
-          }));
-        }
-      } catch {
-        // Fall back to plain text
       }
-    }
 
-    // 2. Line by line parsing (key: value)
-    const lines = trimmed.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean);
-    const parsedLines: SpecItemData[] = [];
-    for (const line of lines) {
-      const cleanLine = line.replace(/^[-*•]\s*/, '');
-      if (cleanLine.includes(':')) {
-        const [k, ...rest] = cleanLine.split(':');
-        parsedLines.push({
-          key: k.trim(),
-          name: rest.join(':').trim(),
-          warranty: undefined,
-        });
-      } else {
+      const parsedLines: SpecItemData[] = [];
+      for (const segment of segments) {
+        const cleanLine = segment.replace(/^[-*•]\s*/, '');
+        if (!cleanLine) continue;
+        const colonIdx = cleanLine.indexOf(':');
+        if (colonIdx > 0) {
+          const k = cleanLine.slice(0, colonIdx).trim();
+          const v = cleanLine.slice(colonIdx + 1).trim();
+          if (k) {
+            parsedLines.push({
+              key: k,
+              name: v,
+              warranty: undefined,
+            });
+            continue;
+          }
+        }
         parsedLines.push({
           key: 'Thông số',
           name: cleanLine,
           warranty: undefined,
         });
       }
+      return parsedLines;
+    };
+
+    const flattenJsonObject = (obj: Record<string, unknown>, prefix = ''): SpecItemData[] => {
+      const result: SpecItemData[] = [];
+      for (const [k, v] of Object.entries(obj)) {
+        const fullKey = prefix ? `${prefix} - ${k}` : k;
+        if (v === null || v === undefined) continue;
+        if (Array.isArray(v)) {
+          const joined = v
+            .map((el) => (typeof el === 'object' && el !== null ? JSON.stringify(el) : String(el)))
+            .join(', ');
+          result.push({ key: fullKey, name: joined, warranty: undefined });
+        } else if (typeof v === 'object') {
+          result.push(...flattenJsonObject(v as Record<string, unknown>, fullKey));
+        } else {
+          result.push({ key: fullKey, name: String(v), warranty: undefined });
+        }
+      }
+      return result;
+    };
+
+    // 1. JSON parse (including double-encoded JSON strings)
+    if (trimmed.startsWith('[') || trimmed.startsWith('{') || (trimmed.startsWith('"') && trimmed.endsWith('"'))) {
+      try {
+        let parsed: unknown = JSON.parse(trimmed);
+        if (typeof parsed === 'string') {
+          const inner = parsed.trim();
+          if (inner.startsWith('[') || inner.startsWith('{')) {
+            parsed = JSON.parse(inner);
+          } else {
+            trimmed = inner;
+            parsed = null;
+          }
+        }
+        if (Array.isArray(parsed)) {
+          const mapped: SpecItemData[] = [];
+          for (const item of parsed as any[]) {
+            if (typeof item === 'string') {
+              mapped.push(...splitPlainTextSpecs(item));
+              continue;
+            }
+            const rawImg = item.productImage || item.imageUrl || item.image || '';
+            const cleanImg = typeof rawImg === 'string' ? rawImg.split(';')[0].trim() : undefined;
+            const itemKey = String(item.key || item.name || 'Thông số');
+            const itemVal = String(item.value ?? item.name ?? item.val ?? '');
+
+            // If a single generic entry holds semicolon/newline/pipe-separated "Key: Value" pairs, expand it
+            if (
+              parsed.length === 1 &&
+              !item.productId &&
+              (itemKey.toLowerCase().includes('thông số') || itemKey.toLowerCase() === 'spec') &&
+              /[;\r\n|]/.test(itemVal)
+            ) {
+              const expanded = splitPlainTextSpecs(itemVal);
+              if (expanded.length > 1) {
+                mapped.push(...expanded);
+                continue;
+              }
+            }
+
+            mapped.push({
+              key: itemKey,
+              name: itemVal,
+              warranty: item.warranty || undefined,
+              productId: item.productId ? String(item.productId) : undefined,
+              productCode: item.productCode || item.sku || undefined,
+              productPrice: item.productPrice || item.price ? Number(item.productPrice || item.price) : undefined,
+              productImage: cleanImg || undefined,
+            });
+          }
+          return mapped;
+        }
+        if (parsed && typeof parsed === 'object') {
+          return flattenJsonObject(parsed as Record<string, unknown>);
+        }
+      } catch {
+        // Fall back to plain text parsing below
+      }
     }
-    return parsedLines;
+
+    // 2. Plain text parsing (newline, semicolon, pipe, or comma-separated Key: Value)
+    return splitPlainTextSpecs(trimmed);
   }, []);
 
   // Parsed Specs Items State (Immediately initialized with value or category template)
@@ -741,6 +812,18 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
       );
     }
 
+    const displayItems = items.filter((item) => Boolean(item.name?.trim()) || Boolean(item.productId));
+
+    if (displayItems.length === 0) {
+      return (
+        <div className="p-6 text-center rounded-md bg-slate-50 border border-dashed border-slate-200">
+          <Layers className="w-7 h-7 text-slate-400 mx-auto mb-2" />
+          <p className="text-xs font-semibold text-slate-700">Chưa cập nhật bảng thông số kỹ thuật chi tiết</p>
+          <p className="text-xs text-slate-500 mt-1">Sản phẩm này chưa có thông tin phần cứng hoặc linh kiện cấu thành.</p>
+        </div>
+      );
+    }
+
     return (
       <div className="overflow-hidden rounded-md border border-slate-200 bg-white">
         <div className="bg-slate-50/80 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
@@ -748,22 +831,22 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
             {activeMode === 'LAPTOP' ? <Laptop className="w-3.5 h-3.5 text-slate-500" /> : <Layers className="w-3.5 h-3.5 text-slate-500" />}
             {activeMode === 'LAPTOP' ? 'Thông số kỹ thuật Laptop' : 'Thông số kỹ thuật'}
           </span>
-          <span className="text-xs text-slate-500 font-medium tabular-nums">{items.length} mục</span>
+          <span className="text-xs text-slate-500 font-medium tabular-nums">{displayItems.length} mục</span>
         </div>
         <table className="w-full text-xs border-collapse">
           <thead>
             <tr className="bg-slate-50/60 text-slate-500 text-[11px] font-semibold uppercase tracking-wider text-left border-b border-slate-200">
-              <th className="px-4 py-2.5 w-1/3 sm:w-1/4">Thông số</th>
+              <th className="px-4 py-2.5 w-[35%] sm:w-[30%]">Thông số</th>
               <th className="px-4 py-2.5">Giá trị chi tiết</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200/80">
-            {items.map((item, idx) => (
+            {displayItems.map((item, idx) => (
               <tr key={idx} className="hover:bg-slate-50/60">
-                <td className="px-4 py-2.5 font-medium text-slate-800">
+                <td className="px-4 py-2.5 font-medium text-slate-800 align-top break-words">
                   {item.key}
                 </td>
-                <td className="px-4 py-2.5 text-slate-700 leading-relaxed whitespace-pre-wrap">
+                <td className="px-4 py-2.5 text-slate-700 leading-relaxed whitespace-pre-wrap break-words align-top">
                   {item.name}
                 </td>
               </tr>

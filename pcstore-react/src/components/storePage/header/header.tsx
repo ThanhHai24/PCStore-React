@@ -62,9 +62,7 @@ const POPULAR_SEARCHES = [
 ];
 
 const SHOWROOMS = [
-    { city: 'Hà Nội', address: '17 Hà Kế Tấn, Phường Phương Liệt, Q. Thanh Xuân', phone: '098.741.4899' },
-    { city: 'Hà Nội', address: '83b Nguyễn Văn Cừ, Q. Long Biên', phone: '098.122.6969' },
-    { city: 'TP. Hồ Chí Minh', address: '249 Lý Thường Kiệt, Phường 15, Quận 11', phone: '0707.08.6666' },
+    { city: 'Hà Nội', address: '123, Hà Nội', phone: '0123.456.789' },
 ];
 
 const HORIZONTAL_PINNED_CATEGORIES: {
@@ -73,12 +71,12 @@ const HORIZONTAL_PINNED_CATEGORIES: {
     slugs: string[];
     keywords: string[];
 }[] = [
-    { key: 'laptop', label: 'Laptop', slugs: ['laptop'], keywords: ['laptop'] },
-    { key: 'pc', label: 'PC', slugs: ['pc', 'pc-may-tinh-de-ban'], keywords: ['pc - may tinh', 'may tinh de ban'] },
-    { key: 'linh-kien', label: 'Linh kiện', slugs: ['linh-kien-may-tinh', 'linh-kien'], keywords: ['linh kien'] },
-    { key: 'man-hinh', label: 'Màn hình', slugs: ['man-hinh', 'man-hinh-may-tinh'], keywords: ['man hinh', 'monitor'] },
-    { key: 'gaming-gear', label: 'Gaming Gear', slugs: ['gaming-gear'], keywords: ['gaming gear'] },
-];
+        { key: 'laptop', label: 'Laptop', slugs: ['laptop'], keywords: ['laptop'] },
+        { key: 'pc', label: 'PC', slugs: ['pc', 'pc-may-tinh-de-ban'], keywords: ['pc - may tinh', 'may tinh de ban'] },
+        { key: 'linh-kien', label: 'Linh kiện', slugs: ['linh-kien-may-tinh', 'linh-kien'], keywords: ['linh kien'] },
+        { key: 'man-hinh', label: 'Màn hình', slugs: ['man-hinh', 'man-hinh-may-tinh'], keywords: ['man hinh', 'monitor'] },
+        { key: 'gaming-gear', label: 'Gaming Gear', slugs: ['gaming-gear'], keywords: ['gaming gear'] },
+    ];
 
 const isCategoryActive = (status: CategoryTreeResponse['status']): boolean =>
     status !== 0 && String(status).toUpperCase() !== 'INACTIVE';

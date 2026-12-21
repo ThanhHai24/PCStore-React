@@ -632,16 +632,16 @@ export default function ProductSerialList() {
                 placeholder: 'Tất cả trạng thái',
                 icon: Clock,
                 options: [
-                    { label: 'Trong kho khả dụng (IN_STOCK)', value: 'IN_STOCK' },
-                    { label: 'Đạt chuẩn (GOOD_CONDITION)', value: 'GOOD_CONDITION' },
-                    { label: 'Lỗi hỏng (DEFECTIVE)', value: 'DEFECTIVE' },
-                    { label: 'Chờ hoàn trả NCC (PENDING_RETURN)', value: 'PENDING_RETURN' },
-                    { label: 'Đang gửi trả NCC (RETURNING)', value: 'RETURNING' },
-                    { label: 'Đã hoàn trả NCC (RETURNED)', value: 'RETURNED' },
-                    { label: 'Đang đóng gói (PACKING)', value: 'PACKING' },
-                    { label: 'Đang giao hàng (DELIVERING)', value: 'DELIVERING' },
-                    { label: 'Đã xuất bán (SOLD)', value: 'SOLD' },
-                    { label: 'Kỹ thuật mượn (USING_BY_TECHNICAL)', value: 'USING_BY_TECHNICAL' },
+                    { label: 'Trong kho khả dụng', value: 'IN_STOCK' },
+                    { label: 'Đạt chuẩn', value: 'GOOD_CONDITION' },
+                    { label: 'Lỗi hỏng', value: 'DEFECTIVE' },
+                    { label: 'Chờ hoàn trả NCC', value: 'PENDING_RETURN' },
+                    { label: 'Đang gửi trả NCC', value: 'RETURNING' },
+                    { label: 'Đã hoàn trả NCC', value: 'RETURNED' },
+                    { label: 'Đang đóng gói', value: 'PACKING' },
+                    { label: 'Đang giao hàng', value: 'DELIVERING' },
+                    { label: 'Đã xuất bán', value: 'SOLD' },
+                    { label: 'Kỹ thuật mượn', value: 'USING_BY_TECHNICAL' },
                 ],
             },
             {
@@ -1243,11 +1243,11 @@ export default function ProductSerialList() {
                                             <div className="mt-0.5">
                                                 {selectedSerial.status === 'DEFECTIVE' || selectedSerial.status === 'PENDING_RETURN' ? (
                                                     <span className="text-rose-700 font-medium">
-                                                        Phát hiện lỗi kỹ thuật / ngoại quan (DEFECTIVE). Chờ lập phiếu hoàn trả NCC.
+                                                        Phát hiện lỗi kỹ thuật / ngoại quan. Chờ lập phiếu hoàn trả NCC.
                                                     </span>
                                                 ) : (
                                                     <span className="text-emerald-700 font-medium">
-                                                        Đạt tiêu chuẩn kỹ thuật (GOOD_CONDITION).
+                                                        Đạt tiêu chuẩn kỹ thuật.
                                                     </span>
                                                 )}
                                             </div>
@@ -1271,7 +1271,7 @@ export default function ProductSerialList() {
                                             3
                                         </span>
                                         <div>
-                                            <div className="font-semibold text-slate-900">Nhập kho lưu trữ khả dụng (IN_STOCK)</div>
+                                            <div className="font-semibold text-slate-900">Nhập kho lưu trữ khả dụng</div>
                                             <div className="text-slate-500 mt-0.5">
                                                 Cập nhật tăng tồn kho khả dụng của sản phẩm trong hệ thống kho.
                                             </div>
@@ -1293,7 +1293,7 @@ export default function ProductSerialList() {
                                             4
                                         </span>
                                         <div>
-                                            <div className="font-semibold text-slate-900">Xuất bán & Kích hoạt bảo hành (SOLD)</div>
+                                            <div className="font-semibold text-slate-900">Xuất bán & Kích hoạt bảo hành</div>
                                             <div className="text-slate-500 mt-0.5">
                                                 {selectedSerial.status === 'SOLD'
                                                     ? 'Thiết bị đã được xuất bán cho khách hàng và kích hoạt bảo hành.'

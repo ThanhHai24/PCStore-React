@@ -640,7 +640,7 @@ export default function GoodsReceiptList() {
      */
     const handleOpenEditModal = (receipt: GoodsReceiptUI) => {
         if (receipt.status !== 'DRAFT') {
-            toast.warning('Chỉ có thể chỉnh sửa thông tin khi phiếu ở trạng thái Lưu nháp (DRAFT).');
+            toast.warning('Chỉ có thể chỉnh sửa thông tin khi phiếu ở trạng thái Lưu nháp.');
             return;
         }
 
@@ -711,7 +711,7 @@ export default function GoodsReceiptList() {
      */
     const handleAddSerial = () => {
         if (scanningReceipt?.status !== 'DRAFT') {
-            toast.warning('Phiếu không ở trạng thái Lưu nháp (DRAFT), không thể thêm Serial.');
+            toast.warning('Phiếu không ở trạng thái Lưu nháp, không thể thêm Serial.');
             return;
         }
 
@@ -764,7 +764,7 @@ export default function GoodsReceiptList() {
      */
     const handleAddBulkSerials = () => {
         if (scanningReceipt?.status !== 'DRAFT') {
-            toast.warning('Phiếu không ở trạng thái Lưu nháp (DRAFT), không thể dán thêm Serial.');
+            toast.warning('Phiếu không ở trạng thái Lưu nháp, không thể dán thêm Serial.');
             return;
         }
 
@@ -846,7 +846,7 @@ export default function GoodsReceiptList() {
      */
     const handleToggleSerialStatus = (itemIndex: number, serialIndex: number) => {
         if (scanningReceipt?.status !== 'DRAFT') {
-            toast.warning('Phiếu không ở trạng thái Lưu nháp (DRAFT), không thể thay đổi trạng thái Serial.');
+            toast.warning('Phiếu không ở trạng thái Lưu nháp, không thể thay đổi trạng thái Serial.');
             return;
         }
 
@@ -862,7 +862,7 @@ export default function GoodsReceiptList() {
      */
     const handleRemoveSerial = (itemIndex: number, serialIndex: number) => {
         if (scanningReceipt?.status !== 'DRAFT') {
-            toast.warning('Phiếu không ở trạng thái Lưu nháp (DRAFT), không thể xóa Serial.');
+            toast.warning('Phiếu không ở trạng thái Lưu nháp, không thể xóa Serial.');
             return;
         }
 
@@ -876,7 +876,7 @@ export default function GoodsReceiptList() {
      */
     const handleClearAllSerials = (itemIndex: number) => {
         if (scanningReceipt?.status !== 'DRAFT') {
-            toast.warning('Phiếu không ở trạng thái Lưu nháp (DRAFT), không thể xóa Serial.');
+            toast.warning('Phiếu không ở trạng thái Lưu nháp, không thể xóa Serial.');
             return;
         }
 
@@ -963,7 +963,7 @@ export default function GoodsReceiptList() {
         if (!scanningReceipt) return;
 
         if (scanningReceipt.status !== 'DRAFT') {
-            toast.warning('Chỉ có thể chỉnh sửa và lưu danh sách Serial khi phiếu ở trạng thái Lưu nháp (DRAFT).');
+            toast.warning('Chỉ có thể chỉnh sửa và lưu danh sách Serial khi phiếu ở trạng thái Lưu nháp.');
             return;
         }
 
@@ -1210,11 +1210,11 @@ export default function GoodsReceiptList() {
                 placeholder: 'Tất cả trạng thái',
                 icon: Clock,
                 options: [
-                    { label: 'Lưu nháp (DRAFT)', value: 'DRAFT' },
-                    { label: 'Chờ xử lý / Đang kiểm hàng (PENDING)', value: 'PENDING' },
-                    { label: 'Đã xác nhận nhập kho (CONFIRMED)', value: 'CONFIRMED' },
-                    { label: 'Từ chối nhận hàng (REJECTED)', value: 'REJECTED' },
-                    { label: 'Đã hủy phiếu (CANCELLED)', value: 'CANCELLED' },
+                    { label: 'Lưu nháp', value: 'DRAFT' },
+                    { label: 'Chờ xử lý / Đang kiểm hàng', value: 'PENDING' },
+                    { label: 'Đã xác nhận nhập kho', value: 'CONFIRMED' },
+                    { label: 'Từ chối nhận hàng', value: 'REJECTED' },
+                    { label: 'Đã hủy phiếu', value: 'CANCELLED' },
                 ],
             },
             {
@@ -2509,10 +2509,10 @@ export default function GoodsReceiptList() {
                                             onChange={(e) => setSerialStatusFilter(e.target.value)}
                                         >
                                             <option value="ALL">Tất cả tình trạng serial</option>
-                                            <option value="GOOD_CONDITION">Đạt chuẩn (GOOD_CONDITION)</option>
-                                            <option value="DEFECTIVE">Lỗi hỏng (DEFECTIVE)</option>
-                                            <option value="IN_STOCK">Trong kho (IN_STOCK)</option>
-                                            <option value="PENDING_RETURN">Chờ hoàn trả (PENDING_RETURN)</option>
+                                            <option value="GOOD_CONDITION">Đạt chuẩn</option>
+                                            <option value="DEFECTIVE">Lỗi hỏng</option>
+                                            <option value="IN_STOCK">Trong kho</option>
+                                            <option value="PENDING_RETURN">Chờ hoàn trả</option>
                                         </AdminSelect>
                                     </div>
 

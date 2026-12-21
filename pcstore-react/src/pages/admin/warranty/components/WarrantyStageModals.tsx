@@ -962,7 +962,7 @@ export const ExchangeOneToOneModal: React.FC<BaseStageModalProps> = ({
                             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                                 <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                                     <Barcode className="w-4 h-4 text-blue-600" />
-                                    <span>Chọn hoặc quét Serial sản phẩm mới trong kho (IN_STOCK)</span>
+                                    <span>Chọn hoặc quét Serial sản phẩm mới trong kho</span>
                                 </div>
                                 <span className="text-xs text-slate-500 tabular-nums">
                                     {loadingSerials
@@ -1185,7 +1185,7 @@ export const RejectWarrantyModal: React.FC<BaseStageModalProps> = ({
                     <div className="flex items-start gap-2.5 p-3 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-900">
                         <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                         <div>
-                            Hành động này sẽ đóng phiếu bảo hành với trạng thái <strong>Từ chối bảo hành (REJECTED)</strong>. Vui lòng ghi rõ nguyên nhân vi phạm điều kiện bảo hành để làm căn cứ trao đổi với khách hàng.
+                            Hành động này sẽ đóng phiếu bảo hành với trạng thái <strong>Từ chối bảo hành</strong>. Vui lòng ghi rõ nguyên nhân vi phạm điều kiện bảo hành để làm căn cứ trao đổi với khách hàng.
                         </div>
                     </div>
 

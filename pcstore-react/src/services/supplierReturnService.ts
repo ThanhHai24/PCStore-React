@@ -522,7 +522,7 @@ export const supplierReturnService = {
     if (existing) {
       if (existing.status === 'PICKED_UP') {
         throw new Error(
-          'Vận đơn đang ở trạng thái Đã lấy hàng (PICKED_UP). Vui lòng vào Bàn giao vận chuyển (/admin/warehouse/handover?tab=purchase_return) chuyển sang Đang vận chuyển (IN_TRANSIT) trước khi xác nhận đã giao tới NCC.'
+          'Vận đơn đang ở trạng thái Đã lấy hàng. Vui lòng vào Bàn giao vận chuyển (/admin/warehouse/handover?tab=purchase_return) chuyển sang Đang vận chuyển trước khi xác nhận đã giao tới NCC.'
         );
       }
       if (existing.status !== 'DELIVERED') {
@@ -555,7 +555,7 @@ export const supplierReturnService = {
     if (existing) {
       if (existing.status === 'PICKED_UP') {
         throw new Error(
-          'Vận đơn đang ở trạng thái Đã lấy hàng (PICKED_UP). Vui lòng vào Bàn giao vận chuyển (/admin/warehouse/handover?tab=purchase_return) chuyển sang Đang vận chuyển (IN_TRANSIT) trước khi xác nhận đã giao tới NCC.'
+          'Vận đơn đang ở trạng thái Đã lấy hàng. Vui lòng vào Bàn giao vận chuyển (/admin/warehouse/handover?tab=purchase_return) chuyển sang Đang vận chuyển trước khi xác nhận đã giao tới NCC.'
         );
       }
       if (existing.status !== 'DELIVERED') {

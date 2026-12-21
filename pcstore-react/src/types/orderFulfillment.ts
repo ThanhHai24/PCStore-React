@@ -241,7 +241,7 @@ export const FULFILLMENT_STATUS_MAP: Record<OrderFulfillmentStatus, FulfillmentS
     label: 'Hoàn tất quy trình bán hàng',
     badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 ring-emerald-600/20',
     textColor: 'text-emerald-800',
-    description: 'Giao dịch thành công, các mã serial chính thức chuyển trạng thái ĐÃ BÁN (SOLD), đóng quy trình bán hàng.',
+    description: 'Giao dịch thành công, các mã serial chính thức chuyển trạng thái ĐÃ BÁN, đóng quy trình bán hàng.',
     responsibleRole: 'Quy trình hoàn tất',
   },
 };

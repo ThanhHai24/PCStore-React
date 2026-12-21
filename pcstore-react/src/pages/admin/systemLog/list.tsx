@@ -1634,7 +1634,7 @@ export default function SystemLogList() {
                                 options={[
                                     { label: 'Dọn tất cả mức độ thỏa mãn thời gian', value: 'ALL' },
                                     { label: 'Chỉ xóa các log Thông tin (INFO)', value: 'INFO' },
-                                    { label: 'Chỉ xóa các log Thành công (SUCCESS)', value: 'SUCCESS' },
+                                    { label: 'Chỉ xóa các log Thành công', value: 'SUCCESS' },
                                 ]}
                             />
                         </div>

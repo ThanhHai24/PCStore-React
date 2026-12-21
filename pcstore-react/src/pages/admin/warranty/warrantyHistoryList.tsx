@@ -92,9 +92,38 @@ export default function WarrantyHistoryList() {
         }
     }, [tableKeyword, filters.status, quickStatusTab, page, pageSize]);
 
+    const [tabCounts, setTabCounts] = useState({
+        total: 0,
+        active: 0,
+        expired: 0,
+        hasRequests: 0,
+    });
+
+    const fetchTabCounts = useCallback(async () => {
+        try {
+            const [allRes, activeRes, expiredRes] = await Promise.all([
+                adminWarrantyService.getAllWarranties({ page: 0, size: 100 }),
+                adminWarrantyService.getAllWarranties({ status: 'ACTIVE', page: 0, size: 1 }),
+                adminWarrantyService.getAllWarranties({ status: 'EXPIRED', page: 0, size: 1 }),
+            ]);
+            setTabCounts({
+                total: Number(allRes.totalElements ?? 0),
+                active: Number(activeRes.totalElements ?? 0),
+                expired: Number(expiredRes.totalElements ?? 0),
+                hasRequests: (allRes.content || []).filter((w) => (w.requestsCount || 0) > 0).length,
+            });
+        } catch {
+            // Giữ nguyên số lượng cũ nếu lỗi mạng tạm thời
+        }
+    }, []);
+
     useEffect(() => {
         fetchTableData();
     }, [fetchTableData]);
+
+    useEffect(() => {
+        fetchTabCounts();
+    }, [fetchTabCounts]);
 
     // Lookup Serial Timeline
     const lookupSerial = async (serial: string) => {
@@ -315,11 +344,11 @@ export default function WarrantyHistoryList() {
     ];
 
     const quickTabs = useMemo(() => [
-        { key: 'ALL', label: 'Tất cả thiết bị', count: allWarranties.length },
-        { key: 'ACTIVE', label: 'Còn hạn', count: allWarranties.filter((w) => w.status === 'ACTIVE').length },
-        { key: 'EXPIRED', label: 'Đã hết hạn', count: allWarranties.filter((w) => w.status === 'EXPIRED').length },
-        { key: 'HAS_REQUESTS', label: 'Từng có bảo hành (> 0 lần)', count: allWarranties.filter((w) => (w.requestsCount || 0) > 0).length },
-    ], [allWarranties]);
+        { key: 'ALL', label: 'Tất cả thiết bị', count: tabCounts.total },
+        { key: 'ACTIVE', label: 'Còn hạn', count: tabCounts.active },
+        { key: 'EXPIRED', label: 'Đã hết hạn', count: tabCounts.expired },
+        { key: 'HAS_REQUESTS', label: 'Từng có bảo hành (> 0 lần)', count: tabCounts.hasRequests },
+    ], [tabCounts]);
 
     const handleTabChange = (key: string) => {
         setQuickStatusTab(key);

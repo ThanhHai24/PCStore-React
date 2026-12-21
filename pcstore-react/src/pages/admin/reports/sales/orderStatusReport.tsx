@@ -107,12 +107,34 @@ export default function OrderStatusReportPage() {
                         setBackendStatusDistribution(distRes.value);
                     }
                     if (ordersRes.status === 'fulfilled' && ordersRes.value?.content && ordersRes.value.content.length > 0) {
-                        const mapped: OrderStatusRecord[] = ordersRes.value.content.map((o) => {
+                        let allContent = [...ordersRes.value.content];
+                        const totalPages = Math.min(ordersRes.value.totalPages || 1, 5);
+                        if (totalPages > 1) {
+                            const extraPages = await Promise.all(
+                                Array.from({ length: totalPages - 1 }, (_, i) =>
+                                    adminOrderService
+                                        .getAllOrders({
+                                            fromDate: fromDate ? new Date(`${fromDate}T00:00:00`).toISOString() : undefined,
+                                            toDate: toDate ? new Date(`${toDate}T23:59:59.999`).toISOString() : undefined,
+                                            page: i + 1,
+                                            size: 200,
+                                        })
+                                        .catch(() => null)
+                                )
+                            );
+                            extraPages.forEach((p) => {
+                                if (p?.content?.length) allContent.push(...p.content);
+                            });
+                        }
+
+                        if (!isMounted) return;
+
+                        const mapped: OrderStatusRecord[] = allContent.map((o) => {
                             let status: DetailedOrderStatus = 'PENDING';
                             if (o.status === 'CONFIRMED') status = 'CONFIRMED';
                             else if (o.status === 'DELIVERING') status = 'SHIPPING';
                             else if (o.status === 'COMPLETED') status = 'DELIVERED';
-                            else if (o.status === 'CANCELLED') status = 'CANCELLED';
+                            else if (o.status === 'CANCELLED' || o.status === 'REJECTED') status = 'CANCELLED';
                             else if (o.status === 'RETURNED') status = 'RETURNED';
 
                             const d = o.createdDate ? new Date(o.createdDate) : new Date();
@@ -1496,7 +1518,7 @@ export default function OrderStatusReportPage() {
                                 id: 'DETAIL_ORDERS' as TableViewTab,
                                 label: 'Danh sách đơn chi tiết',
                                 icon: ShoppingBag,
-                                count: searchedDetailOrders.length,
+                                count: filteredRecords.length,
                             },
                             {
                                 id: 'SUMMARY_BY_DATE' as TableViewTab,
@@ -1508,7 +1530,7 @@ export default function OrderStatusReportPage() {
                                 id: 'SUMMARY_BY_CHANNEL' as TableViewTab,
                                 label: 'Tổng hợp theo Kênh bán',
                                 icon: Layers,
-                                count: Object.keys(SALES_CHANNEL_LABELS).length,
+                                count: new Set(filteredRecords.map((r) => r.channel)).size,
                             },
                         ].map((tab) => {
                             const IconComp = tab.icon;

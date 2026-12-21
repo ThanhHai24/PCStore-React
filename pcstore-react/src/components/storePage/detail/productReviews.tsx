@@ -773,7 +773,7 @@ export const ProductReviews: React.FC<ProductReviewsProps> = ({ product, onStats
 
                             {!checkingPurchase && !userHasPurchased && !isAdmin && (
                                 <p className="text-[11px] text-amber-700 font-semibold">
-                                    🛒 Chỉ khách hàng đã mua sản phẩm này trong đơn hàng đã hoàn tất (COMPLETED) mới có thể gửi đánh giá.
+                                    🛒 Chỉ khách hàng đã mua sản phẩm này trong đơn hàng đã hoàn tất mới có thể gửi đánh giá.
                                 </p>
                             )}
                         </div>

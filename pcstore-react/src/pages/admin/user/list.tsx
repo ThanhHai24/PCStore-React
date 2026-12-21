@@ -855,9 +855,9 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
             icon: Lock,
             options: [
                 { label: 'Tất cả trạng thái', value: '' },
-                { label: 'Hoạt động (ACTIVE)', value: 'ACTIVE' },
-                { label: 'Ngưng hoạt động (INACTIVE)', value: 'INACTIVE' },
-                { label: 'Bị khóa/cấm (BANNED)', value: 'BANNED' },
+                { label: 'Hoạt động', value: 'ACTIVE' },
+                { label: 'Ngưng hoạt động', value: 'INACTIVE' },
+                { label: 'Bị khóa/cấm', value: 'BANNED' },
             ],
         },
     ];
@@ -871,9 +871,9 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
             icon: Lock,
             options: [
                 { label: 'Tất cả trạng thái', value: '' },
-                { label: 'Hoạt động (ACTIVE)', value: 'ACTIVE' },
-                { label: 'Ngưng hoạt động (INACTIVE)', value: 'INACTIVE' },
-                { label: 'Bị khóa/cấm (BANNED)', value: 'BANNED' },
+                { label: 'Hoạt động', value: 'ACTIVE' },
+                { label: 'Ngưng hoạt động', value: 'INACTIVE' },
+                { label: 'Bị khóa/cấm', value: 'BANNED' },
             ],
         },
     ];

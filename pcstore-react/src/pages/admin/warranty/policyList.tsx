@@ -313,21 +313,46 @@ export default function WarrantyPolicyList() {
         }
     }, [searchQuery, filters, quickStatusTab, currentPage, pageSize, getTargetTypeName, getTargetDisplayName, addToast]);
 
+    const [tabCounts, setTabCounts] = useState({ total: 0, active: 0, inactive: 0 });
+
+    const fetchTabCounts = useCallback(async () => {
+        try {
+            const [allRes, activeRes, inactiveRes] = await Promise.all([
+                adminWarrantyService.getAllPolicies({ page: 0, size: 1 }),
+                adminWarrantyService.getAllPolicies({ status: 'ACTIVE', page: 0, size: 1 }),
+                adminWarrantyService.getAllPolicies({ status: 'INACTIVE', page: 0, size: 1 }),
+            ]);
+            setTabCounts({
+                total: Number(allRes.totalElements ?? 0),
+                active: Number(activeRes.totalElements ?? 0),
+                inactive: Number(inactiveRes.totalElements ?? 0),
+            });
+        } catch {
+            // Giữ nguyên số lượng cũ nếu lỗi mạng tạm thời
+        }
+    }, []);
+
     useEffect(() => {
         fetchPolicies();
     }, [fetchPolicies]);
 
-    // KPI Metrics
+    useEffect(() => {
+        fetchTabCounts();
+    }, [fetchTabCounts]);
+
+    // KPI Metrics (tổng thực tế từ Backend, độc lập với tab & phân trang)
     const stats = useMemo(() => {
-        const total = totalElements || policies.length;
-        const active = policies.filter((p) => p.status === 1).length;
-        const inactive = policies.filter((p) => p.status === 0).length;
         const categoryScoped = policies.filter((p) => {
             const t = String(p.targetType).toUpperCase();
             return t === '0' || t === 'CATEGORY';
         }).length;
-        return { total, active, inactive, categoryScoped };
-    }, [policies, totalElements]);
+        return {
+            total: tabCounts.total,
+            active: tabCounts.active,
+            inactive: tabCounts.inactive,
+            categoryScoped,
+        };
+    }, [policies, tabCounts]);
 
     // Validation
     const validateForm = () => policyValidation.validateAll(formData);
@@ -427,6 +452,7 @@ export default function WarrantyPolicyList() {
             });
             setIsCreateOpen(false);
             fetchPolicies();
+            fetchTabCounts();
         } catch (error: any) {
             addToast({
                 type: 'error',
@@ -471,6 +497,7 @@ export default function WarrantyPolicyList() {
             });
             setIsEditOpen(false);
             fetchPolicies();
+            fetchTabCounts();
         } catch (error: any) {
             addToast({
                 type: 'error',
@@ -500,6 +527,7 @@ export default function WarrantyPolicyList() {
             });
             setIsStatusConfirmOpen(false);
             fetchPolicies();
+            fetchTabCounts();
         } catch (error: any) {
             addToast({
                 type: 'error',
@@ -526,6 +554,7 @@ export default function WarrantyPolicyList() {
             });
             setIsDeleteOpen(false);
             fetchPolicies();
+            fetchTabCounts();
         } catch (error: any) {
             addToast({
                 type: 'error',

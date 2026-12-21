@@ -611,9 +611,9 @@ export default function WarehouseInventoryList() {
                 placeholder: 'Tất cả trạng thái',
                 icon: Tag,
                 options: [
-                    { label: 'Đang bán (ACTIVE)', value: 'ACTIVE' },
-                    { label: 'Hết hàng (OUT_OF_STOCK)', value: 'OUT_OF_STOCK' },
-                    { label: 'Ngừng kinh doanh (INACTIVE)', value: 'INACTIVE' },
+                    { label: 'Đang bán', value: 'ACTIVE' },
+                    { label: 'Hết hàng', value: 'OUT_OF_STOCK' },
+                    { label: 'Ngừng kinh doanh', value: 'INACTIVE' },
                 ],
             },
         ],
@@ -1216,9 +1216,9 @@ export default function WarehouseInventoryList() {
                                 value={newStatus}
                                 onChange={(e) => setNewStatus(e.target.value as BackendProductStatus)}
                             >
-                                <option value="ACTIVE">Đang kinh doanh & Sẵn sàng bán (ACTIVE)</option>
-                                <option value="OUT_OF_STOCK">Tạm hết hàng (OUT_OF_STOCK)</option>
-                                <option value="INACTIVE">Ngừng kinh doanh (INACTIVE)</option>
+                                <option value="ACTIVE">Đang kinh doanh & Sẵn sàng bán</option>
+                                <option value="OUT_OF_STOCK">Tạm hết hàng</option>
+                                <option value="INACTIVE">Ngừng kinh doanh</option>
                             </AdminSelect>
                         </div>
                     }

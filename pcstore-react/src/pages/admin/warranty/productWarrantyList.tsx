@@ -140,18 +140,42 @@ export default function ProductWarrantyList() {
         }
     }, [searchQuery, filters, quickStatusTab, currentPage, pageSize, addToast]);
 
+    const [tabCounts, setTabCounts] = useState({
+        total: 0,
+        active: 0,
+        expiringSoon: 0,
+        expired: 0,
+    });
+
+    const fetchTabCounts = useCallback(async () => {
+        try {
+            const [allRes, activeRes, expiringRes, expiredRes] = await Promise.all([
+                adminWarrantyService.getAllWarranties({ page: 0, size: 1 }),
+                adminWarrantyService.getAllWarranties({ status: 'ACTIVE', page: 0, size: 1 }),
+                adminWarrantyService.getAllWarranties({ status: 'EXPIRING_SOON', page: 0, size: 1 }),
+                adminWarrantyService.getAllWarranties({ status: 'EXPIRED', page: 0, size: 1 }),
+            ]);
+            setTabCounts({
+                total: Number(allRes.totalElements ?? 0),
+                active: Number(activeRes.totalElements ?? 0),
+                expiringSoon: Number(expiringRes.totalElements ?? 0),
+                expired: Number(expiredRes.totalElements ?? 0),
+            });
+        } catch {
+            // Giữ nguyên số lượng cũ nếu lỗi mạng tạm thời
+        }
+    }, []);
+
     useEffect(() => {
         fetchWarranties();
     }, [fetchWarranties]);
 
-    // KPI Metrics
-    const stats = useMemo(() => {
-        const total = totalElements || warranties.length;
-        const active = warranties.filter((w) => w.status === 'ACTIVE').length;
-        const expiringSoon = warranties.filter((w) => w.status === 'EXPIRING_SOON').length;
-        const expired = warranties.filter((w) => w.status === 'EXPIRED').length;
-        return { total, active, expiringSoon, expired };
-    }, [warranties, totalElements]);
+    useEffect(() => {
+        fetchTabCounts();
+    }, [fetchTabCounts]);
+
+    // KPI Metrics (tổng thực tế từ Backend, độc lập với tab & phân trang)
+    const stats = tabCounts;
 
     // Search and filter handlers
     const handleSearch = (query: string) => {
@@ -207,6 +231,7 @@ export default function ProductWarrantyList() {
             });
             setIsExtendOpen(false);
             fetchWarranties();
+            fetchTabCounts();
         } catch (error: any) {
             addToast({
                 type: 'error',
@@ -258,6 +283,7 @@ export default function ProductWarrantyList() {
             });
             setIsIntakeOpen(false);
             fetchWarranties();
+            fetchTabCounts();
         } catch (error: any) {
             addToast({
                 type: 'error',
@@ -286,6 +312,7 @@ export default function ProductWarrantyList() {
             });
             setIsVoidOpen(false);
             fetchWarranties();
+            fetchTabCounts();
         } catch (error: any) {
             addToast({
                 type: 'error',

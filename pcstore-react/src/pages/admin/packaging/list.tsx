@@ -157,10 +157,10 @@ export default function PackagingList() {
                 statusFilter === 'READY_TO_PACK'
                     ? 'CONFIRMED'
                     : statusFilter === 'PACKING_IN_PROGRESS' ||
-                      statusFilter === 'PACKED_WAITING_HANDOVER' ||
-                      statusFilter === 'HANDED_OVER_TO_CARRIER'
-                    ? 'DELIVERING'
-                    : undefined;
+                        statusFilter === 'PACKED_WAITING_HANDOVER' ||
+                        statusFilter === 'HANDED_OVER_TO_CARRIER'
+                        ? 'DELIVERING'
+                        : undefined;
 
             try {
                 const res = await adminOrderService.getAllOrders({
@@ -288,10 +288,10 @@ export default function PackagingList() {
                 placeholder: 'Tất cả trạng thái',
                 icon: Clock,
                 options: [
-                    { label: 'Chờ đóng gói (READY_TO_PACK)', value: 'READY_TO_PACK' },
-                    { label: 'Đang đóng gói (PACKING_IN_PROGRESS)', value: 'PACKING_IN_PROGRESS' },
-                    { label: 'Đã đóng gói (PACKED_WAITING_HANDOVER)', value: 'PACKED_WAITING_HANDOVER' },
-                    { label: 'Đã bàn giao (HANDED_OVER_TO_CARRIER)', value: 'HANDED_OVER_TO_CARRIER' },
+                    { label: 'Chờ đóng gói', value: 'READY_TO_PACK' },
+                    { label: 'Đang đóng gói', value: 'PACKING_IN_PROGRESS' },
+                    { label: 'Đã đóng gói', value: 'PACKED_WAITING_HANDOVER' },
+                    { label: 'Đã bàn giao', value: 'HANDED_OVER_TO_CARRIER' },
                 ],
             },
             {
@@ -599,14 +599,14 @@ export default function PackagingList() {
         const slotList = packingSlots.length > 0
             ? packingSlots
             : targetOrder.items.map((it) => ({
-                  key: `${it.id}-${it.productId}`,
-                  orderItemId: it.id,
-                  productId: it.productId,
-                  productName: it.productName,
-                  productCode: it.productCode,
-                  unitPrice: it.unitPrice,
-                  quantity: it.quantity,
-              }));
+                key: `${it.id}-${it.productId}`,
+                orderItemId: it.id,
+                productId: it.productId,
+                productName: it.productName,
+                productCode: it.productCode,
+                unitPrice: it.unitPrice,
+                quantity: it.quantity,
+            }));
 
         let matchedItem = slotList.find((slot) =>
             fifoSuggestions.some(
@@ -669,7 +669,7 @@ export default function PackagingList() {
             } catch (err: any) {
                 toast.error(
                     err?.message ||
-                        `Không tìm thấy mã serial "${code}" trong hệ thống kho. Vui lòng kiểm tra lại!`
+                    `Không tìm thấy mã serial "${code}" trong hệ thống kho. Vui lòng kiểm tra lại!`
                 );
                 return;
             }
@@ -738,11 +738,11 @@ export default function PackagingList() {
         const slotsToValidate = packingSlots.length > 0
             ? packingSlots
             : targetOrder.items.map((it) => ({
-                  orderItemId: it.id,
-                  productId: it.productId,
-                  productName: it.productName,
-                  quantity: it.quantity,
-              }));
+                orderItemId: it.id,
+                productId: it.productId,
+                productName: it.productName,
+                quantity: it.quantity,
+            }));
         for (const slot of slotsToValidate) {
             const count = activeSerials.filter(
                 (s) => s.orderItemId === slot.orderItemId && s.productId === slot.productId
@@ -797,12 +797,12 @@ export default function PackagingList() {
             status === 'READY_TO_PACK'
                 ? 'bg-amber-500'
                 : status === 'PACKING_IN_PROGRESS'
-                ? 'bg-blue-500'
-                : status === 'PACKED_WAITING_HANDOVER'
-                ? 'bg-emerald-500'
-                : status === 'HANDED_OVER_TO_CARRIER'
-                ? 'bg-sky-500'
-                : 'bg-slate-400';
+                    ? 'bg-blue-500'
+                    : status === 'PACKED_WAITING_HANDOVER'
+                        ? 'bg-emerald-500'
+                        : status === 'HANDED_OVER_TO_CARRIER'
+                            ? 'bg-sky-500'
+                            : 'bg-slate-400';
 
         return (
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 whitespace-nowrap">
@@ -965,17 +965,17 @@ export default function PackagingList() {
                             canPack
                                 ? []
                                 : [
-                                      {
-                                          key: 'print-packing',
-                                          label: 'In phiếu đóng gói',
-                                          icon: Printer,
-                                          variant: 'primary',
-                                          onClick: () => {
-                                              setPrintRecord(rec);
-                                              setIsPrintModalOpen(true);
-                                          },
-                                      },
-                                  ]
+                                    {
+                                        key: 'print-packing',
+                                        label: 'In phiếu đóng gói',
+                                        icon: Printer,
+                                        variant: 'primary',
+                                        onClick: () => {
+                                            setPrintRecord(rec);
+                                            setIsPrintModalOpen(true);
+                                        },
+                                    },
+                                ]
                         }
                     />
                 );
@@ -1166,18 +1166,18 @@ export default function PackagingList() {
                             {(packingSlots.length > 0
                                 ? packingSlots
                                 : targetOrder.items.map((it) => ({
-                                      key: `${it.id}-${it.productId}`,
-                                      orderItemId: it.id,
-                                      productId: it.productId,
-                                      productName: it.productName,
-                                      productCode: it.productCode,
-                                      productImage:
-                                          getValidFirstImageUrl((it as any).productImage || it.productImageUrl) ||
-                                          undefined,
-                                      unitPrice: it.unitPrice,
-                                      quantity: it.quantity,
-                                      parentPcName: undefined as string | undefined,
-                                  }))
+                                    key: `${it.id}-${it.productId}`,
+                                    orderItemId: it.id,
+                                    productId: it.productId,
+                                    productName: it.productName,
+                                    productCode: it.productCode,
+                                    productImage:
+                                        getValidFirstImageUrl((it as any).productImage || it.productImageUrl) ||
+                                        undefined,
+                                    unitPrice: it.unitPrice,
+                                    quantity: it.quantity,
+                                    parentPcName: undefined as string | undefined,
+                                }))
                             ).map((prod) => {
                                 const assignedForThis = activeSerials.filter(
                                     (s) => s.orderItemId === prod.orderItemId && s.productId === prod.productId
@@ -1274,7 +1274,7 @@ export default function PackagingList() {
                                         {availableFifo.length > 0 && !isDone && (
                                             <div className="pl-12 pt-1.5 flex flex-wrap items-center gap-1.5">
                                                 <span className="text-[11px] text-slate-500 mr-1">
-                                                    {isLoadingFifo ? 'Đang tra cứu...' : 'Gợi ý FIFO:'}
+                                                    {isLoadingFifo ? 'Đang tra cứu...' : 'Gợi ý:'}
                                                 </span>
                                                 {availableFifo.slice(0, 6).map((f) => (
                                                     <button

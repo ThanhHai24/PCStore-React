@@ -209,6 +209,16 @@ export default function InvoiceList() {
         invoice?: AdminInvoice;
     } | null>(null);
 
+    // Load unfiltered tab stats (không phụ thuộc tab đang chọn, bộ lọc hay phân trang)
+    const loadTabStats = useCallback(async () => {
+        try {
+            const allRes = await adminInvoiceService.getInvoices();
+            setStats(adminInvoiceService.computeStats(allRes.invoices));
+        } catch {
+            // Giữ nguyên số lượng cũ nếu lỗi mạng tạm thời
+        }
+    }, []);
+
     // Load invoices (server-side pagination)
     const loadInvoices = useCallback(async () => {
         setLoading(true);
@@ -234,7 +244,6 @@ export default function InvoiceList() {
             });
 
             setFromBackend(res.fromBackend);
-            setStats(adminInvoiceService.computeStats(res.invoices));
             setInvoices(res.invoices);
             setTotalItems(res.totalElements);
             setTotalPages(res.totalPages);
@@ -252,6 +261,10 @@ export default function InvoiceList() {
     useEffect(() => {
         loadInvoices();
     }, [loadInvoices]);
+
+    useEffect(() => {
+        loadTabStats();
+    }, [loadTabStats]);
 
     // Server-side paginated invoices
     const paginatedInvoices = invoices;
@@ -395,6 +408,7 @@ export default function InvoiceList() {
 
         setIsCreateOpen(false);
         loadInvoices();
+        loadTabStats();
         addToast({
             type: 'success',
             title: 'Phát hành hóa đơn thành công',
@@ -438,6 +452,7 @@ export default function InvoiceList() {
         };
         setDetailInvoice(updated);
         loadInvoices();
+        loadTabStats();
         addToast({
             type: 'success',
             title: 'Đã cập nhật hóa đơn',
@@ -495,6 +510,7 @@ export default function InvoiceList() {
 
         setConfirmAction(null);
         loadInvoices();
+        loadTabStats();
     };
 
     // Copy helper
@@ -543,9 +559,9 @@ export default function InvoiceList() {
             type: 'select',
             options: [
                 { label: 'Tất cả trạng thái', value: '' },
-                { label: 'Đã thanh toán (PAID)', value: 'PAID', dotColor: 'bg-emerald-500' },
-                { label: 'Chờ thanh toán (PENDING)', value: 'PENDING', dotColor: 'bg-amber-500' },
-                { label: 'Đã hủy (CANCELED)', value: 'CANCELED', dotColor: 'bg-rose-500' },
+                { label: 'Đã thanh toán', value: 'PAID', dotColor: 'bg-emerald-500' },
+                { label: 'Chờ thanh toán', value: 'PENDING', dotColor: 'bg-amber-500' },
+                { label: 'Đã hủy', value: 'CANCELED', dotColor: 'bg-rose-500' },
             ],
         },
         {
@@ -828,7 +844,10 @@ export default function InvoiceList() {
                 <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
-                        onClick={() => loadInvoices()}
+                        onClick={() => {
+                            loadInvoices();
+                            loadTabStats();
+                        }}
                         disabled={loading}
                         className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 font-medium text-sm rounded-md border border-slate-200 transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                     >
@@ -1734,8 +1753,8 @@ export default function InvoiceList() {
                                         })
                                     }
                                     options={[
-                                        { label: 'Đã thanh toán (PAID)', value: 'PAID' },
-                                        { label: 'Chờ thanh toán (PENDING)', value: 'PENDING' },
+                                        { label: 'Đã thanh toán', value: 'PAID' },
+                                        { label: 'Chờ thanh toán', value: 'PENDING' },
                                     ]}
                                 />
                             </div>

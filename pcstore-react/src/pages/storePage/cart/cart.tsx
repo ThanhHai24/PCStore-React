@@ -1376,7 +1376,7 @@ export const Cart: React.FC = () => {
                             <div className="flex items-center justify-between">
                                 <span className="text-gray-600">Trạng thái:</span>
                                 <span className="bg-amber-100 text-amber-800 font-extrabold text-[11px] px-2 py-0.5 rounded-full border border-amber-200">
-                                    Chờ xác nhận (PENDING)
+                                    Chờ xác nhận
                                 </span>
                             </div>
                             <div className="flex items-center justify-between">

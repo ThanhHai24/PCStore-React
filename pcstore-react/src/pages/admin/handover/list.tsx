@@ -110,6 +110,15 @@ export default function HandoverList() {
     const [totalPages, setTotalPages] = useState<number>(1);
     const [returnTotalElements, setReturnTotalElements] = useState<number>(0);
     const [returnTotalPages, setReturnTotalPages] = useState<number>(1);
+    const [tabCounts, setTabCounts] = useState<{
+        waitingHandover: number;
+        handedOver: number;
+        purchaseReturn: number;
+    }>({
+        waitingHandover: 0,
+        handedOver: 0,
+        purchaseReturn: 0,
+    });
 
     // Stepper workflow toggle
     const [showWorkflowGuide, setShowWorkflowGuide] = useState(true);
@@ -143,6 +152,18 @@ export default function HandoverList() {
     const [simEventDesc, setSimEventDesc] = useState('Kiện hàng đã đến bưu cục phát Quận 1, chuẩn bị phân tuyến giao tới khách hàng.');
     const [simEventLocation, setSimEventLocation] = useState('Bưu cục phát Quận 1, TP. HCM');
     const [simEventStatus, setSimEventStatus] = useState<OrderFulfillmentStatus>('OUT_FOR_DELIVERY');
+
+    /**
+     * Tải tổng số lượng cho cả 3 tab (độc lập với tab đang mở, phân trang và bộ lọc)
+     */
+    const loadTabCounts = useCallback(async () => {
+        try {
+            const counts = await orderFulfillmentService.getHandoverTabCounts();
+            setTabCounts(counts);
+        } catch {
+            // Giữ nguyên số lượng cũ nếu lỗi mạng tạm thời
+        }
+    }, []);
 
     /**
      * Tải dữ liệu theo từng trang từ Backend (theo tab đang mở)
@@ -182,10 +203,10 @@ export default function HandoverList() {
                     statusFilter === 'HANDED_OVER_TO_CARRIER'
                         ? 'PICKED_UP'
                         : statusFilter === 'SHIPPING_IN_TRANSIT' || statusFilter === 'OUT_FOR_DELIVERY'
-                        ? 'IN_TRANSIT'
-                        : statusFilter === 'DELIVERED_SUCCESS' || statusFilter === 'COMPLETED'
-                        ? 'DELIVERED'
-                        : undefined;
+                            ? 'IN_TRANSIT'
+                            : statusFilter === 'DELIVERED_SUCCESS' || statusFilter === 'COMPLETED'
+                                ? 'DELIVERED'
+                                : undefined;
                 const pageRes = await orderFulfillmentService.getDeliveriesPage({
                     page: currentPage - 1,
                     size: pageSize,
@@ -226,15 +247,15 @@ export default function HandoverList() {
         try {
             await deliveryService.updateDeliveryStatus(delivery.id, nextStatus);
             const labelMap: Record<DeliveryStatus, string> = {
-                PICKED_UP: 'Đã lấy hàng (PICKED_UP)',
-                IN_TRANSIT: 'Đang vận chuyển (IN_TRANSIT)',
-                DELIVERED: 'Đã giao tới NCC (DELIVERED)',
-                RETURNED: 'Hoàn về kho (RETURNED)',
+                PICKED_UP: 'Đã lấy hàng',
+                IN_TRANSIT: 'Đang vận chuyển',
+                DELIVERED: 'Đã giao tới NCC',
+                RETURNED: 'Hoàn về kho',
             };
             toast.success(
                 `Đã cập nhật vận đơn ${delivery.trackingCode || `#${delivery.id}`} sang ${labelMap[nextStatus]}.`
             );
-            await loadData(true);
+            await Promise.all([loadData(true), loadTabCounts()]);
         } catch (error: unknown) {
             toast.error(
                 error instanceof Error
@@ -291,19 +312,19 @@ export default function HandoverList() {
             render: (d) => {
                 const badgeMap: Record<DeliveryStatus, { label: string; cls: string }> = {
                     PICKED_UP: {
-                        label: 'Đã lấy hàng (PICKED_UP)',
+                        label: 'Đã lấy hàng',
                         cls: 'bg-amber-50 text-amber-800 border-amber-200',
                     },
                     IN_TRANSIT: {
-                        label: 'Đang vận chuyển (IN_TRANSIT)',
+                        label: 'Đang vận chuyển',
                         cls: 'bg-blue-50 text-blue-700 border-blue-200',
                     },
                     DELIVERED: {
-                        label: 'Đã giao tới NCC (DELIVERED)',
+                        label: 'Đã giao tới NCC',
                         cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
                     },
                     RETURNED: {
-                        label: 'Hoàn về kho (RETURNED)',
+                        label: 'Hoàn về kho',
                         cls: 'bg-rose-50 text-rose-700 border-rose-200',
                     },
                 };
@@ -387,6 +408,10 @@ export default function HandoverList() {
     useEffect(() => {
         loadData();
     }, [loadData]);
+
+    useEffect(() => {
+        loadTabCounts();
+    }, [loadTabCounts]);
 
     // Lọc danh sách theo tab và các điều kiện lọc
     const filteredRecords = useMemo(() => {
@@ -486,23 +511,6 @@ export default function HandoverList() {
     // Đã phân trang từ server
     const paginatedRecords = filteredRecords;
 
-    // Thống kê nhanh
-    const stats = useMemo(() => {
-        let waitingHandover = 0;
-        let handedOver = 0;
-        let outForDelivery = 0;
-        let completed = 0;
-
-        fulfillments.forEach((r) => {
-            if (r.fulfillmentStatus === 'PACKED_WAITING_HANDOVER') waitingHandover++;
-            if (r.fulfillmentStatus === 'HANDED_OVER_TO_CARRIER' || r.fulfillmentStatus === 'SHIPPING_IN_TRANSIT') handedOver++;
-            if (r.fulfillmentStatus === 'OUT_FOR_DELIVERY') outForDelivery++;
-            if (r.fulfillmentStatus === 'COMPLETED' || r.fulfillmentStatus === 'DELIVERED_SUCCESS') completed++;
-        });
-
-        return { waitingHandover, handedOver, outForDelivery, completed };
-    }, [fulfillments]);
-
     /**
      * Mở modal bàn giao
      */
@@ -569,6 +577,7 @@ export default function HandoverList() {
             );
             setIsHandoverModalOpen(false);
             loadData();
+            loadTabCounts();
 
             // Mở modal in biên bản bàn giao
             setPrintRecord(updated);
@@ -596,11 +605,12 @@ export default function HandoverList() {
                     staffName: user?.fullName || 'Đơn vị vận chuyển',
                 });
                 toast.success(
-                    `Đã cập nhật trạng thái đơn ${trackingRecord.orderCode} thành Giao thành công & toàn bộ serial đã chuyển sang ĐÃ BÁN (SOLD)!`
+                    `Đã cập nhật trạng thái đơn ${trackingRecord.orderCode} thành Giao thành công & toàn bộ serial đã chuyển sang ĐÃ BÁN!`
                 );
                 setIsSimulateEventModalOpen(false);
                 setTrackingRecord(updated);
                 loadData();
+                loadTabCounts();
                 return;
             }
 
@@ -615,6 +625,7 @@ export default function HandoverList() {
             setIsSimulateEventModalOpen(false);
             setTrackingRecord(updated);
             loadData();
+            loadTabCounts();
         } catch (e: any) {
             toast.error(e.message || 'Lỗi khi cập nhật lộ trình ĐVVC');
         }
@@ -637,7 +648,7 @@ export default function HandoverList() {
                     </>
                 ),
                 description:
-                    'Toàn bộ các mã serial thuộc đơn hàng sẽ được cập nhật sang trạng thái ĐÃ BÁN (SOLD).',
+                    'Toàn bộ các mã serial thuộc đơn hàng sẽ được cập nhật sang trạng thái ĐÃ BÁN.',
                 confirmText: 'Xác nhận hoàn tất',
                 variant: 'info',
             },
@@ -650,9 +661,10 @@ export default function HandoverList() {
                         staffName: user?.fullName || 'Nhân viên bán hàng',
                     });
                     toast.success(
-                        `Đã hoàn tất đơn ${rec.orderCode}! Toàn bộ ${updated.assignedSerials?.length || 0} mã serial đã cập nhật sang trạng thái ĐÃ BÁN (SOLD).`
+                        `Đã hoàn tất đơn ${rec.orderCode}! Toàn bộ ${updated.assignedSerials?.length || 0} mã serial đã cập nhật sang trạng thái ĐÃ BÁN.`
                     );
                     loadData();
+                    loadTabCounts();
                     if (trackingRecord?.orderId === rec.orderId) {
                         setTrackingRecord(updated);
                     }
@@ -769,70 +781,70 @@ export default function HandoverList() {
         ...(activeTab === 'waiting_handover' && !canCreateHandover
             ? []
             : [
-                  {
-                      key: 'actions',
-                      header: 'Thao tác',
-                      align: 'right' as const,
-                      render: (rec: OrderFulfillmentRecord) => {
-                          const isWaitingHandover = rec.fulfillmentStatus === 'PACKED_WAITING_HANDOVER';
-                          return (
-                              <AdminActionDropdown
-                                  maxInline={3}
-                                  actions={[
-                                      {
-                                          key: 'handover-carrier',
-                                          label: 'Bàn giao ĐVVC',
-                                          icon: Truck,
-                                          variant: 'primary',
-                                          highlight: true,
-                                          hidden: !canCreateHandover || !isWaitingHandover,
-                                          onClick: () => handleOpenHandoverModal(rec),
-                                      },
-                                      {
-                                          key: 'confirm-delivery',
-                                          label: 'Giao thành công (Khách hàng đã nhận hàng & Hoàn tất)',
-                                          icon: CheckCircle2,
-                                          variant: 'success',
-                                          highlight: true,
-                                          hidden:
-                                              !canChangeHandoverStatus ||
-                                              isWaitingHandover ||
-                                              rec.fulfillmentStatus === 'COMPLETED',
-                                          onClick: () => handleConfirmCustomerDelivery(rec),
-                                      },
-                                      {
-                                          key: 'shipping-tracking',
-                                          label: 'Chi tiết vận chuyển',
-                                          icon: ExternalLink,
-                                          variant: 'primary',
-                                          hidden: isWaitingHandover,
-                                          onClick: () => {
-                                              setTrackingRecord(rec);
-                                              setIsTrackingModalOpen(true);
-                                          },
-                                      },
-                                  ]}
-                                  moreActions={
-                                      isWaitingHandover
-                                          ? []
-                                          : [
-                                                {
-                                                    key: 'print-handover',
-                                                    label: 'In biên bản bàn giao',
-                                                    icon: Printer,
-                                                    variant: 'primary',
-                                                    onClick: () => {
-                                                        setPrintRecord(rec);
-                                                        setIsPrintModalOpen(true);
-                                                    },
+                {
+                    key: 'actions',
+                    header: 'Thao tác',
+                    align: 'right' as const,
+                    render: (rec: OrderFulfillmentRecord) => {
+                        const isWaitingHandover = rec.fulfillmentStatus === 'PACKED_WAITING_HANDOVER';
+                        return (
+                            <AdminActionDropdown
+                                maxInline={3}
+                                actions={[
+                                    {
+                                        key: 'handover-carrier',
+                                        label: 'Bàn giao ĐVVC',
+                                        icon: Truck,
+                                        variant: 'primary',
+                                        highlight: true,
+                                        hidden: !canCreateHandover || !isWaitingHandover,
+                                        onClick: () => handleOpenHandoverModal(rec),
+                                    },
+                                    {
+                                        key: 'confirm-delivery',
+                                        label: 'Giao thành công (Khách hàng đã nhận hàng & Hoàn tất)',
+                                        icon: CheckCircle2,
+                                        variant: 'success',
+                                        highlight: true,
+                                        hidden:
+                                            !canChangeHandoverStatus ||
+                                            isWaitingHandover ||
+                                            rec.fulfillmentStatus === 'COMPLETED',
+                                        onClick: () => handleConfirmCustomerDelivery(rec),
+                                    },
+                                    {
+                                        key: 'shipping-tracking',
+                                        label: 'Chi tiết vận chuyển',
+                                        icon: ExternalLink,
+                                        variant: 'primary',
+                                        hidden: isWaitingHandover,
+                                        onClick: () => {
+                                            setTrackingRecord(rec);
+                                            setIsTrackingModalOpen(true);
+                                        },
+                                    },
+                                ]}
+                                moreActions={
+                                    isWaitingHandover
+                                        ? []
+                                        : [
+                                            {
+                                                key: 'print-handover',
+                                                label: 'In biên bản bàn giao',
+                                                icon: Printer,
+                                                variant: 'primary',
+                                                onClick: () => {
+                                                    setPrintRecord(rec);
+                                                    setIsPrintModalOpen(true);
                                                 },
-                                            ]
-                                  }
-                              />
-                          );
-                      },
-                  },
-              ]),
+                                            },
+                                        ]
+                                }
+                            />
+                        );
+                    },
+                },
+            ]),
     ];
 
     // Filter fields configuration for AdminFilter
@@ -848,9 +860,9 @@ export default function HandoverList() {
                 placeholder: 'Tất cả trạng thái',
                 icon: Clock,
                 options: [
-                    { label: 'Đã bàn giao ĐVVC (HANDED_OVER_TO_CARRIER)', value: 'HANDED_OVER_TO_CARRIER' },
-                    { label: 'Đang phát hàng (OUT_FOR_DELIVERY)', value: 'OUT_FOR_DELIVERY' },
-                    { label: 'Giao thành công & Hoàn tất (COMPLETED)', value: 'COMPLETED' },
+                    { label: 'Đã bàn giao ĐVVC', value: 'HANDED_OVER_TO_CARRIER' },
+                    { label: 'Đang phát hàng', value: 'OUT_FOR_DELIVERY' },
+                    { label: 'Giao thành công & Hoàn tất', value: 'COMPLETED' },
                 ],
             });
 
@@ -930,8 +942,6 @@ export default function HandoverList() {
         setCurrentPage(1);
     };
 
-    const handedOverTotal = stats.handedOver + stats.outForDelivery + stats.completed;
-
     return (
         <div className="space-y-5">
             {/* ======================================================== */}
@@ -943,14 +953,17 @@ export default function HandoverList() {
                         Quản lý đơn bàn giao
                     </h1>
                     <p className="mt-0.5 text-sm text-slate-500 tabular-nums">
-                        {stats.waitingHandover} chờ bàn giao · {handedOverTotal} đã bàn giao ĐVVC · {purchaseReturnDeliveries.length} vận đơn hoàn hàng NCC
+                        {tabCounts.waitingHandover} chờ bàn giao · {tabCounts.handedOver} đã bàn giao ĐVVC · {tabCounts.purchaseReturn} vận đơn hoàn hàng NCC
                     </p>
                 </div>
 
                 <div className="flex items-center gap-2">
                     <button
                         type="button"
-                        onClick={() => loadData(true)}
+                        onClick={() => {
+                            loadData(true);
+                            loadTabCounts();
+                        }}
                         disabled={isRefreshing || isLoading}
                         className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 hover:border-slate-300 transition-colors cursor-pointer disabled:opacity-50"
                     >
@@ -968,24 +981,23 @@ export default function HandoverList() {
                     type="button"
                     onClick={() => {
                         setActiveTab('waiting_handover');
+                        setSearchParams({});
                         setStatusFilter('ALL');
                         setCurrentPage(1);
                     }}
-                    className={`pb-2.5 text-sm font-medium flex items-center gap-2 border-b-2 -mb-px transition-colors cursor-pointer ${
-                        activeTab === 'waiting_handover'
-                            ? 'border-blue-600 text-blue-600'
-                            : 'border-transparent text-slate-500 hover:text-slate-900'
-                    }`}
+                    className={`pb-2.5 text-sm font-medium flex items-center gap-2 border-b-2 -mb-px transition-colors cursor-pointer ${activeTab === 'waiting_handover'
+                        ? 'border-blue-600 text-blue-600'
+                        : 'border-transparent text-slate-500 hover:text-slate-900'
+                        }`}
                 >
                     <span>Đơn chờ bàn giao</span>
                     <span
-                        className={`text-xs px-1.5 py-0.5 rounded-md font-medium tabular-nums ${
-                            activeTab === 'waiting_handover'
-                                ? 'bg-blue-50 text-blue-700'
-                                : 'bg-slate-100 text-slate-600'
-                        }`}
+                        className={`text-xs px-1.5 py-0.5 rounded-md font-medium tabular-nums ${activeTab === 'waiting_handover'
+                            ? 'bg-blue-50 text-blue-700'
+                            : 'bg-slate-100 text-slate-600'
+                            }`}
                     >
-                        {stats.waitingHandover}
+                        {tabCounts.waitingHandover}
                     </span>
                 </button>
 
@@ -997,21 +1009,19 @@ export default function HandoverList() {
                         setStatusFilter('ALL');
                         setCurrentPage(1);
                     }}
-                    className={`pb-2.5 text-sm font-medium flex items-center gap-2 border-b-2 -mb-px transition-colors cursor-pointer ${
-                        activeTab === 'handed_over'
-                            ? 'border-blue-600 text-blue-600'
-                            : 'border-transparent text-slate-500 hover:text-slate-900'
-                    }`}
+                    className={`pb-2.5 text-sm font-medium flex items-center gap-2 border-b-2 -mb-px transition-colors cursor-pointer ${activeTab === 'handed_over'
+                        ? 'border-blue-600 text-blue-600'
+                        : 'border-transparent text-slate-500 hover:text-slate-900'
+                        }`}
                 >
                     <span>Đã bàn giao</span>
                     <span
-                        className={`text-xs px-1.5 py-0.5 rounded-md font-medium tabular-nums ${
-                            activeTab === 'handed_over'
-                                ? 'bg-blue-50 text-blue-700'
-                                : 'bg-slate-100 text-slate-600'
-                        }`}
+                        className={`text-xs px-1.5 py-0.5 rounded-md font-medium tabular-nums ${activeTab === 'handed_over'
+                            ? 'bg-blue-50 text-blue-700'
+                            : 'bg-slate-100 text-slate-600'
+                            }`}
                     >
-                        {handedOverTotal}
+                        {tabCounts.handedOver}
                     </span>
                 </button>
 
@@ -1023,21 +1033,19 @@ export default function HandoverList() {
                         setStatusFilter('ALL');
                         setCurrentPage(1);
                     }}
-                    className={`pb-2.5 text-sm font-medium flex items-center gap-2 border-b-2 -mb-px transition-colors cursor-pointer ${
-                        activeTab === 'purchase_return'
-                            ? 'border-blue-600 text-blue-600'
-                            : 'border-transparent text-slate-500 hover:text-slate-900'
-                    }`}
+                    className={`pb-2.5 text-sm font-medium flex items-center gap-2 border-b-2 -mb-px transition-colors cursor-pointer ${activeTab === 'purchase_return'
+                        ? 'border-blue-600 text-blue-600'
+                        : 'border-transparent text-slate-500 hover:text-slate-900'
+                        }`}
                 >
                     <span>Hoàn hàng NCC</span>
                     <span
-                        className={`text-xs px-1.5 py-0.5 rounded-md font-medium tabular-nums ${
-                            activeTab === 'purchase_return'
-                                ? 'bg-blue-50 text-blue-700'
-                                : 'bg-slate-100 text-slate-600'
-                        }`}
+                        className={`text-xs px-1.5 py-0.5 rounded-md font-medium tabular-nums ${activeTab === 'purchase_return'
+                            ? 'bg-blue-50 text-blue-700'
+                            : 'bg-slate-100 text-slate-600'
+                            }`}
                     >
-                        {purchaseReturnDeliveries.length}
+                        {tabCounts.purchaseReturn}
                     </span>
                 </button>
             </div>
@@ -1062,10 +1070,10 @@ export default function HandoverList() {
                                 className="px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-600"
                             >
                                 <option value="ALL">Tất cả trạng thái</option>
-                                <option value="PICKED_UP">Đã lấy hàng (PICKED_UP)</option>
-                                <option value="IN_TRANSIT">Đang vận chuyển (IN_TRANSIT)</option>
-                                <option value="DELIVERED">Đã giao NCC (DELIVERED)</option>
-                                <option value="RETURNED">Hoàn về kho (RETURNED)</option>
+                                <option value="PICKED_UP">Đã lấy hàng</option>
+                                <option value="IN_TRANSIT">Đang vận chuyển</option>
+                                <option value="DELIVERED">Đã giao NCC</option>
+                                <option value="RETURNED">Hoàn về kho</option>
                             </select>
                         </div>
 
@@ -1151,7 +1159,7 @@ export default function HandoverList() {
                             handoverValidation.resetErrors();
                             setIsHandoverModalOpen(false);
                         }}
-                        onSubmit={() => {}}
+                        onSubmit={() => { }}
                         submitType="submit"
                         cancelText="Hủy"
                         submitText="Lưu"
@@ -1171,9 +1179,9 @@ export default function HandoverList() {
                                 <div className="text-slate-500 font-mono tabular-nums">{targetRecord.recipientPhone}</div>
                             </div>
                             <div>
-                                <div className="text-[11px] text-slate-500">Kiện hàng & Serial</div>
+                                <div className="text-[11px] text-slate-500">Kiện HÀNG</div>
                                 <div className="font-medium text-slate-900 tabular-nums mt-0.5">
-                                    {targetRecord.assignedSerials.length} mã serial
+                                    {targetRecord.assignedSerials.length} sản phẩm
                                 </div>
                                 <div className="text-slate-500 tabular-nums">
                                     {targetRecord.boxWeightKg || 3} kg
@@ -1247,7 +1255,7 @@ export default function HandoverList() {
                                     value={handoverStaff}
                                     onChange={(e) => setHandoverStaff(e.target.value)}
                                     className="font-medium bg-slate-50 text-slate-700"
-                                    helperText="Tự động cập nhật theo tài khoản nhân viên đang đăng nhập"
+                                    helperText=""
                                 />
                             </div>
 
@@ -1469,9 +1477,8 @@ export default function HandoverList() {
                                         <div className="flex items-start justify-between gap-3">
                                             <div className="flex items-center gap-2">
                                                 <span
-                                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                                        idx === 0 ? 'bg-blue-600' : 'bg-slate-300'
-                                                    }`}
+                                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${idx === 0 ? 'bg-blue-600' : 'bg-slate-300'
+                                                        }`}
                                                 />
                                                 <span className="font-semibold text-slate-900">{evt.statusTitle}</span>
                                             </div>
@@ -1543,9 +1550,9 @@ export default function HandoverList() {
                                 value={simEventStatus}
                                 onChange={(e) => setSimEventStatus(e.target.value as OrderFulfillmentStatus)}
                             >
-                                <option value="SHIPPING_IN_TRANSIT">Đang trung chuyển bưu cục (SHIPPING_IN_TRANSIT)</option>
-                                <option value="OUT_FOR_DELIVERY">Shipper đang phát hàng tới khách (OUT_FOR_DELIVERY)</option>
-                                <option value="DELIVERED_SUCCESS">Đã giao tới khách hàng (DELIVERED_SUCCESS)</option>
+                                <option value="SHIPPING_IN_TRANSIT">Đang trung chuyển bưu cục</option>
+                                <option value="OUT_FOR_DELIVERY">Shipper đang phát hàng tới khách</option>
+                                <option value="DELIVERED_SUCCESS">Đã giao tới khách hàng</option>
                             </AdminSelect>
                         </div>
 

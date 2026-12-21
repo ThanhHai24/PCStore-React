@@ -723,7 +723,7 @@ export default function PurchaseOrderList() {
     const handleOpenEdit = (order: PurchaseOrderItemUI, e?: React.MouseEvent) => {
         e?.stopPropagation();
         if (order.status !== 'DRAFT') {
-            toast.warning('Chỉ có thể chỉnh sửa các đơn nhập ở trạng thái Đơn nháp (DRAFT).', 'Không thể sửa');
+            toast.warning('Chỉ có thể chỉnh sửa các đơn nhập ở trạng thái Đơn nháp.', 'Không thể sửa');
             return;
         }
 
@@ -1075,7 +1075,7 @@ export default function PurchaseOrderList() {
     const handleOpenDelete = (order: PurchaseOrderItemUI, e?: React.MouseEvent) => {
         e?.stopPropagation();
         if (order.status !== 'DRAFT') {
-            toast.warning('Chỉ có thể xóa các đơn nhập ở trạng thái Đơn nháp (DRAFT).', 'Không được phép');
+            toast.warning('Chỉ có thể xóa các đơn nhập ở trạng thái Đơn nháp.', 'Không được phép');
             return;
         }
         setDeleteTargetOrder(order);
@@ -1519,10 +1519,10 @@ export default function PurchaseOrderList() {
                 placeholder: 'Tất cả trạng thái',
                 icon: Clock,
                 options: [
-                    { label: 'Đơn nháp (DRAFT)', value: 'DRAFT' },
-                    { label: 'Đã duyệt (APPROVED)', value: 'APPROVED' },
-                    { label: 'Đã nhận đủ (RECEIVED)', value: 'RECEIVED' },
-                    { label: 'Đã hủy (CANCELLED)', value: 'CANCELLED' },
+                    { label: 'Đơn nháp', value: 'DRAFT' },
+                    { label: 'Đã duyệt', value: 'APPROVED' },
+                    { label: 'Đã nhận đủ', value: 'RECEIVED' },
+                    { label: 'Đã hủy', value: 'CANCELLED' },
                 ],
             },
             {

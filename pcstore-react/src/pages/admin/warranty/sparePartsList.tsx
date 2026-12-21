@@ -116,20 +116,55 @@ export default function SparePartsList() {
         }
     }, [searchQuery, filters.status, page, pageSize, addToast]);
 
+    const [tabCounts, setTabCounts] = useState({
+        total: 0,
+        pending: 0,
+        reserved: 0,
+        installed: 0,
+        returned: 0,
+    });
+
+    const fetchTabCounts = useCallback(async () => {
+        try {
+            const [allRes, pendingRes, reservedRes, installedRes, returnedRes] = await Promise.all([
+                adminWarrantyService.getSparePartsPage({ page: 0, size: 1 }),
+                adminWarrantyService.getSparePartsPage({ status: 'PENDING', page: 0, size: 1 }),
+                adminWarrantyService.getSparePartsPage({ status: 'RESERVED', page: 0, size: 1 }),
+                adminWarrantyService.getSparePartsPage({ status: 'INSTALLED', page: 0, size: 1 }),
+                adminWarrantyService.getSparePartsPage({ status: 'RETURNED', page: 0, size: 1 }),
+            ]);
+            setTabCounts({
+                total: Number(allRes.totalElements ?? 0),
+                pending: Number(pendingRes.totalElements ?? 0),
+                reserved: Number(reservedRes.totalElements ?? 0),
+                installed: Number(installedRes.totalElements ?? 0),
+                returned: Number(returnedRes.totalElements ?? 0),
+            });
+        } catch {
+            // Giữ nguyên số lượng cũ nếu lỗi mạng tạm thời
+        }
+    }, []);
+
     useEffect(() => {
         fetchParts();
     }, [fetchParts]);
 
-    // KPI Metrics
+    useEffect(() => {
+        fetchTabCounts();
+    }, [fetchTabCounts]);
+
+    // KPI Metrics (tổng thực tế từ Backend, độc lập với tab & phân trang)
     const stats = useMemo(() => {
-        const total = totalElements || parts.length;
-        const pending = parts.filter((p) => p.status === 'PENDING' || p.status === 0).length;
-        const reserved = parts.filter((p) => p.status === 'RESERVED' || p.status === 1).length;
-        const installed = parts.filter((p) => p.status === 'INSTALLED' || p.status === 2).length;
-        const returned = parts.filter((p) => p.status === 'RETURNED' || p.status === 3).length;
         const totalCost = parts.reduce((acc, cur) => acc + (cur.totalCost || 0), 0);
-        return { total, pending, reserved, installed, returned, totalCost };
-    }, [parts, totalElements]);
+        return {
+            total: tabCounts.total,
+            pending: tabCounts.pending,
+            reserved: tabCounts.reserved,
+            installed: tabCounts.installed,
+            returned: tabCounts.returned,
+            totalCost,
+        };
+    }, [parts, tabCounts]);
 
     // Load serial data for a specific spare part
     const loadSerialModalData = useCallback(
@@ -278,6 +313,7 @@ export default function SparePartsList() {
             setIsSerialModalOpen(false);
             setSerialTargetPart(null);
             fetchParts();
+            fetchTabCounts();
         } catch (error: any) {
             addToast({
                 type: 'error',
@@ -303,7 +339,7 @@ export default function SparePartsList() {
                 title: 'Đã gỡ serial về kho',
                 message: `Serial "${entry.serialNumber}" đã được hoàn trả về trạng thái IN_STOCK.`,
             });
-            await Promise.all([loadSerialModalData(serialTargetPart), fetchParts()]);
+            await Promise.all([loadSerialModalData(serialTargetPart), fetchParts(), fetchTabCounts()]);
         } catch (error: any) {
             addToast({
                 type: 'error',
@@ -345,6 +381,7 @@ export default function SparePartsList() {
             });
             setIsStatusModalOpen(false);
             fetchParts();
+            fetchTabCounts();
         } catch (error: any) {
             addToast({
                 type: 'error',
@@ -556,11 +593,11 @@ export default function SparePartsList() {
             placeholder: 'Tất cả trạng thái',
             options: [
                 { label: 'Tất cả trạng thái', value: '' },
-                { label: 'Chờ duyệt xuất (PENDING)', value: 'PENDING' },
-                { label: 'Đang giữ kho (RESERVED)', value: 'RESERVED' },
-                { label: 'Đã lắp vào máy (INSTALLED)', value: 'INSTALLED' },
-                { label: 'Đã hoàn kho (RETURNED)', value: 'RETURNED' },
-                { label: 'Đã hủy (CANCELLED)', value: 'CANCELLED' },
+                { label: 'Chờ duyệt xuất', value: 'PENDING' },
+                { label: 'Đang giữ kho', value: 'RESERVED' },
+                { label: 'Đã lắp vào máy', value: 'INSTALLED' },
+                { label: 'Đã hoàn kho', value: 'RETURNED' },
+                { label: 'Đã hủy', value: 'CANCELLED' },
             ],
         },
     ];
@@ -770,7 +807,7 @@ export default function SparePartsList() {
                                                         type="button"
                                                         disabled={removingSerialId === entry.id}
                                                         onClick={() => handleRemoveAssignedSerial(entry)}
-                                                        title="Gỡ serial này và hoàn trả về kho (IN_STOCK)"
+                                                        title="Gỡ serial này và hoàn trả về kho"
                                                         className="text-blue-600 hover:text-rose-600 transition-colors cursor-pointer disabled:opacity-50"
                                                     >
                                                         {removingSerialId === entry.id ? (
@@ -971,11 +1008,11 @@ export default function SparePartsList() {
                                 value={newStatus}
                                 onChange={(e) => setNewStatus(e.target.value)}
                                 options={[
-                                    { label: 'Chờ duyệt xuất kho (PENDING)', value: 'PENDING' },
-                                    { label: 'Đang giữ cho ca sửa (RESERVED)', value: 'RESERVED' },
-                                    { label: 'Đã lắp ráp vào thiết bị khách (INSTALLED)', value: 'INSTALLED' },
-                                    { label: 'Hoàn trả lại kho kỹ thuật (RETURNED)', value: 'RETURNED' },
-                                    { label: 'Hủy bỏ cấp linh kiện (CANCELLED)', value: 'CANCELLED' },
+                                    { label: 'Chờ duyệt xuất kho', value: 'PENDING' },
+                                    { label: 'Đang giữ cho ca sửa', value: 'RESERVED' },
+                                    { label: 'Đã lắp ráp vào thiết bị khách', value: 'INSTALLED' },
+                                    { label: 'Hoàn trả lại kho kỹ thuật', value: 'RETURNED' },
+                                    { label: 'Hủy bỏ cấp linh kiện', value: 'CANCELLED' },
                                 ]}
                             />
                         </div>

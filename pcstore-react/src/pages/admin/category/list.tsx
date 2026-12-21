@@ -335,6 +335,8 @@ export const CategoryList: React.FC = () => {
         loadParentOptions();
     }, [loadParentOptions]);
 
+    const [categoryProductsTotal, setCategoryProductsTotal] = useState<number>(0);
+
     // Load category products when detail modal opens
     useEffect(() => {
         if (isDetailModalOpen && detailCategory) {
@@ -344,15 +346,18 @@ export const CategoryList: React.FC = () => {
                 .then((res) => {
                     const list = res?.content || [];
                     setCategoryProducts(list);
+                    setCategoryProductsTotal(Number(res?.totalElements ?? list.length));
                 })
                 .catch(() => {
                     setCategoryProducts([]);
+                    setCategoryProductsTotal(0);
                 })
                 .finally(() => {
                     setIsLoadingProducts(false);
                 });
         } else {
             setCategoryProducts([]);
+            setCategoryProductsTotal(0);
         }
     }, [isDetailModalOpen, detailCategory]);
 
@@ -822,7 +827,7 @@ export const CategoryList: React.FC = () => {
             id: 'products',
             label: 'Sản phẩm thuộc nhóm',
             icon: Package,
-            badge: categoryProducts.length,
+            badge: categoryProductsTotal,
         },
         {
             id: 'status',

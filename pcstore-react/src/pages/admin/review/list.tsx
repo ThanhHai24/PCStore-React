@@ -163,9 +163,43 @@ export const ReviewCommentList: React.FC = () => {
         }
     }, [activeTab, filterValues.productId, filterValues.rating, searchQuery, currentPage, pageSize, productInfoMap, toast]);
 
+    const [tabCounts, setTabCounts] = useState({
+        totalReviews: 0,
+        totalRootComments: 0,
+        unansweredCommentsCount: 0,
+    });
+
+    const fetchTabCounts = useCallback(async () => {
+        try {
+            const [revRes, cmtRes] = await Promise.all([
+                reviewCommentService.getAdminReviewsPage({
+                    page: 0,
+                    size: 1,
+                }),
+                reviewCommentService.getAdminCommentsPage({
+                    page: 0,
+                    size: 100,
+                }),
+            ]);
+            setTabCounts({
+                totalReviews: Number(revRes.totalElements ?? 0),
+                totalRootComments: Number(cmtRes.totalElements ?? 0),
+                unansweredCommentsCount: (cmtRes.comments || []).filter(
+                    (c) => !c.replies.some((rep) => rep.isAdminAuthor)
+                ).length,
+            });
+        } catch {
+            // Giữ nguyên số lượng cũ nếu lỗi mạng tạm thời
+        }
+    }, []);
+
     useEffect(() => {
         fetchAllData();
     }, [fetchAllData]);
+
+    useEffect(() => {
+        fetchTabCounts();
+    }, [fetchTabCounts]);
 
     // Reset page when switching tabs or filters
     useEffect(() => {
@@ -174,11 +208,9 @@ export const ReviewCommentList: React.FC = () => {
 
     // ==================== TAB COUNTERS ====================
 
-    const totalReviews = reviewsTotalElements || allReviews.length;
-    const totalRootComments = commentsTotalElements || allComments.length;
-    const unansweredCommentsCount = allComments.filter(
-        (c) => !c.replies.some((rep) => rep.isAdminAuthor)
-    ).length;
+    const totalReviews = tabCounts.totalReviews;
+    const totalRootComments = tabCounts.totalRootComments;
+    const unansweredCommentsCount = tabCounts.unansweredCommentsCount;
 
     // ==================== FILTERED LISTS ====================
 
@@ -241,6 +273,7 @@ export const ReviewCommentList: React.FC = () => {
             replyFiles.forEach((f) => URL.revokeObjectURL(f.preview));
             setReplyFiles([]);
             setReplyText('');
+            fetchTabCounts();
             toast.success('Đã gửi phản hồi QTV thành công!');
         } catch (err: any) {
             toast.error(err.message || 'Không thể gửi phản hồi.');
@@ -300,6 +333,7 @@ export const ReviewCommentList: React.FC = () => {
             setAllComments((prev) =>
                 prev.map((c) => (c.id === updatedComment.id ? updatedComment : c))
             );
+            fetchTabCounts();
             toast.success('Đã xóa phản hồi!');
         } catch (err: any) {
             toast.error(err.message || 'Không thể xóa phản hồi.');
@@ -321,6 +355,8 @@ export const ReviewCommentList: React.FC = () => {
                             )
                     )
                 );
+                setReviewsTotalElements((prev) => Math.max(0, prev - 1));
+                fetchTabCounts();
                 if (selectedReview?.id === deleteTarget.id) {
                     setSelectedReview(null);
                 }
@@ -336,6 +372,8 @@ export const ReviewCommentList: React.FC = () => {
                             )
                     )
                 );
+                setCommentsTotalElements((prev) => Math.max(0, prev - 1));
+                fetchTabCounts();
                 if (selectedComment?.id === deleteTarget.id) {
                     setSelectedComment(null);
                 }
@@ -696,7 +734,10 @@ export const ReviewCommentList: React.FC = () => {
                 <div className="flex items-center gap-2 shrink-0">
                     <button
                         type="button"
-                        onClick={fetchAllData}
+                        onClick={() => {
+                            fetchAllData();
+                            fetchTabCounts();
+                        }}
                         disabled={loading}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 font-medium text-xs rounded-md border border-slate-200 transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
                     >

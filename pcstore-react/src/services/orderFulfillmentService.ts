@@ -854,6 +854,67 @@ export const orderFulfillmentService = {
     return { items, totalElements, totalPages };
   },
 
+  /**
+   * Lấy tổng số lượng cho 3 tab trên trang Quản lý đơn bàn giao (không phụ thuộc tab đang mở hay phân trang)
+   */
+  async getHandoverTabCounts(): Promise<{
+    waitingHandover: number;
+    handedOver: number;
+    purchaseReturn: number;
+  }> {
+    const [
+      deliveringOrdersPage,
+      orderDeliveriesPage,
+      pickedUpPage,
+      inTransitPage,
+      purchaseReturnPage,
+    ] = await Promise.all([
+      adminOrderService.getAllOrders({
+        status: 'DELIVERING',
+        page: 0,
+        size: 100,
+        sort: ['createdDate,desc'],
+      }),
+      deliveryService.getDeliveries({
+        resourceType: 'ORDER',
+        page: 0,
+        size: 1,
+      }),
+      deliveryService.getDeliveries({
+        resourceType: 'ORDER',
+        status: 'PICKED_UP',
+        page: 0,
+        size: 100,
+      }),
+      deliveryService.getDeliveries({
+        resourceType: 'ORDER',
+        status: 'IN_TRANSIT',
+        page: 0,
+        size: 100,
+      }),
+      deliveryService.getDeliveries({
+        resourceType: 'PURCHASE_RETURN',
+        page: 0,
+        size: 1,
+      }),
+    ]);
+
+    const activeDeliveryOrderIds = new Set<number>([
+      ...(pickedUpPage?.content || []).map((d) => d.resourceId),
+      ...(inTransitPage?.content || []).map((d) => d.resourceId),
+    ]);
+
+    const waitingHandover = (deliveringOrdersPage?.content || []).filter(
+      (order) => !activeDeliveryOrderIds.has(order.id) && areAllItemsAssignedSerials(order)
+    ).length;
+
+    return {
+      waitingHandover,
+      handedOver: Number(orderDeliveriesPage?.totalElements ?? 0),
+      purchaseReturn: Number(purchaseReturnPage?.totalElements ?? 0),
+    };
+  },
+
   async syncFromBackendDeliveries(): Promise<OrderFulfillmentRecord[]> {
     const [deliveryPage, ordersPage] = await Promise.all([
       deliveryService.getDeliveries({ resourceType: 'ORDER', page: 0, size: 100 }),

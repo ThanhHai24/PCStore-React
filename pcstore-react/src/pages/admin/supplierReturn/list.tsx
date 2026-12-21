@@ -288,6 +288,34 @@ export default function SupplierReturnList() {
         };
     }, []);
 
+    const [tabCounts, setTabCounts] = useState({
+        ordersTotal: 0,
+        candidatesTotal: 0,
+    });
+
+    const loadTabCounts = useCallback(async () => {
+        try {
+            const [ordersRes, candidatesRes] = await Promise.all([
+                supplierReturnService
+                    .getOrdersPage({ page: 0, size: 1 })
+                    .catch(() => ({ totalElements: 0 })),
+                supplierReturnService
+                    .getPendingReturnSerials({ page: 0, size: 1, status: 'PENDING_RETURN' })
+                    .catch(() => ({ totalElements: 0 })),
+            ]);
+            setTabCounts({
+                ordersTotal: Number(ordersRes.totalElements ?? 0),
+                candidatesTotal: Number(candidatesRes.totalElements ?? 0),
+            });
+        } catch {
+            // Giữ nguyên số lượng cũ nếu lỗi mạng tạm thời
+        }
+    }, []);
+
+    useEffect(() => {
+        loadTabCounts();
+    }, [loadTabCounts]);
+
     /**
      * Tải dữ liệu theo từng trang từ Backend
      */
@@ -646,6 +674,7 @@ export default function SupplierReturnList() {
 
             // Reload data
             loadAllData();
+            loadTabCounts();
             setIsCreateModalOpen(false);
             toast.success(
                 `Khởi tạo thành công Phiếu hoàn hàng ${newOrder.code}! Trạng thái: "Chờ đóng gói hoàn hàng" đã được gửi xuống bộ phận kho.`
@@ -677,6 +706,7 @@ export default function SupplierReturnList() {
                 packedItemIds: packedSerialItemIds,
             });
             loadAllData();
+            loadTabCounts();
             if (selectedOrder && selectedOrder.id === updated.id) {
                 setSelectedOrder(updated);
             }
@@ -717,6 +747,7 @@ export default function SupplierReturnList() {
                 staffName: handoverStaffName,
             });
             loadAllData();
+            loadTabCounts();
             if (selectedOrder && selectedOrder.id === updated.id) {
                 setSelectedOrder(updated);
             }
@@ -747,6 +778,7 @@ export default function SupplierReturnList() {
                 deliveryNotes: deliveredNotes,
             });
             loadAllData();
+            loadTabCounts();
             if (selectedOrder && selectedOrder.id === updated.id) {
                 setSelectedOrder(updated);
             }
@@ -779,6 +811,7 @@ export default function SupplierReturnList() {
                 supplierFeedbackNote: completeFeedback,
             });
             loadAllData();
+            loadTabCounts();
             if (selectedOrder && selectedOrder.id === updated.id) {
                 setSelectedOrder(updated);
             }
@@ -811,12 +844,12 @@ export default function SupplierReturnList() {
                 placeholder: 'Tất cả trạng thái',
                 icon: Clock,
                 options: [
-                    { label: 'GĐ 1: Chờ đóng gói hoàn hàng (WAITING_PACK)', value: 'WAITING_PACK' },
-                    { label: 'GĐ 2: Chờ bàn giao ĐVVC (WAITING_HANDOVER)', value: 'WAITING_HANDOVER' },
-                    { label: 'GĐ 3: Đã bàn giao ĐVVC / Đang vận chuyển (HANDED_OVER)', value: 'HANDED_OVER' },
-                    { label: 'GĐ 4: Đã giao NCC / Đang đối soát (DELIVERED_SUPPLIER)', value: 'DELIVERED_SUPPLIER' },
-                    { label: 'GĐ 4: Đã hoàn hàng thành công (COMPLETED)', value: 'COMPLETED' },
-                    { label: 'Đã hủy đơn hoàn trả (CANCELLED)', value: 'CANCELLED' },
+                    { label: 'Chờ đóng gói hoàn hàng', value: 'WAITING_PACK' },
+                    { label: 'Chờ bàn giao ĐVVC', value: 'WAITING_HANDOVER' },
+                    { label: 'Đã bàn giao ĐVVC', value: 'HANDED_OVER' },
+                    { label: 'Đã giao NCC', value: 'DELIVERED_SUPPLIER' },
+                    { label: 'Đã hoàn hàng thành công', value: 'COMPLETED' },
+                    { label: 'Đã hủy đơn hoàn trả', value: 'CANCELLED' },
                 ],
             },
             {
@@ -1096,7 +1129,7 @@ export default function SupplierReturnList() {
                             },
                             {
                                 key: 'go-shipping-transit',
-                                label: 'Chuyển vận chuyển (IN_TRANSIT)',
+                                label: 'Chuyển vận chuyển',
                                 icon: Truck,
                                 variant: 'primary',
                                 highlight: true,
@@ -1280,7 +1313,10 @@ export default function SupplierReturnList() {
                 <div className="flex items-center gap-2">
                     <button
                         type="button"
-                        onClick={() => loadAllData(true)}
+                        onClick={() => {
+                            loadAllData(true);
+                            loadTabCounts();
+                        }}
                         disabled={isRefreshing || isLoading}
                         className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
                         title="Tải lại dữ liệu"
@@ -1302,15 +1338,14 @@ export default function SupplierReturnList() {
                             setActiveMainTab('orders');
                             setCurrentPage(1);
                         }}
-                        className={`flex items-center gap-2 pb-2.5 px-0.5 border-b-2 font-medium text-sm transition-colors cursor-pointer focus-visible:outline-none ${
-                            activeMainTab === 'orders'
-                                ? 'border-blue-600 text-blue-600'
-                                : 'border-transparent text-slate-500 hover:text-slate-800'
-                        }`}
+                        className={`flex items-center gap-2 pb-2.5 px-0.5 border-b-2 font-medium text-sm transition-colors cursor-pointer focus-visible:outline-none ${activeMainTab === 'orders'
+                            ? 'border-blue-600 text-blue-600'
+                            : 'border-transparent text-slate-500 hover:text-slate-800'
+                            }`}
                     >
                         <span>Phiếu hoàn hàng NCC</span>
                         <span className="text-xs px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 tabular-nums font-medium">
-                            {filteredOrders.length}
+                            {tabCounts.ordersTotal}
                         </span>
                     </button>
 
@@ -1320,16 +1355,15 @@ export default function SupplierReturnList() {
                             setActiveMainTab('defective_pool');
                             setCandidatePage(1);
                         }}
-                        className={`flex items-center gap-2 pb-2.5 px-0.5 border-b-2 font-medium text-sm transition-colors cursor-pointer focus-visible:outline-none ${
-                            activeMainTab === 'defective_pool'
-                                ? 'border-blue-600 text-blue-600'
-                                : 'border-transparent text-slate-500 hover:text-slate-800'
-                        }`}
+                        className={`flex items-center gap-2 pb-2.5 px-0.5 border-b-2 font-medium text-sm transition-colors cursor-pointer focus-visible:outline-none ${activeMainTab === 'defective_pool'
+                            ? 'border-blue-600 text-blue-600'
+                            : 'border-transparent text-slate-500 hover:text-slate-800'
+                            }`}
                     >
                         <span>Kho linh kiện lỗi chờ hoàn trả</span>
-                        {candidateTotalElements > 0 && (
+                        {tabCounts.candidatesTotal > 0 && (
                             <span className="text-xs px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 tabular-nums font-medium">
-                                {candidateTotalElements}
+                                {tabCounts.candidatesTotal}
                             </span>
                         )}
                     </button>
@@ -1353,11 +1387,10 @@ export default function SupplierReturnList() {
                                         setSelectedRoleView(role.key as any);
                                         setCurrentPage(1);
                                     }}
-                                    className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
-                                        selectedRoleView === role.key
-                                            ? 'bg-white text-slate-900 border border-slate-200'
-                                            : 'text-slate-600 hover:text-slate-900 border border-transparent'
-                                    }`}
+                                    className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${selectedRoleView === role.key
+                                        ? 'bg-white text-slate-900 border border-slate-200'
+                                        : 'text-slate-600 hover:text-slate-900 border border-transparent'
+                                        }`}
                                 >
                                     {role.label}
                                 </button>
@@ -1475,7 +1508,7 @@ export default function SupplierReturnList() {
                         data={defectiveCandidates}
                         rowKey="serialNumber"
                         loading={isLoading}
-                        emptyText="Hiện tại không có mã Serial lỗi nào ở trạng thái chờ hoàn hàng (PENDING_RETURN)."
+                        emptyText="Hiện tại không có mã Serial lỗi nào ở trạng thái chờ hoàn hàng."
                         emptyIcon={CheckCircle2}
                         currentPage={candidatePage}
                         totalPages={candidateTotalPages}
@@ -1783,7 +1816,7 @@ export default function SupplierReturnList() {
                     footer={
                         <AdminModalFooter
                             onCancel={() => setIsHandoverModalOpen(false)}
-                            onSubmit={() => {}}
+                            onSubmit={() => { }}
                             submitType="submit"
                             cancelText="Hủy"
                             submitText="Lưu"
@@ -1894,9 +1927,9 @@ export default function SupplierReturnList() {
                                 <div className="flex items-start gap-2">
                                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                                     <div>
-                                        <div className="font-semibold">Vận đơn đang ở trạng thái Đã lấy hàng (PICKED_UP)</div>
+                                        <div className="font-semibold">Vận đơn đang ở trạng thái Đã lấy hàng</div>
                                         <p className="text-[11px] text-amber-800 mt-0.5">
-                                            Theo quy trình vận chuyển, vui lòng chuyển vận đơn sang <strong>Đang vận chuyển (IN_TRANSIT)</strong> tại trang Quản lý vận chuyển trước khi xác nhận đã giao tới NCC.
+                                            Theo quy trình vận chuyển, vui lòng chuyển vận đơn sang <strong>Đang vận chuyển</strong> tại trang Quản lý vận chuyển trước khi xác nhận đã giao tới NCC.
                                         </p>
                                     </div>
                                 </div>
@@ -2053,16 +2086,16 @@ export default function SupplierReturnList() {
                                 )}
                                 {(selectedOrder.status === 'WAITING_PACK' ||
                                     selectedOrder.status === 'WAITING_HANDOVER') && (
-                                    <AdminButton
-                                        type="button"
-                                        size="sm"
-                                        variant="primary"
-                                        onClick={() => handleOpenHandoverModal(selectedOrder)}
-                                        icon={Truck}
-                                    >
-                                        Bàn giao ĐVVC
-                                    </AdminButton>
-                                )}
+                                        <AdminButton
+                                            type="button"
+                                            size="sm"
+                                            variant="primary"
+                                            onClick={() => handleOpenHandoverModal(selectedOrder)}
+                                            icon={Truck}
+                                        >
+                                            Bàn giao ĐVVC
+                                        </AdminButton>
+                                    )}
                                 {selectedOrder.status === 'HANDED_OVER' && selectedOrder.deliveryStatus === 'PICKED_UP' && (
                                     <AdminButton
                                         type="button"
@@ -2074,7 +2107,7 @@ export default function SupplierReturnList() {
                                         }}
                                         icon={Truck}
                                     >
-                                        Chuyển vận chuyển (IN_TRANSIT)
+                                        Chuyển vận chuyển
                                     </AdminButton>
                                 )}
                                 {selectedOrder.status === 'HANDED_OVER' && selectedOrder.deliveryStatus !== 'PICKED_UP' && (

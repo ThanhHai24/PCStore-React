@@ -623,8 +623,8 @@ export default function DeliveryList() {
                         {/* Cảnh báo cập nhật serial */}
                         <div className="px-3.5 py-2.5 bg-amber-50 border border-amber-200 rounded-md text-xs text-amber-900">
                             <strong>Hiệu lực hệ thống:</strong> Khi bấm xác nhận, đơn hàng sẽ chuyển sang{' '}
-                            <strong>Hoàn tất giao dịch (COMPLETED)</strong> và toàn bộ các mã serial gán vào đơn sẽ chuyển trạng thái{' '}
-                            <strong>ĐÃ BÁN (SOLD)</strong>.
+                            <strong>Hoàn tất giao dịch</strong> và toàn bộ các mã serial gán vào đơn sẽ chuyển trạng thái{' '}
+                            <strong>ĐÃ BÁN</strong>.
                         </div>
                     </div>
                 )}
@@ -788,7 +788,7 @@ export default function DeliveryList() {
                                                 <td className="px-3 py-2 text-slate-500 tabular-nums">{idx + 1}</td>
                                                 <td className="px-3 py-2 font-medium text-slate-900">{s.productName}</td>
                                                 <td className="px-3 py-2 font-mono font-medium text-slate-700 tabular-nums">{s.serialNumber}</td>
-                                                <td className="px-3 py-2 text-right text-xs font-medium text-emerald-700">ĐÃ BÁN (SOLD)</td>
+                                                <td className="px-3 py-2 text-right text-xs font-medium text-emerald-700">ĐÃ BÁN</td>
                                             </tr>
                                         ))}
                                     </tbody>

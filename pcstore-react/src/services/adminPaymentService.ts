@@ -382,10 +382,10 @@ export const adminPaymentService = {
 
         const statusLabel =
             txn.status === 'SUCCESS'
-                ? 'Đã thanh toán (SUCCESS)'
+                ? 'Đã thanh toán'
                 : txn.status === 'FAILED'
-                ? 'Thất bại / Đã hủy (FAILED)'
-                : 'Chờ thanh toán (PENDING)';
+                ? 'Thất bại / Đã hủy'
+                : 'Chờ thanh toán';
 
         const timeDisplay = txn.displayTime
             ? new Date(txn.displayTime).toLocaleString('vi-VN')

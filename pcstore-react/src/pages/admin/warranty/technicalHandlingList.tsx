@@ -300,18 +300,42 @@ export default function TechnicalHandlingList() {
         }
     }, [searchQuery, filters.status, page, pageSize, addToast]);
 
+    const [tabCounts, setTabCounts] = useState({
+        total: 0,
+        pending: 0,
+        inProgress: 0,
+        completed: 0,
+    });
+
+    const fetchTabCounts = useCallback(async () => {
+        try {
+            const [allRes, pendingRes, inProgressRes, completedRes] = await Promise.all([
+                adminWarrantyService.getAllRequests({ page: 0, size: 1 }),
+                adminWarrantyService.getAllRequests({ status: 'PENDING', page: 0, size: 1 }),
+                adminWarrantyService.getAllRequests({ status: 'IN_PROGRESS', page: 0, size: 1 }),
+                adminWarrantyService.getAllRequests({ status: 'COMPLETED', page: 0, size: 1 }),
+            ]);
+            setTabCounts({
+                total: Number(allRes.totalElements ?? 0),
+                pending: Number(pendingRes.totalElements ?? 0),
+                inProgress: Number(inProgressRes.totalElements ?? 0),
+                completed: Number(completedRes.totalElements ?? 0),
+            });
+        } catch {
+            // Giữ nguyên số lượng cũ nếu lỗi mạng tạm thời
+        }
+    }, []);
+
     useEffect(() => {
         fetchRequests();
     }, [fetchRequests]);
 
-    // KPI Metrics
-    const stats = useMemo(() => {
-        const total = totalElements || requests.length;
-        const pending = requests.filter((r) => r.status === 'PENDING' || r.status === 0).length;
-        const inProgress = requests.filter((r) => r.status === 'IN_PROGRESS' || r.status === 1).length;
-        const completed = requests.filter((r) => r.status === 'COMPLETED' || r.status === 3).length;
-        return { total, pending, inProgress, completed };
-    }, [requests, totalElements]);
+    useEffect(() => {
+        fetchTabCounts();
+    }, [fetchTabCounts]);
+
+    // KPI Metrics (tổng thực tế từ Backend, độc lập với tab & phân trang)
+    const stats = tabCounts;
 
     // Open Stage Modals
     const handleOpenAssign = (r: WarrantyRequestItem) => {
@@ -336,6 +360,7 @@ export default function TechnicalHandlingList() {
 
     const handleStageSuccess = () => {
         fetchRequests();
+        fetchTabCounts();
     };
 
     // Open Handling Modal (Stage 2: Diagnosis & Spare Parts)
@@ -488,6 +513,7 @@ export default function TechnicalHandlingList() {
             setPendingParts([]);
             setIsHandlingOpen(false);
             fetchRequests();
+            fetchTabCounts();
         } catch (error: any) {
             addToast({
                 type: 'error',

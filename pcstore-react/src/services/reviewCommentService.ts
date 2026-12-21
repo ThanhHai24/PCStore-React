@@ -283,7 +283,7 @@ async function handleApiResponse<T>(
     if (res.status === 403) {
       if (contextType === 'review') {
         throw new Error(
-          'Chỉ khách hàng đã mua sản phẩm này trong đơn hàng đã hoàn tất (COMPLETED) mới có thể gửi hoặc chỉnh sửa đánh giá.'
+          'Chỉ khách hàng đã mua sản phẩm này trong đơn hàng đã hoàn tất mới có thể gửi hoặc chỉnh sửa đánh giá.'
         );
       }
       throw new Error('Bạn không có quyền thực hiện thao tác này.');

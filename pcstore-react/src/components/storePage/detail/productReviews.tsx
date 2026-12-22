@@ -92,7 +92,6 @@ export const ProductReviews: React.FC<ProductReviewsProps> = ({ product, onStats
     const [reviewNewFiles, setReviewNewFiles] = useState<{ file: File; preview: string }[]>([]);
     const [submittingReview, setSubmittingReview] = useState<boolean>(false);
     const [reviewFormError, setReviewFormError] = useState<string | null>(null);
-    const reviewFileInputRef = useRef<HTMLInputElement>(null);
 
     // Comment Create states
     const [commentText, setCommentText] = useState<string>('');
@@ -281,31 +280,6 @@ export const ProductReviews: React.FC<ProductReviewsProps> = ({ product, onStats
         setReviewNewFiles([]);
         setReviewFormError(null);
         setShowReviewModal(true);
-    };
-
-    const handleSelectReviewImages = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const files = Array.from(e.target.files || []);
-        if (files.length === 0) return;
-
-        const totalCount = reviewExistingImages.length + reviewNewFiles.length + files.length;
-        if (totalCount > 4) {
-            setReviewFormError('Bạn chỉ có thể đính kèm tối đa 4 hình ảnh cho một đánh giá.');
-            return;
-        }
-
-        const validItems: { file: File; preview: string }[] = [];
-        for (const file of files) {
-            const check = validateImageFile(file, 32);
-            if (!check.valid) {
-                setReviewFormError(check.error || 'Tệp ảnh không hợp lệ');
-                return;
-            }
-            validItems.push({ file, preview: URL.createObjectURL(file) });
-        }
-
-        setReviewFormError(null);
-        setReviewNewFiles((prev) => [...prev, ...validItems]);
-        if (reviewFileInputRef.current) reviewFileInputRef.current.value = '';
     };
 
     const handleSubmitReview = async (e: React.FormEvent) => {

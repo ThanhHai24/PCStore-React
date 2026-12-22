@@ -34,8 +34,6 @@ import {
   SORT_OPTIONS,
   type SortOption,
   resolveCategoryFromDb,
-  productMatchesDbCategory,
-  matchesSearchKeyword,
   addRecentSearch,
   normalizeText,
   collectDescendantCategoryIds,
@@ -480,7 +478,7 @@ export const StoreProductList: React.FC = () => {
           size: 500,
         });
         if (cancelled) return;
-        let list = (res.content || []).filter((product) => {
+        const list = (res.content || []).filter((product) => {
           if (selectedBrandIds.length > 1) {
             if (!product.brandId || !selectedBrandIds.includes(product.brandId)) {
               return false;

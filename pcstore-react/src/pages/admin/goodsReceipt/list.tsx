@@ -1,33 +1,29 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
-    Ticket,
-    Plus,
-    Edit,
-    Trash2,
-    Eye,
-    CheckCircle2,
-    Clock,
-    XCircle,
-    RefreshCw,
-    Send,
-    Check,
-    Ban,
-    Printer,
-    Search,
-    Package,
-    Boxes,
-    Barcode,
-    Sparkles,
-    ShieldAlert,
-    RotateCcw,
-    Calendar,
-    CheckSquare,
-    AlertTriangle,
-    Warehouse,
-    ArrowRight,
-    FileText,
-    Save,
+  Ticket,
+  Plus,
+  Trash2,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  RefreshCw,
+  Send,
+  Check,
+  Ban,
+  Printer,
+  Search,
+  Package,
+  Barcode,
+  Sparkles,
+  ShieldAlert,
+  RotateCcw,
+  Calendar,
+  CheckSquare,
+  AlertTriangle,
+  Warehouse,
+  FileText,
+  Save,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import {
@@ -319,7 +315,7 @@ export default function GoodsReceiptList() {
     const [formCode, setFormCode] = useState<string>('');
     const [formName, setFormName] = useState<string>('');
     const [formReceivedAt, setFormReceivedAt] = useState<string>('');
-    const [formStatus, setFormStatus] = useState<GoodsReceiptStatus>('DRAFT');
+    const [, setFormStatus] = useState<GoodsReceiptStatus>('DRAFT');
     const [formItems, setFormItems] = useState<FormReceiptItem[]>([]);
     const [isLoadingPoItems, setIsLoadingPoItems] = useState<boolean>(false);
     const [editingReceiptId, setEditingReceiptId] = useState<number | null>(null);
@@ -536,7 +532,7 @@ export default function GoodsReceiptList() {
      * Quick KPI counts
      */
     const kpiStats = useMemo(() => {
-        let total = totalElements;
+        const total = totalElements;
         let confirmed = 0;
         let pending = 0;
         let draft = 0;
@@ -1087,8 +1083,8 @@ export default function GoodsReceiptList() {
             // 3. Đổi trạng thái của đơn nhập tương ứng sang ĐÃ NHẬN (RECEIVED)
             try {
                 await adminPurchaseOrderService.updateOrderStatus(scanningReceipt.purchaseOrderId, 'RECEIVED');
-            } catch (poErr: any) {
-                console.log('PO status transition info:', poErr?.message);
+            } catch {
+                // Non-blocking PO status transition
             }
 
             toast.success(`Phiếu nhập "${scanningReceipt.code}" đã hoàn thành! Đơn nhập hàng đã chuyển sang trạng thái ĐÃ NHẬN.`);
@@ -1170,8 +1166,8 @@ export default function GoodsReceiptList() {
                         statusActionTarget.receipt.purchaseOrderId,
                         'RECEIVED'
                     );
-                } catch (poErr: any) {
-                    console.log('PO status transition info:', poErr?.message);
+                } catch {
+                    // Non-blocking PO status transition
                 }
             }
 

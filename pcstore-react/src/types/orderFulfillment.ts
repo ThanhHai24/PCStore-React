@@ -1,4 +1,4 @@
-import type { OrderStatus, OrderType, OrderResponse } from './adminOrder';
+import type { OrderStatus, OrderType } from './adminOrder';
 
 /**
  * 4 Giai đoạn trong Quy trình Bán hàng theo mô tả nghiệp vụ:
@@ -22,7 +22,8 @@ export type OrderFulfillmentStatus =
   | 'SHIPPING_IN_TRANSIT'      // GĐ 4: ĐVVC ngoài đang vận chuyển (trung chuyển bưu cục)
   | 'OUT_FOR_DELIVERY'         // GĐ 4: ĐVVC ngoài đang phát hàng tới địa chỉ khách hàng
   | 'DELIVERED_SUCCESS'        // GĐ 4: Khách hàng nhận hàng, kiểm tra ngoại quan & xác nhận thành công
-  | 'COMPLETED';               // GĐ 4: Hoàn tất toàn bộ quy trình bán hàng
+  | 'COMPLETED'                // GĐ 4: Hoàn tất toàn bộ quy trình bán hàng
+  | 'DELIVERY_FAILED_RETURNED'; // GĐ 4: Giao hàng không thành công (khách không nhận), hoàn hàng về kho
 
 /**
  * Thông tin chi tiết một cá thể serial được gán vào đơn hàng theo nguyên tắc FIFO
@@ -243,6 +244,15 @@ export const FULFILLMENT_STATUS_MAP: Record<OrderFulfillmentStatus, FulfillmentS
     textColor: 'text-emerald-800',
     description: 'Giao dịch thành công, các mã serial chính thức chuyển trạng thái ĐÃ BÁN, đóng quy trình bán hàng.',
     responsibleRole: 'Quy trình hoàn tất',
+  },
+  DELIVERY_FAILED_RETURNED: {
+    stage: 4,
+    stageName: 'Giao thất bại - Hoàn kho',
+    label: 'Giao thất bại - Hoàn về kho',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200 ring-rose-500/10',
+    textColor: 'text-rose-700',
+    description: 'Giao hàng không thành công (khách không nhận hàng). Đơn hàng và toàn bộ mã serial đã được hoàn trả về kho.',
+    responsibleRole: 'Đơn vị vận chuyển & Kho',
   },
 };
 

@@ -117,9 +117,9 @@ export async function uploadImageToImgBB(
     }
 
     return result.data;
-  } catch (error: any) {
-    if (error.name === 'TypeError' && error.message.includes('fetch')) {
-      throw new Error('Không thể kết nối đến máy chủ ImgBB. Vui lòng kiểm tra lại kết nối mạng internet.');
+  } catch (error: unknown) {
+    if (error instanceof TypeError && error.message.includes('fetch')) {
+      throw new Error('Không thể kết nối đến máy chủ ImgBB. Vui lòng kiểm tra lại kết nối mạng internet.', { cause: error });
     }
     throw error;
   }

@@ -1,35 +1,29 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
-    Users,
-    UserCheck,
-    Shield,
-    Lock,
-    Unlock,
-    Plus,
-    Edit,
-    Trash2,
-    Eye,
-    CheckCircle2,
-    XCircle,
-    Save,
-    Mail,
-    Phone,
-    Key,
-    User,
-    ShieldCheck,
-    Download,
-    Calendar,
-    Clock,
-    Check,
-    Package,
-    PieChart,
-    Copy,
-    MapPin,
-    RefreshCw,
-    AlertCircle,
-    Wrench,
-    Briefcase,
+  Users,
+  UserCheck,
+  Shield,
+  Lock,
+  Unlock,
+  Plus,
+  Edit,
+  Trash2,
+  Save,
+  Mail,
+  Phone,
+  Key,
+  User,
+  ShieldCheck,
+  Download,
+  Check,
+  Package,
+  PieChart,
+  Copy,
+  MapPin,
+  RefreshCw,
+  AlertCircle,
+  Wrench,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import {
@@ -38,13 +32,12 @@ import {
     type Column,
 } from '../../../components/admin/common/table';
 import {
-    AdminModal,
-    AdminModalFooter,
-    AdminInput,
-    AdminSelect,
-    AdminButton,
-    AdminLabel,
-    type ModalTab,
+  AdminModal,
+  AdminModalFooter,
+  AdminInput,
+  AdminSelect,
+  AdminButton,
+  type ModalTab,
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
@@ -224,13 +217,13 @@ export const UserList: React.FC<UserListProps> = ({ defaultTab }) => {
     // Tab counters & overview statistics
     const [staffTotalCount, setStaffTotalCount] = useState<number>(0);
     const [customerTotalCount, setCustomerTotalCount] = useState<number>(0);
-    const [staffStats, setStaffStats] = useState({
+    const [, setStaffStats] = useState({
         total: 0,
         managers: 0,
         operational: 0,
         active: 0,
     });
-    const [customerStats, setCustomerStats] = useState({
+    const [, setCustomerStats] = useState({
         total: 0,
         active: 0,
         banned: 0,

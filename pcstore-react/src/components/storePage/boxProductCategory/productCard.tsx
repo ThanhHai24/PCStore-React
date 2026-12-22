@@ -34,34 +34,6 @@ export interface ProductCardProps {
     link?: string;
 }
 
-const extractCoreSpecs = (title: string): string[] => {
-    const specs: string[] = [];
-    const patterns: RegExp[] = [
-        /\b((?:Core\s+Ultra\s+\d|Core\s+i[3579]|Ryzen\s+[3579]|i[3579])[-\s]?\d{3,5}[A-Z0-9]*)\b/i,
-        /\b((?:RTX|GTX)\s*\d{3,4}(?:\s*(?:Ti|Super))*|RX\s*\d{4}(?:\s*XT[X]?)?)\b/i,
-        /\b(\d+\s*GB(?:\s*DDR[45])?)\b/i,
-        /\b((?:\d+\s*TB|\d{3,4}\s*GB)\s*(?:NVMe|SSD|HDD)?)\b/i,
-        /\b(\d{2}(?:\.\d)?\s*(?:inch|"))\b/i,
-        /\b(\d{2,3}\s*Hz)\b/i,
-        /\b(\d{3,4}\s*W)\b/i,
-        /\b((?:Z|B|H|X|A)\d{3}[A-Z]?)\b/,
-    ];
-
-    for (const pattern of patterns) {
-        if (specs.length >= 3) break;
-        const match = title.match(pattern);
-        if (match && match[1]) {
-            const cleaned = match[1].replace(/\s+/g, ' ').trim();
-            if (cleaned && !specs.some((s) => s.toLowerCase() === cleaned.toLowerCase())) {
-                specs.push(cleaned);
-            }
-        }
-    }
-
-    return specs.slice(0, 3);
-};
-
-
 export const ProductCard: React.FC<ProductCardProps> = ({
     id,
     slug,
@@ -72,7 +44,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     discountPercent,
     badge,
     promotion,
-    specs,
     inStock = true,
     stockQuantity,
     link,
@@ -80,7 +51,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     const { addToCart } = useCart();
     const targetLink = link && link !== "#" ? link : `/product/${slug || id || "pc-miku-ryzen7"}`;
     const effectiveInStock = inStock && (stockQuantity === undefined || stockQuantity > 0);
-    const coreSpecs = (specs && specs.length > 0 ? specs : extractCoreSpecs(title)).slice(0, 3);
 
     const handleQuickAddToCart = (e: React.MouseEvent) => {
         e.preventDefault();

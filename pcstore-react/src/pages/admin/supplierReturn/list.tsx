@@ -1,49 +1,27 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-    RotateCcw,
-    ShieldAlert,
-    AlertTriangle,
-    Package,
-    Building2,
-    Search,
-    RefreshCw,
-    Download,
-    Eye,
-    Printer,
-    CheckCircle2,
-    Clock,
-    XCircle,
-    Barcode,
-    Send,
-    Check,
-    DollarSign,
-    Calendar,
-    Phone,
-    Mail,
-    FileText,
-    Boxes,
-    ArrowRight,
-    ExternalLink,
-    Ticket,
-    Copy,
-    Tag,
-    Truck,
-    Box,
-    User,
-    UserCheck,
-    Layers,
-    FileCheck2,
-    ChevronRight,
-    Info,
-    HelpCircle,
-    CheckSquare,
-    Square,
-    AlertCircle,
-    Sparkles,
-    ShieldCheck,
-    ArrowUpRight,
-    Filter,
+  RotateCcw,
+  ShieldAlert,
+  AlertTriangle,
+  Package,
+  Building2,
+  RefreshCw,
+  Eye,
+  Printer,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  Check,
+  Calendar,
+  FileText,
+  ExternalLink,
+  Copy,
+  Tag,
+  Truck,
+  Box,
+  CheckSquare,
+  Square,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import {
@@ -61,7 +39,6 @@ import {
     AdminModalFooter,
     type ModalTab,
 } from '../../../components/admin/common/modal';
-import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
 import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import { usePermission } from '../../../hooks/usePermission';
@@ -69,11 +46,10 @@ import { PERMISSIONS, ROLES } from '../../../config/rbac';
 import { adminSupplierService } from '../../../services/adminSupplierService';
 import { supplierReturnService } from '../../../services/supplierReturnService';
 import type {
-    SupplierReturnOrder,
-    SupplierReturnStatus,
-    ReturnResolutionType,
-    SupplierReturnItem,
-    DefectiveSerialCandidate,
+  SupplierReturnOrder,
+  SupplierReturnStatus,
+  ReturnResolutionType,
+  DefectiveSerialCandidate,
 } from '../../../types/supplierReturn';
 import type { SupplierResponse } from '../../../types/adminSupplier';
 import { formatVND } from '../../../utils/format';
@@ -199,7 +175,7 @@ export default function SupplierReturnList() {
     // Phân quyền thao tác tự động theo role người dùng đăng nhập
     const canCreateReturn = hasPermission(PERMISSIONS.SUPPLIER_RETURNS_CREATE);
     const canPackOrder = isAdmin || isWarehouseStaff || hasPermission(PERMISSIONS.PACKAGING_STATUS);
-    const canHandoverCarrier = isAdmin || isWarehouseStaff || hasPermission(PERMISSIONS.HANDOVERS_CREATE);
+    const canHandoverCarrier = !isStoreManager && (isAdmin || isWarehouseStaff || hasPermission(PERMISSIONS.HANDOVERS_CREATE));
     const canUpdateHandover = isAdmin || isWarehouseStaff || hasPermission(PERMISSIONS.HANDOVERS_STATUS);
     const canConfirmDelivered = isAdmin || isStoreManager || isWarehouseStaff || hasPermission(PERMISSIONS.HANDOVERS_STATUS);
     const canCompleteReturn = isAdmin || isStoreManager || hasPermission(PERMISSIONS.SUPPLIER_RETURNS_STATUS);
@@ -259,7 +235,7 @@ export default function SupplierReturnList() {
 
     // Modal Workflow Action: Bàn giao ĐVVC (Giai đoạn 2 -> 3)
     const [isHandoverModalOpen, setIsHandoverModalOpen] = useState(false);
-    const [handoverTargetOrder, setHandoverTargetOrder] = useState<SupplierReturnOrder | null>(null);
+    const [handoverTargetOrder] = useState<SupplierReturnOrder | null>(null);
     const [handoverCarrier, setHandoverCarrier] = useState('');
     const [handoverTracking, setHandoverTracking] = useState('');
     const [handoverPhone, setHandoverPhone] = useState('0988.112.334');
@@ -280,9 +256,6 @@ export default function SupplierReturnList() {
 
     // Copy helper
     const [copiedSerial, setCopiedSerial] = useState<string | null>(null);
-
-    // Toggle quy trình nghiệp vụ stepper (mở rộng/thu gọn)
-    const [showWorkflowGuide, setShowWorkflowGuide] = useState(true);
 
     // Load suppliers metadata once
     useEffect(() => {
@@ -403,7 +376,7 @@ export default function SupplierReturnList() {
      * Thống kê KPI
      */
     const kpiStats = useMemo(() => {
-        let total = returnOrders.length;
+        const total = returnOrders.length;
         let waitingPack = 0;
         let waitingHandover = 0;
         let handedOver = 0;
@@ -503,34 +476,6 @@ export default function SupplierReturnList() {
 
     const paginatedOrders = filteredOrders;
     const totalOrderPages = orderTotalPages;
-
-    /**
-     * Lọc danh sách Serial lỗi chờ lập đơn (Tab 2)
-     */
-    const filteredCandidates = useMemo(() => {
-        return defectiveCandidates.filter((c) => {
-            const q = candidateSearchQuery.trim().toLowerCase();
-            const matchSearch =
-                !q ||
-                c.serialNumber.toLowerCase().includes(q) ||
-                c.productName.toLowerCase().includes(q) ||
-                c.productCode.toLowerCase().includes(q) ||
-                (c.goodsReceiptCode && c.goodsReceiptCode.toLowerCase().includes(q)) ||
-                (c.defectReason && c.defectReason.toLowerCase().includes(q));
-
-            const matchSupplier =
-                candidateSupplierFilter === 'ALL' || String(c.supplierId) === String(candidateSupplierFilter);
-
-            return matchSearch && matchSupplier;
-        });
-    }, [defectiveCandidates, candidateSearchQuery, candidateSupplierFilter]);
-
-    const paginatedCandidates = useMemo(() => {
-        const start = (candidatePage - 1) * candidatePageSize;
-        return filteredCandidates.slice(start, start + candidatePageSize);
-    }, [filteredCandidates, candidatePage, candidatePageSize]);
-
-    const totalCandidatePages = Math.max(1, Math.ceil(filteredCandidates.length / candidatePageSize));
 
     const createFormRef = useRef<HTMLFormElement>(null);
     const handoverFormRef = useRef<HTMLFormElement>(null);
@@ -714,20 +659,6 @@ export default function SupplierReturnList() {
         } catch (err: any) {
             toast.error(err?.message || 'Lỗi khi xác nhận đóng gói.');
         }
-    };
-
-    /**
-     * GIAI ĐOẠN 2 -> 3: Bàn giao cho ĐVVC
-     */
-    const handleOpenHandoverModal = (order: SupplierReturnOrder) => {
-        setHandoverTargetOrder(order);
-        setHandoverCarrier('');
-        setHandoverTracking('');
-        setHandoverPhone('0988.112.334');
-        setHandoverStaffName('Lê Kho Vận (Thủ kho)');
-        setHandoverNotes('Bàn giao kiện hàng và chứng từ xuất hoàn trả có chữ ký hai bên.');
-        handoverValidation.resetErrors();
-        setIsHandoverModalOpen(true);
     };
 
     const handleConfirmHandover = async (e?: React.FormEvent) => {

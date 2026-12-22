@@ -1,33 +1,25 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { sanitizeHtml } from '../../../utils/sanitize';
 import {
     Package,
     Plus,
     Edit,
     Trash2,
-    Eye,
     EyeOff,
     CheckCircle2,
-    XCircle,
     Download,
     Calendar,
     Check,
     Upload,
     Copy,
     RefreshCw,
-    DollarSign,
     FileText,
     Image as ImageIcon,
-    Tag,
     Cpu,
-    Loader2,
     Layers,
     Laptop,
     AlertCircle,
-    ChevronDown,
-    Search,
-    X,
-    Star
+    Star,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import {
@@ -40,7 +32,6 @@ import {
     AdminInput,
     AdminSelect,
     AdminButton,
-    AdminLabel,
     AdminModalFooter,
     CategoryMultiSelect,
     type ModalTab,
@@ -62,6 +53,7 @@ import {
     mergeSpecsWithTemplate,
     cleanEmptySpecsForSaving,
 } from '../../../config/specTemplates';
+import { parseImageUrls } from '../../../utils/image';
 import { formatVND } from '../../../utils/format';
 
 export interface ProductImageItem {
@@ -226,11 +218,10 @@ function ProductMediaTab({
                         const file = e.dataTransfer.files?.[0];
                         if (file) onAvatarFileSelect(file);
                     }}
-                    className={`rounded-md border border-dashed px-3 py-3 text-center transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 ${
-                        isAvatarDragOver
+                    className={`rounded-md border border-dashed px-3 py-3 text-center transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 ${isAvatarDragOver
                             ? 'border-blue-600 bg-blue-50/50'
                             : 'border-slate-300 bg-white hover:border-blue-500 hover:bg-slate-50/60'
-                    }`}
+                        }`}
                 >
                     <Upload className="w-4 h-4 text-slate-500 mx-auto mb-1" />
                     <p className="text-xs text-slate-700">
@@ -267,9 +258,8 @@ function ProductMediaTab({
                     <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
                         Bộ sưu tập ảnh sản phẩm
                         <span
-                            className={`text-xs font-medium tabular-nums ${
-                                isGalleryFull ? 'text-amber-700' : 'text-slate-500'
-                            }`}
+                            className={`text-xs font-medium tabular-nums ${isGalleryFull ? 'text-amber-700' : 'text-slate-500'
+                                }`}
                         >
                             ({gallery.length}/10)
                         </span>
@@ -303,11 +293,10 @@ function ProductMediaTab({
                                 onAddGalleryFiles(e.dataTransfer.files);
                             }
                         }}
-                        className={`rounded-md border border-dashed px-4 py-4 text-center transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 ${
-                            isGalleryDragOver
+                        className={`rounded-md border border-dashed px-4 py-4 text-center transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-600 ${isGalleryDragOver
                                 ? 'border-blue-600 bg-blue-50/50'
                                 : 'border-slate-300 bg-white hover:border-blue-500 hover:bg-slate-50/60'
-                        }`}
+                            }`}
                     >
                         <Upload className="w-5 h-5 text-slate-500 mx-auto mb-1.5" />
                         <p className="text-xs text-slate-700">
@@ -608,13 +597,7 @@ export default function ProductList() {
                     categoryNames[0] ||
                     (resolvedPrimaryCatId ? `Danh mục #${resolvedPrimaryCatId}` : 'Chưa phân loại');
 
-                const rawImageUrl = p.imageUrl?.trim() || '';
-                const splitUrls = rawImageUrl
-                    ? rawImageUrl
-                        .split(';')
-                        .map((u) => u.trim())
-                        .filter(Boolean)
-                    : [];
+                const splitUrls = parseImageUrls(p.imageUrl);
 
                 const avatarImage = splitUrls[0] || DEFAULT_PRODUCT_IMAGE;
                 const galleryImages = splitUrls.slice(1);
@@ -827,16 +810,16 @@ export default function ProductList() {
             setSelectedProduct((prev) =>
                 prev && prev.numericId === fresh.id
                     ? {
-                          ...prev,
-                          name: fresh.name,
-                          code: fresh.code,
-                          slug: fresh.slug,
-                          price: fresh.price ?? prev.price,
-                          description: fresh.description || '',
-                          specification: fresh.specification || '',
-                          status: fresh.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE',
-                          productType: (fresh.productType as ProductType) || prev.productType,
-                      }
+                        ...prev,
+                        name: fresh.name,
+                        code: fresh.code,
+                        slug: fresh.slug,
+                        price: fresh.price ?? prev.price,
+                        description: fresh.description || '',
+                        specification: fresh.specification || '',
+                        status: fresh.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE',
+                        productType: (fresh.productType as ProductType) || prev.productType,
+                    }
                     : prev
             );
         } catch {
@@ -1538,7 +1521,7 @@ export default function ProductList() {
                 footer={
                     <AdminModalFooter
                         onCancel={() => setIsAddModalOpen(false)}
-                        onSubmit={() => {}}
+                        onSubmit={() => { }}
                         submitType="submit"
                         cancelText="Hủy"
                         isSubmitting={isSubmitting || isUploadingProductImage}
@@ -1764,7 +1747,7 @@ export default function ProductList() {
                     footer={
                         <AdminModalFooter
                             onCancel={() => setIsEditModalOpen(false)}
-                            onSubmit={() => {}}
+                            onSubmit={() => { }}
                             submitType="submit"
                             cancelText="Hủy"
                             isSubmitting={isSubmitting || isUploadingProductImage}

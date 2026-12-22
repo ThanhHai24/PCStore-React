@@ -1,30 +1,20 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
+import { usePermission } from '../../../hooks/usePermission';
+import { ROLES } from '../../../config/rbac';
 import {
-    ClipboardList,
-    Plus,
-    Search,
-    RefreshCw,
-    Download,
-    Eye,
-    Printer,
-    CheckCircle2,
-    Clock,
-    XCircle,
-    Barcode,
-    Phone,
-    User,
-    Wrench,
-    FileText,
-    Copy,
-    Check,
-    AlertCircle,
-    Calendar,
-    ArrowRight,
-    Tag,
-    Loader2,
-    X,
+  ClipboardList,
+  Plus,
+  Search,
+  RefreshCw,
+  Download,
+  Printer,
+  Wrench,
+  Copy,
+  Check,
+  Loader2,
+  X,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import {
@@ -54,6 +44,8 @@ import { formatDateTime } from '../../../utils/date';
 export default function WarrantyRequestList() {
     const navigate = useNavigate();
     const { addToast } = useToast();
+    const { isRole } = usePermission();
+    const isSalesStaff = isRole(ROLES.SALES_STAFF);
 
     // Data State
     const [loading, setLoading] = useState<boolean>(true);
@@ -518,6 +510,7 @@ export default function WarrantyRequestList() {
                             description: 'Mở trang kỹ thuật viên chẩn đoán & sửa chữa',
                             icon: Wrench,
                             variant: 'warning',
+                            hidden: isSalesStaff,
                             onClick: () => navigate('/admin/warranty/technical-handling'),
                         },
                         {

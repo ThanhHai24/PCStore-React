@@ -55,6 +55,7 @@ import {
 import { uploadImage, validateImageFile } from '../../../services/imgbbService';
 import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import { formatVND } from '../../../utils/format';
+import { getFirstImageUrl, parseImageUrls } from '../../../utils/image';
 
 export interface ProductImageItem {
     id: string;
@@ -149,7 +150,7 @@ export const getComponentImagesWithCatalog = (
                 }
             }
             if (img && typeof img === 'string') {
-                const clean = img.split(';')[0].trim();
+                const clean = getFirstImageUrl(img);
                 if (clean && !seenImages.has(clean) && !clean.startsWith('blob:')) {
                     seenImages.add(clean);
                     list.push({
@@ -709,13 +710,7 @@ export default function PCConfigList() {
                         categoryNames[0] ||
                         (resolvedPrimaryCatId ? `Danh mục #${resolvedPrimaryCatId}` : 'PC Đồng bộ');
 
-                    const rawImageUrl = p.imageUrl?.trim() || '';
-                    const splitUrls = rawImageUrl
-                        ? rawImageUrl
-                            .split(';')
-                            .map((u) => u.trim())
-                            .filter(Boolean)
-                        : [];
+                    const splitUrls = parseImageUrls(p.imageUrl);
 
                     const avatarImage = splitUrls[0] || DEFAULT_PRODUCT_IMAGE;
                     const galleryImages = splitUrls.slice(1);
@@ -1041,7 +1036,7 @@ export default function PCConfigList() {
     // Callback khi chọn linh kiện trong tab Specs (load ảnh linh kiện)
     const handleComponentSelectedInSpecs = (slotKey: string, product: any, isEdit: boolean) => {
         const rawImg = product.image || product.imageUrl || '';
-        const cleanImg = rawImg ? rawImg.split(';')[0].trim() : '';
+        const cleanImg = getFirstImageUrl(rawImg) || '';
         if (!cleanImg) return;
 
         if (isEdit) {

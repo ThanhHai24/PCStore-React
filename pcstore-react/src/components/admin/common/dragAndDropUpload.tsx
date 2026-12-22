@@ -63,7 +63,7 @@ export const DragAndDropUpload: React.FC<DragAndDropUploadProps> = ({
 }) => {
     const rootRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const [isOver, setIsOver] = useState(false);
+    const [, setIsOver] = useState(false);
     const dragDepth = useRef(0);
     const [fileList, setFileList] = useState<UploadFileItem[]>([]);
 
@@ -107,18 +107,14 @@ export const DragAndDropUpload: React.FC<DragAndDropUploadProps> = ({
             if (onUpload) {
                 let uploadCompleted = false;
                 let uploadFailed = false;
-                let uploadedUrl = '';
-                let failError: any = null;
 
                 onUpload(item.file)
                     .then((url) => {
                         uploadCompleted = true;
-                        uploadedUrl = url;
                         onSuccess?.(item.file, url);
                     })
                     .catch((err) => {
                         uploadFailed = true;
-                        failError = err;
                         onError?.(item.file, err);
                     });
 

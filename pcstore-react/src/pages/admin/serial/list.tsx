@@ -2,25 +2,24 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom';
 import { escapeHtml } from '../../../utils/sanitize';
 import {
-    Barcode,
-    RefreshCw,
-    Package,
-    Ticket,
-    CheckCircle2,
-    AlertTriangle,
-    Warehouse,
-    RotateCcw,
-    Send,
-    CheckSquare,
-    Sparkles,
-    Eye,
-    Printer,
-    Copy,
-    Check,
-    Clock,
-    ShieldAlert,
-    Zap,
-    X,
+  Barcode,
+  RefreshCw,
+  Package,
+  Ticket,
+  CheckCircle2,
+  AlertTriangle,
+  Warehouse,
+  RotateCcw,
+  Send,
+  CheckSquare,
+  Sparkles,
+  Eye,
+  Printer,
+  Copy,
+  Check,
+  Clock,
+  ShieldAlert,
+  Zap,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import {
@@ -29,12 +28,11 @@ import {
     type Column,
 } from '../../../components/admin/common/table';
 import {
-    AdminModal,
-    AdminInput,
-    AdminButton,
-    AdminLabel,
-    AdminModalFooter,
-    type ModalTab,
+  AdminModal,
+  AdminInput,
+  AdminButton,
+  AdminModalFooter,
+  type ModalTab,
 } from '../../../components/admin/common/modal';
 import { useToast } from '../../../components/admin/common/toast';
 import { adminGoodsReceiptService } from '../../../services/adminGoodsReceiptService';
@@ -710,7 +708,7 @@ export default function ProductSerialList() {
 
             setScannedResult(resultUI);
             toast.success(`Đã tra cứu thành công từ hệ thống: ${resultUI.serialNumber}`);
-        } catch (err: any) {
+        } catch {
             toast.error(`Không tìm thấy mã Serial "${query}" trong hệ thống!`);
             setScannedResult(null);
         } finally {

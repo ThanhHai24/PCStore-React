@@ -1,23 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Autoplay, Navigation, Pagination } from 'swiper/modules';
 import {
-    ChevronLeft,
-    ChevronRight,
-    Cpu,
-    Gamepad2,
-    Monitor,
-    Briefcase,
-    Sparkles,
-    Tv,
-    CircuitBoard,
-    MemoryStick,
-    HardDrive,
-    Laptop,
-    Loader2,
-    AlertCircle,
-    RefreshCw
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import DealProduct from '../../../components/storePage/dealProduct/dealProduct';
 import BoxProductCategory, { type TabItem } from '../../../components/storePage/boxProductCategory/boxProductCategory';

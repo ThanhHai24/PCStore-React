@@ -1,34 +1,17 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-    Truck,
-    Package,
-    Barcode,
-    Search,
-    RefreshCw,
-    Printer,
-    CheckCircle2,
-    Clock,
-    AlertTriangle,
-    ArrowRight,
-    Copy,
-    Tag,
-    User,
-    Phone,
-    MapPin,
-    Calendar,
-    Sparkles,
-    Eye,
-    QrCode,
-    FileText,
-    ShieldCheck,
-    ChevronRight,
-    ExternalLink,
-    Send,
-    Radio,
-    DollarSign,
-    Box,
-    Check,
+  Truck,
+  RefreshCw,
+  Printer,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  AlertTriangle,
+  Tag,
+  MapPin,
+  Calendar,
+  ExternalLink,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import { AdminTable, AdminActionDropdown, type Column } from '../../../components/admin/common/table';
@@ -55,11 +38,7 @@ import {
     type DeliveryResponse,
     type DeliveryStatus,
 } from '../../../services/deliveryService';
-import type {
-    OrderFulfillmentRecord,
-    OrderFulfillmentStatus,
-    CarrierHandoverInfo,
-} from '../../../types/orderFulfillment';
+import type { OrderFulfillmentRecord, OrderFulfillmentStatus } from '../../../types/orderFulfillment';
 import type { SupplierReturnOrder } from '../../../types/supplierReturn';
 import {
     FULFILLMENT_STATUS_MAP,
@@ -122,8 +101,8 @@ export default function HandoverList() {
     const [pageSize, setPageSize] = useState<number>(10);
     const [totalElements, setTotalElements] = useState<number>(0);
     const [totalPages, setTotalPages] = useState<number>(1);
-    const [returnTotalElements, setReturnTotalElements] = useState<number>(0);
-    const [returnTotalPages, setReturnTotalPages] = useState<number>(1);
+    const [, setReturnTotalElements] = useState<number>(0);
+    const [, setReturnTotalPages] = useState<number>(1);
     const [tabCounts, setTabCounts] = useState<{
         waitingHandover: number;
         handedOver: number;
@@ -133,9 +112,6 @@ export default function HandoverList() {
         handedOver: 0,
         purchaseReturn: 0,
     });
-
-    // Stepper workflow toggle
-    const [showWorkflowGuide, setShowWorkflowGuide] = useState(true);
 
     // Modal Bàn giao ĐVVC (Giai đoạn 3 Bước 5)
     const [isHandoverModalOpen, setIsHandoverModalOpen] = useState(false);
@@ -265,7 +241,9 @@ export default function HandoverList() {
                             ? 'IN_TRANSIT'
                             : statusFilter === 'DELIVERED_SUCCESS' || statusFilter === 'COMPLETED'
                                 ? 'DELIVERED'
-                                : undefined;
+                                : statusFilter === 'DELIVERY_FAILED_RETURNED'
+                                    ? 'RETURNED'
+                                    : undefined;
                 const pageRes = await orderFulfillmentService.getDeliveriesPage({
                     page: currentPage - 1,
                     size: pageSize,
@@ -620,7 +598,8 @@ export default function HandoverList() {
                     r.fulfillmentStatus === 'SHIPPING_IN_TRANSIT' ||
                     r.fulfillmentStatus === 'OUT_FOR_DELIVERY' ||
                     r.fulfillmentStatus === 'DELIVERED_SUCCESS' ||
-                    r.fulfillmentStatus === 'COMPLETED';
+                    r.fulfillmentStatus === 'COMPLETED' ||
+                    r.fulfillmentStatus === 'DELIVERY_FAILED_RETURNED';
 
                 if (!isHandedOverStage) return false;
 
@@ -870,6 +849,46 @@ export default function HandoverList() {
         );
     };
 
+    const handleFailCustomerDelivery = (rec: OrderFulfillmentRecord) => {
+        confirm(
+            {
+                title: 'Xác nhận giao hàng không thành công',
+                message: (
+                    <>
+                        Xác nhận đơn hàng{' '}
+                        <span className="font-mono font-medium text-slate-900">{rec.orderCode}</span>{' '}
+                        giao tới khách hàng{' '}
+                        <span className="font-medium text-slate-900">{rec.recipientName}</span>{' '}
+                        không thành công và hoàn hàng về kho?
+                    </>
+                ),
+                description:
+                    'Vận đơn sẽ chuyển sang trạng thái Hoàn về kho, đơn hàng chuyển sang Đã trả hàng và toàn bộ mã serial thuộc đơn sẽ tự động hoàn lại tồn kho (IN_STOCK).',
+                confirmText: 'Xác nhận giao thất bại',
+                variant: 'danger',
+            },
+            async () => {
+                try {
+                    const updated = await orderFulfillmentService.markCustomerDeliveryFailed(rec.orderId, {
+                        customerName: rec.recipientName,
+                        reason: 'Giao hàng không thành công (khách không nhận hàng). Đã hoàn hàng về kho.',
+                        staffName: user?.fullName || 'Nhân viên kho / bán hàng',
+                    });
+                    toast.success(
+                        `Đã ghi nhận giao thất bại cho đơn ${rec.orderCode} và hoàn trả toàn bộ serial về kho (IN_STOCK).`
+                    );
+                    loadData();
+                    loadTabCounts();
+                    if (trackingRecord?.orderId === rec.orderId) {
+                        setTrackingRecord(updated);
+                    }
+                } catch (e: any) {
+                    toast.error(e.message || 'Lỗi khi cập nhật giao hàng không thành công');
+                }
+            }
+        );
+    };
+
     // Status dot indicator (restrained border-first style, no saturated pill clutter)
     const renderFulfillmentStatusIndicator = (status: OrderFulfillmentStatus) => {
         const conf = FULFILLMENT_STATUS_MAP[status];
@@ -880,6 +899,8 @@ export default function HandoverList() {
             dotClass = 'bg-blue-600';
         } else if (status === 'DELIVERED_SUCCESS' || status === 'COMPLETED') {
             dotClass = 'bg-emerald-600';
+        } else if (status === 'DELIVERY_FAILED_RETURNED' || status === 'OUT_OF_STOCK_CANCELLED') {
+            dotClass = 'bg-rose-500';
         }
 
         return (
@@ -982,6 +1003,10 @@ export default function HandoverList() {
                     align: 'right' as const,
                     render: (rec: OrderFulfillmentRecord) => {
                         const isWaitingHandover = rec.fulfillmentStatus === 'PACKED_WAITING_HANDOVER';
+                        const isTerminalDelivery =
+                            rec.fulfillmentStatus === 'COMPLETED' ||
+                            rec.fulfillmentStatus === 'DELIVERY_FAILED_RETURNED' ||
+                            rec.fulfillmentStatus === 'OUT_OF_STOCK_CANCELLED';
                         return (
                             <AdminActionDropdown
                                 maxInline={3}
@@ -1004,8 +1029,20 @@ export default function HandoverList() {
                                         hidden:
                                             !canChangeHandoverStatus ||
                                             isWaitingHandover ||
-                                            rec.fulfillmentStatus === 'COMPLETED',
+                                            isTerminalDelivery,
                                         onClick: () => handleConfirmCustomerDelivery(rec),
+                                    },
+                                    {
+                                        key: 'fail-delivery',
+                                        label: 'Giao hàng không thành công (Hoàn hàng về kho)',
+                                        icon: XCircle,
+                                        variant: 'danger',
+                                        highlight: true,
+                                        hidden:
+                                            !canChangeHandoverStatus ||
+                                            isWaitingHandover ||
+                                            isTerminalDelivery,
+                                        onClick: () => handleFailCustomerDelivery(rec),
                                     },
                                     {
                                         key: 'shipping-tracking',
@@ -1103,6 +1140,7 @@ export default function HandoverList() {
                     { label: 'Đã bàn giao ĐVVC', value: 'HANDED_OVER_TO_CARRIER' },
                     { label: 'Đang phát hàng', value: 'OUT_FOR_DELIVERY' },
                     { label: 'Giao thành công & Hoàn tất', value: 'COMPLETED' },
+                    { label: 'Giao thất bại - Hoàn về kho', value: 'DELIVERY_FAILED_RETURNED' },
                 ],
             });
 
@@ -1454,7 +1492,7 @@ export default function HandoverList() {
                                 >
                                     {POPULAR_LOGISTICS_CARRIERS.map((c) => (
                                         <option key={c.name} value={c.name}>
-                                            {c.name} ({c.speed} - Hotline: {c.hotline})
+                                            {c.name} ({c.estimatedHours} - Hotline: {c.hotline})
                                         </option>
                                     ))}
                                 </AdminSelect>
@@ -1849,15 +1887,27 @@ export default function HandoverList() {
                             >
                                 Đóng
                             </AdminButton>
-                            {canChangeHandoverStatus && trackingRecord.fulfillmentStatus !== 'COMPLETED' && (
-                                <AdminButton
-                                    type="button"
-                                    variant="primary"
-                                    onClick={() => handleConfirmCustomerDelivery(trackingRecord)}
-                                >
-                                    Hoàn tất đơn hàng
-                                </AdminButton>
-                            )}
+                            {canChangeHandoverStatus &&
+                                trackingRecord.fulfillmentStatus !== 'COMPLETED' &&
+                                trackingRecord.fulfillmentStatus !== 'DELIVERY_FAILED_RETURNED' &&
+                                trackingRecord.fulfillmentStatus !== 'OUT_OF_STOCK_CANCELLED' && (
+                                    <>
+                                        <AdminButton
+                                            type="button"
+                                            variant="danger"
+                                            onClick={() => handleFailCustomerDelivery(trackingRecord)}
+                                        >
+                                            Giao hàng không thành công
+                                        </AdminButton>
+                                        <AdminButton
+                                            type="button"
+                                            variant="primary"
+                                            onClick={() => handleConfirmCustomerDelivery(trackingRecord)}
+                                        >
+                                            Hoàn tất đơn hàng
+                                        </AdminButton>
+                                    </>
+                                )}
                         </AdminModalFooter>
                     }
                 >

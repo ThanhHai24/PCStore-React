@@ -47,7 +47,7 @@ export interface SupplierReturnHistoryLog {
   actorRole: 'QUẢN LÝ CỬA HÀNG' | 'NHÂN VIÊN KHO' | 'ĐƠN VỊ VẬN CHUYỂN' | 'NHÀ CUNG CẤP';
   timestamp: string;
   note?: string;
-  meta?: Record<string, any>;
+  meta?: Record<string, unknown>;
 }
 
 /**

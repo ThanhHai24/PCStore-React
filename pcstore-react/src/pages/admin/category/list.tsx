@@ -1,24 +1,19 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-    FolderTree,
-    Plus,
-    Edit,
-    Trash2,
-    Eye,
-    EyeOff,
-    CheckCircle2,
-    Download,
-    Calendar,
-    Check,
-    Package,
-    Camera,
-    Copy,
-    Sparkles,
-    Globe,
-    Layers,
-    RefreshCw,
-    AlertCircle,
-    Loader2
+  FolderTree,
+  Plus,
+  Edit,
+  Eye,
+  EyeOff,
+  Download,
+  Check,
+  Package,
+  Copy,
+  Sparkles,
+  Layers,
+  RefreshCw,
+  AlertCircle,
+  Loader2,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import {
@@ -256,8 +251,6 @@ export const CategoryList: React.FC = () => {
     // Image upload refs
     const imageInputRef = useRef<HTMLInputElement>(null);
     const editImageInputRef = useRef<HTMLInputElement>(null);
-    const [isDraggingImage, setIsDraggingImage] = useState(false);
-    const [isDraggingEditImage, setIsDraggingEditImage] = useState(false);
 
     // Load Categories from Backend API
     const loadCategories = useCallback(async (isSilent = false) => {
@@ -487,108 +480,6 @@ export const CategoryList: React.FC = () => {
         } finally {
             setIsDeleting(false);
         }
-    };
-
-    // Image Upload Handlers (Add Modal)
-    const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            if (!file.type.startsWith('image/')) {
-                toast.error('Vui lòng chọn một tệp hình ảnh hợp lệ (PNG, JPG, WEBP, GIF)', 'Tệp không hợp lệ');
-                return;
-            }
-            if (file.size > 5 * 1024 * 1024) {
-                toast.error('Kích thước ảnh tối đa là 5MB', 'Ảnh quá lớn');
-                return;
-            }
-            const reader = new FileReader();
-            reader.onload = (event) => {
-                setFormData((prev) => ({ ...prev, image: event.target?.result as string }));
-                toast.success('Đã chọn hình ảnh danh mục thành công!', 'Ảnh hợp lệ');
-            };
-            reader.readAsDataURL(file);
-        }
-    };
-
-    const handleDropImage = (e: React.DragEvent) => {
-        e.preventDefault();
-        setIsDraggingImage(false);
-        const file = e.dataTransfer.files?.[0];
-        if (file) {
-            if (!file.type.startsWith('image/')) {
-                toast.error('Vui lòng kéo thả tệp hình ảnh hợp lệ', 'Tệp không hợp lệ');
-                return;
-            }
-            if (file.size > 5 * 1024 * 1024) {
-                toast.error('Kích thước ảnh tối đa là 5MB', 'Ảnh quá lớn');
-                return;
-            }
-            const reader = new FileReader();
-            reader.onload = (event) => {
-                setFormData((prev) => ({ ...prev, image: event.target?.result as string }));
-                toast.success('Đã tải hình ảnh danh mục lên thành công!', 'Ảnh hợp lệ');
-            };
-            reader.readAsDataURL(file);
-        }
-    };
-
-    const handleRemoveImage = () => {
-        setFormData((prev) => ({ ...prev, image: '' }));
-        if (imageInputRef.current) {
-            imageInputRef.current.value = '';
-        }
-        toast.info('Đã xóa hình ảnh danh mục.', 'Xóa ảnh');
-    };
-
-    // Image Upload Handlers (Edit Modal)
-    const handleEditImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            if (!file.type.startsWith('image/')) {
-                toast.error('Vui lòng chọn một tệp hình ảnh hợp lệ (PNG, JPG, WEBP, GIF)', 'Tệp không hợp lệ');
-                return;
-            }
-            if (file.size > 5 * 1024 * 1024) {
-                toast.error('Kích thước ảnh tối đa là 5MB', 'Ảnh quá lớn');
-                return;
-            }
-            const reader = new FileReader();
-            reader.onload = (event) => {
-                setEditFormData((prev) => ({ ...prev, image: event.target?.result as string }));
-                toast.success('Đã cập nhật hình ảnh danh mục thành công!', 'Ảnh hợp lệ');
-            };
-            reader.readAsDataURL(file);
-        }
-    };
-
-    const handleDropEditImage = (e: React.DragEvent) => {
-        e.preventDefault();
-        setIsDraggingEditImage(false);
-        const file = e.dataTransfer.files?.[0];
-        if (file) {
-            if (!file.type.startsWith('image/')) {
-                toast.error('Vui lòng kéo thả tệp hình ảnh hợp lệ', 'Tệp không hợp lệ');
-                return;
-            }
-            if (file.size > 5 * 1024 * 1024) {
-                toast.error('Kích thước ảnh tối đa là 5MB', 'Ảnh quá lớn');
-                return;
-            }
-            const reader = new FileReader();
-            reader.onload = (event) => {
-                setEditFormData((prev) => ({ ...prev, image: event.target?.result as string }));
-                toast.success('Đã cập nhật hình ảnh danh mục thành công!', 'Ảnh hợp lệ');
-            };
-            reader.readAsDataURL(file);
-        }
-    };
-
-    const handleRemoveEditImage = () => {
-        setEditFormData((prev) => ({ ...prev, image: '' }));
-        if (editImageInputRef.current) {
-            editImageInputRef.current.value = '';
-        }
-        toast.info('Đã xóa hình ảnh danh mục.', 'Xóa ảnh');
     };
 
     // Submit Add Category via Real API

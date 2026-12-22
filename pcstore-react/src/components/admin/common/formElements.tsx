@@ -438,7 +438,7 @@ export const AdminButton = forwardRef<HTMLButtonElement, AdminButtonProps>(
         const effectiveLoading = isLoading || Boolean(loading);
 
         // Variant Styles
-        let variantClasses = '';
+        let variantClasses: string;
         switch (variant) {
             case 'secondary':
             case 'cancel':
@@ -465,7 +465,7 @@ export const AdminButton = forwardRef<HTMLButtonElement, AdminButtonProps>(
         }
 
         // Size Styles
-        let sizeClasses = '';
+        let sizeClasses: string;
         if (variant === 'ghost') {
             sizeClasses = size === 'sm' ? 'text-[11px] px-1.5 py-0.5 rounded-md' : 'text-xs px-2 py-1 rounded-md';
         } else {

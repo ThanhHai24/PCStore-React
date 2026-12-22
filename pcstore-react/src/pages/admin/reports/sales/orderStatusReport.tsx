@@ -24,7 +24,7 @@ import {
     Cell,
 } from 'recharts';
 import { DataTable, type Column } from '../../../../components/admin/common/table';
-import { AdminModal, AdminModalFooter, AdminButton } from '../../../../components/admin/common/modal';
+import { AdminModal, AdminModalFooter } from '../../../../components/admin/common/modal';
 import { useToast } from '../../../../components/admin/common/toast';
 import { SelectDropdown } from '../../../../components/admin/common/selectDropdown';
 import { adminAnalyticsService } from '../../../../services/adminAnalyticsService';
@@ -84,9 +84,9 @@ export default function OrderStatusReportPage() {
     const [selectedOrderDetail, setSelectedOrderDetail] = useState<OrderStatusRecord | null>(null);
 
     // Live Backend Orders & Analytics States
-    const [backendStatusDistribution, setBackendStatusDistribution] = useState<OrderStatusDistributionDto[] | null>(null);
+    const [, setBackendStatusDistribution] = useState<OrderStatusDistributionDto[] | null>(null);
     const [backendOrders, setBackendOrders] = useState<OrderStatusRecord[] | null>(null);
-    const [isApiLoading, setIsApiLoading] = useState<boolean>(false);
+    const [, setIsApiLoading] = useState<boolean>(false);
 
     useEffect(() => {
         let isMounted = true;
@@ -107,7 +107,7 @@ export default function OrderStatusReportPage() {
                         setBackendStatusDistribution(distRes.value);
                     }
                     if (ordersRes.status === 'fulfilled' && ordersRes.value?.content && ordersRes.value.content.length > 0) {
-                        let allContent = [...ordersRes.value.content];
+                        const allContent = [...ordersRes.value.content];
                         const totalPages = Math.min(ordersRes.value.totalPages || 1, 5);
                         if (totalPages > 1) {
                             const extraPages = await Promise.all(
@@ -430,10 +430,10 @@ export default function OrderStatusReportPage() {
         >();
 
         filteredRecords.forEach((rec) => {
-            let groupKey = '';
-            let name = '';
-            let subLabel = '';
-            let sortKey = '';
+            let groupKey: string;
+            let name: string;
+            let subLabel: string;
+            let sortKey: string;
 
             if (activeTableTab === 'SUMMARY_BY_DATE') {
                 const [y, m, d] = rec.orderDate.split('-');

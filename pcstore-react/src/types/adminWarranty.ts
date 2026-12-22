@@ -243,7 +243,7 @@ export interface WarrantyTimelineEvent {
   actor: string;
   type: 'SALE' | 'WARRANTY_ACTIVE' | 'INTAKE' | 'INSPECTION' | 'PARTS' | 'REPAIR' | 'COMPLETE' | 'REJECT';
   badgeColor?: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface WarrantyHistoryRecord {

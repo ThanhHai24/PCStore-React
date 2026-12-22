@@ -365,7 +365,7 @@ function generateDeterministicOrderStatusRecords(): OrderStatusRecord[] {
 
             // Phân bổ trạng thái: các ngày gần đây (tháng 10-11/2026) có nhiều đơn đang xử lý/đóng gói/đang giao hơn
             const roll = nextRand();
-            let status: DetailedOrderStatus = 'DELIVERED';
+            let status: DetailedOrderStatus;
 
             if (isRecentMonth) {
                 if (roll < 0.54) status = 'DELIVERED';

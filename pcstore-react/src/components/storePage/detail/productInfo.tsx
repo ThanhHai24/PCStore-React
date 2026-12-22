@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Star, Eye, MessageSquare, ShoppingBag, Plus, Minus, Scale, ShoppingCart, Heart } from 'lucide-react';
 import type { Product } from '../../../types/product';
@@ -19,25 +19,6 @@ export const ProductInfo: React.FC<ProductInfoProps> = ({ product }) => {
     const favorited = isFavorite(product.id);
 
     const maxStock = product.stockQuantity ?? 0;
-
-    // Live countdown timer state
-    const [timeLeft, setTimeLeft] = useState({
-        hours: product.flashSale?.hours || 23,
-        minutes: product.flashSale?.minutes || 33,
-        seconds: product.flashSale?.seconds || 46,
-    });
-
-    useEffect(() => {
-        const timer = setInterval(() => {
-            setTimeLeft((prev) => {
-                if (prev.seconds > 0) return { ...prev, seconds: prev.seconds - 1 };
-                if (prev.minutes > 0) return { ...prev, minutes: 59, seconds: 59 };
-                if (prev.hours > 0) return { hours: prev.hours - 1, minutes: 59, seconds: 59 };
-                return prev;
-            });
-        }, 1000);
-        return () => clearInterval(timer);
-    }, []);
 
     const handleDecreaseQuantity = () => {
         if (quantity > 1) setQuantity(quantity - 1);

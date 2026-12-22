@@ -1,31 +1,17 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import {
-    ShieldCheck,
-    Barcode,
-    Search,
-    RefreshCw,
-    Download,
-    Eye,
-    Plus,
-    Calendar,
-    Clock,
-    AlertTriangle,
-    CheckCircle2,
-    XCircle,
-    User,
-    Phone,
-    ShoppingCart,
-    Copy,
-    Check,
-    ExternalLink,
-    Wrench,
-    FileText,
-    History,
-    Sparkles,
-    ChevronLeft,
-    ChevronRight,
+  ShieldCheck,
+  Barcode,
+  RefreshCw,
+  Download,
+  Calendar,
+  XCircle,
+  Copy,
+  Check,
+  Wrench,
+  History,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import {

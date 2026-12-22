@@ -8,10 +8,19 @@ import type {
   User,
 } from '../types/auth';
 
+export interface JwtPayload {
+  sub?: string;
+  uid?: number | string;
+  exp?: number;
+  iat?: number;
+  role?: string;
+  [key: string]: unknown;
+}
+
 /**
  * Decode JWT token payload safely
  */
-export function parseJwt(token: string): Record<string, any> | null {
+export function parseJwt(token: string): JwtPayload | null {
   try {
     const base64Url = token.split('.')[1];
     if (!base64Url) return null;

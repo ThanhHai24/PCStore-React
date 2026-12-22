@@ -235,14 +235,18 @@ async function fetchReadApi(url: string): Promise<Response> {
 /**
  * Trích xuất mảng dữ liệu linh hoạt từ nhiều cấu trúc response (PageResponse, mảng trực tiếp, data wrapper)
  */
-function extractContentArray<T>(data: any): T[] {
+function extractContentArray<T>(data: unknown): T[] {
   if (!data) return [];
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data.content)) return data.content;
-  if (Array.isArray(data.data)) return data.data;
-  if (data.data && Array.isArray(data.data.content)) return data.data.content;
-  if (Array.isArray(data.items)) return data.items;
-  if (Array.isArray(data.results)) return data.results;
+  if (Array.isArray(data)) return data as T[];
+  if (typeof data !== 'object') return [];
+  const obj = data as Record<string, unknown>;
+  if (Array.isArray(obj.content)) return obj.content as T[];
+  if (Array.isArray(obj.data)) return obj.data as T[];
+  if (obj.data && typeof obj.data === 'object' && Array.isArray((obj.data as Record<string, unknown>).content)) {
+    return (obj.data as Record<string, unknown>).content as T[];
+  }
+  if (Array.isArray(obj.items)) return obj.items as T[];
+  if (Array.isArray(obj.results)) return obj.results as T[];
   return [];
 }
 
@@ -605,8 +609,9 @@ export const reviewCommentService = {
         const preloaded = inlineRepliesMap.get(String(rootDto.id)) || [];
         preloaded.forEach((r) => replyDtoMap.set(String(r.id), r));
 
-        const nestedReplies = Array.isArray((rootDto as any).replies)
-          ? ((rootDto as any).replies as CommentResponse[])
+        const rootWithReplies = rootDto as CommentResponse & { replies?: CommentResponse[] };
+        const nestedReplies = Array.isArray(rootWithReplies.replies)
+          ? rootWithReplies.replies
           : [];
         nestedReplies.forEach((r) => {
           if (r && r.id != null) replyDtoMap.set(String(r.id), r);
@@ -831,7 +836,7 @@ export const reviewCommentService = {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
     });
-    const data = await handleApiResponse<any>(res, 'review');
+    const data = await handleApiResponse<PageResponseReviewResponse>(res, 'review');
     const content: ReviewResponse[] = extractContentArray<ReviewResponse>(data);
 
     const reviews = content.map((dto) => {
@@ -865,14 +870,14 @@ export const reviewCommentService = {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
     });
-    const data = await handleApiResponse<any>(res, 'comment');
+    const data = await handleApiResponse<PageResponseCommentResponse>(res, 'comment');
     const content: CommentResponse[] = extractContentArray<CommentResponse>(data);
 
     // Fetch direct replies ONLY for the root comments on the current page
     const comments = await Promise.all(
       content.map(async (dto) => {
         const info = params.productMap?.get(String(dto.productId));
-        let replies: CommentReply[] = [];
+        let replies: CommentItem[] = [];
         try {
           const repRes = await fetchReadApi(
             `${API_ENDPOINTS.PRODUCTS.COMMENTS(dto.productId)}?parentId=${dto.id}&page=0&size=50`
@@ -882,7 +887,7 @@ export const reviewCommentService = {
             const repList: CommentResponse[] = extractContentArray<CommentResponse>(repData);
             replies = repList
               .filter((r) => !r.isDeleted)
-              .map((r) => mapCommentResponseToReply(r));
+              .map((r) => mapCommentResponseToItem(r, [], info));
           }
         } catch {
           // ignore reply fetch error
@@ -908,11 +913,15 @@ export const reviewCommentService = {
         page: 0,
         size: 100,
       });
-      const completedOrders = extractContentArray<any>(ordersPage);
+      const completedOrders = extractContentArray<{
+        id?: number | string;
+        status?: string;
+        items?: Array<{ productId?: number | string }>;
+      }>(ordersPage);
       for (const order of completedOrders) {
         if (order.status && order.status !== 'COMPLETED') continue;
         if (Array.isArray(order.items) && order.items.length > 0) {
-          if (order.items.some((item: any) => String(item.productId) === String(productId))) {
+          if (order.items.some((item) => String(item.productId) === String(productId))) {
             return true;
           }
         } else if (order.id != null) {

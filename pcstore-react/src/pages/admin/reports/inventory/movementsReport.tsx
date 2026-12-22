@@ -32,8 +32,8 @@ export default function InventoryMovementsReportPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [procurementTrends, setProcurementTrends] = useState<TimeSeriesPointDto[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierPerformanceDto[]>([]);
-  const [qualityChecks, setQualityChecks] = useState<ReceiptQualityDto[]>([]);
-  const [receiptStatuses, setReceiptStatuses] = useState<OrderStatusDistributionDto[]>([]);
+  const [, setQualityChecks] = useState<ReceiptQualityDto[]>([]);
+  const [, setReceiptStatuses] = useState<OrderStatusDistributionDto[]>([]);
 
   const loadMovementsData = useCallback(async () => {
     setLoading(true);

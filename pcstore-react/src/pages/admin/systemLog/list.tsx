@@ -1,23 +1,22 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-    FileText,
-    Activity,
-    AlertTriangle,
-    RefreshCw,
-    Download,
-    Trash2,
-    Copy,
-    Layers,
-    ChevronRight,
-    ChevronLeft,
-    Plus,
-    BarChart3,
-    Check,
-    Code2,
-    Calendar,
-    SlidersHorizontal,
-    RotateCcw,
-    X,
+  Activity,
+  AlertTriangle,
+  RefreshCw,
+  Download,
+  Trash2,
+  Copy,
+  Layers,
+  ChevronRight,
+  ChevronLeft,
+  Plus,
+  BarChart3,
+  Check,
+  Code2,
+  Calendar,
+  SlidersHorizontal,
+  RotateCcw,
+  X,
 } from 'lucide-react';
 import {
     ResponsiveContainer,
@@ -488,7 +487,7 @@ export default function SystemLogList() {
 
     // Restrained Action Badge (1px border, rounded-md, subtle tone)
     const renderActionBadge = (action: SystemLogAction) => {
-        let badgeStyle = 'bg-slate-50 text-slate-700 border-slate-200';
+        let badgeStyle: string;
 
         switch (action) {
             case 'CREATE':

@@ -7,32 +7,25 @@ import {
   Plus,
   Trash2,
   Check,
-  X,
-  ExternalLink,
   RefreshCw,
-  HardDrive,
   ShieldCheck,
   Code,
-  Sliders,
-  DollarSign,
   Package,
-  Sparkles,
   Edit2,
   ListFilter,
-  Loader2
+  Loader2,
 } from 'lucide-react';
 import type { ProductType } from '../../types/adminProduct';
 import type { CategoryResponse } from '../../types/adminCategory';
+import { getFirstImageUrl } from '../../utils/image';
 import {
   PC_STANDARD_PARTS,
   LAPTOP_STANDARD_FIELDS,
   COMPONENT_SPEC_TEMPLATES,
-  detectComponentTemplate,
-  detectProductTypeFromCategory,
   getSpecTemplateForCategory,
   mergeSpecsWithTemplate,
   type SpecItemData,
-  type ComponentTemplate
+  type ComponentTemplate,
 } from '../../config/specTemplates';
 import { adminProductService } from '../../services/adminProductService';
 import {
@@ -244,7 +237,7 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
               continue;
             }
             const rawImg = item.productImage || item.imageUrl || item.image || '';
-            const cleanImg = typeof rawImg === 'string' ? rawImg.split(';')[0].trim() : undefined;
+            const cleanImg = typeof rawImg === 'string' ? getFirstImageUrl(rawImg) : undefined;
             const itemKey = String(item.key || item.name || 'Thông số');
             const itemVal = String(item.value ?? item.name ?? item.val ?? '');
 
@@ -522,7 +515,7 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
   const getProductImageForItem = useCallback(
     (item: SpecItemData): string | undefined => {
       if (item.productImage) {
-        const clean = item.productImage.split(';')[0].trim();
+        const clean = getFirstImageUrl(item.productImage);
         if (clean) return clean;
       }
       if (item.productId && availableProducts && availableProducts.length > 0) {
@@ -531,7 +524,7 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
         );
         if (matched) {
           const raw = matched.image || matched.imageUrl || '';
-          const clean = raw.split(';')[0].trim();
+          const clean = getFirstImageUrl(raw);
           if (clean) return clean;
         }
       }
@@ -548,7 +541,7 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
 
     const normalizeProduct = (p: any) => {
       const rawImg = p.image || p.imageUrl || '';
-      const cleanImg = rawImg.split(';')[0].trim();
+      const cleanImg = getFirstImageUrl(rawImg) || '';
       const catIds: number[] = Array.isArray(p.categoryIds)
         ? p.categoryIds.map(Number).filter((id: number) => !Number.isNaN(id) && id > 0)
         : [];
@@ -623,7 +616,7 @@ export const DynamicSpecForm: React.FC<DynamicSpecFormProps> = ({
   const handleSelectProductForSlot = (slotKey: string, product: any, defaultWarranty = '36 Tháng') => {
     const existingIdx = items.findIndex((i) => i.key.toUpperCase() === slotKey.toUpperCase());
     const rawImg = product.image || product.imageUrl || '';
-    const cleanImg = rawImg.split(';')[0].trim() || undefined;
+    const cleanImg = getFirstImageUrl(rawImg);
 
     const newItem: SpecItemData = {
       key: slotKey,

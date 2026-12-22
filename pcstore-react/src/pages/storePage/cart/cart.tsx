@@ -340,11 +340,10 @@ export const Cart: React.FC = () => {
                 const detailMsg = invalidItems
                     .map(
                         (it) =>
-                            `• ${it.product.title}: ${
-                                it.availabilityMessage ||
-                                (typeof it.product.stockQuantity === 'number' && it.product.stockQuantity > 0
-                                    ? `Kho chỉ còn ${it.product.stockQuantity} sản phẩm khả dụng`
-                                    : 'Sản phẩm hiện đã hết hàng hoặc ngừng kinh doanh')
+                            `• ${it.product.title}: ${it.availabilityMessage ||
+                            (typeof it.product.stockQuantity === 'number' && it.product.stockQuantity > 0
+                                ? `Kho chỉ còn ${it.product.stockQuantity} sản phẩm khả dụng`
+                                : 'Sản phẩm hiện đã hết hàng hoặc ngừng kinh doanh')
                             }`
                     )
                     .join('\n');
@@ -712,61 +711,6 @@ export const Cart: React.FC = () => {
                         })}
                     </div>
 
-                    {/* VOUCHER / MÃ GIẢM GIÁ Box */}
-                    <div className="bg-white rounded-2xl p-4 sm:p-5 border border-gray-200 shadow-sm space-y-3">
-                        <div className="flex items-center space-x-2 text-xs font-bold text-gray-800">
-                            <Tag className="w-4 h-4 text-amber-500" />
-                            <span>MÃ GIẢM GIÁ / KHUYẾN MÃI</span>
-                        </div>
-
-                        {appliedVoucher ? (
-                            <div className="flex items-center justify-between p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs">
-                                <div className="flex items-center space-x-2">
-                                    <span className="font-extrabold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
-                                        {appliedVoucher.code}
-                                    </span>
-                                    <span className="text-emerald-700 font-medium">
-                                        {appliedVoucher.description} (-{formatVND(appliedVoucher.discountAmount)})
-                                    </span>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={handleRemoveVoucher}
-                                    className="text-emerald-700 hover:text-red-600 font-bold p-1 cursor-pointer"
-                                    title="Gỡ mã giảm giá"
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
-                            </div>
-                        ) : (
-                            <div className="flex items-center space-x-2">
-                                <input
-                                    type="text"
-                                    placeholder="Nhập mã voucher (vd: PCSTORE10, GIAM100K, FREESHIP)..."
-                                    value={voucherInput}
-                                    onChange={(e) => setVoucherInput(e.target.value)}
-                                    className="flex-1 border border-gray-300 rounded-lg p-2.5 text-xs outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 uppercase"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={handleApplyVoucher}
-                                    className="bg-gray-900 hover:bg-gray-800 text-white font-bold text-xs py-2.5 px-4 rounded-lg transition-colors cursor-pointer"
-                                >
-                                    Áp dụng
-                                </button>
-                            </div>
-                        )}
-
-                        {voucherMessage && (
-                            <p
-                                className={`text-[11px] font-medium ${voucherMessage.type === 'success' ? 'text-emerald-600' : 'text-red-600'
-                                    }`}
-                            >
-                                {voucherMessage.text}
-                            </p>
-                        )}
-                    </div>
-
                     {/* THÔNG TIN GIAO HÀNG Form Box */}
                     <div className="bg-white rounded-2xl p-5 border border-gray-200 space-y-4 shadow-sm">
                         <div className="flex items-center justify-between border-b border-gray-100 pb-2">
@@ -888,8 +832,7 @@ export const Cart: React.FC = () => {
                                         disabled={isLoadingProvinces}
                                         className={getFieldControlClass(
                                             Boolean(checkoutValidation.errors.city),
-                                            `cursor-pointer disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed ${
-                                                selectedProvinceCode ? 'text-slate-900' : 'text-slate-400'
+                                            `cursor-pointer disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed ${selectedProvinceCode ? 'text-slate-900' : 'text-slate-400'
                                             }`
                                         )}
                                     >
@@ -925,8 +868,7 @@ export const Cart: React.FC = () => {
                                         disabled={isLoadingWards || !selectedProvinceCode || wards.length === 0}
                                         className={getFieldControlClass(
                                             Boolean(checkoutValidation.errors.ward),
-                                            `cursor-pointer disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed ${
-                                                customerInfo.ward ? 'text-slate-900' : 'text-slate-400'
+                                            `cursor-pointer disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed ${customerInfo.ward ? 'text-slate-900' : 'text-slate-400'
                                             }`
                                         )}
                                     >

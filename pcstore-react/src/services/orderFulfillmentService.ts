@@ -124,9 +124,14 @@ function deriveFulfillmentStatusFromOrder(order: OrderResponse): {
         stage: 4,
         stageName: 'GĐ 4: Hoàn tất quy trình bán hàng',
       };
+    case 'RETURNED':
+      return {
+        fulfillmentStatus: 'DELIVERY_FAILED_RETURNED',
+        stage: 4,
+        stageName: 'GĐ 4: Giao thất bại - Hoàn về kho',
+      };
     case 'CANCELLED':
     case 'REJECTED':
-    case 'RETURNED':
       return {
         fulfillmentStatus: 'OUT_OF_STOCK_CANCELLED',
         stage: 2,
@@ -759,7 +764,7 @@ export const orderFulfillmentService = {
     const mapDeliveryStatus = (st: DeliveryStatus): OrderFulfillmentStatus => {
       if (st === 'DELIVERED') return 'COMPLETED';
       if (st === 'IN_TRANSIT') return 'SHIPPING_IN_TRANSIT';
-      if (st === 'RETURNED') return 'OUT_OF_STOCK_CANCELLED';
+      if (st === 'RETURNED') return 'DELIVERY_FAILED_RETURNED';
       return 'HANDED_OVER_TO_CARRIER';
     };
 
@@ -778,9 +783,16 @@ export const orderFulfillmentService = {
         stageName:
           mappedStatus === 'COMPLETED'
             ? 'GĐ 4: Hoàn tất quy trình bán hàng'
-            : 'GĐ 4: Vận chuyển (ĐVVC ngoài)',
+            : mappedStatus === 'DELIVERY_FAILED_RETURNED'
+              ? 'GĐ 4: Giao thất bại - Hoàn về kho'
+              : 'GĐ 4: Vận chuyển (ĐVVC ngoài)',
         fulfillmentStatus: mappedStatus,
-        backendStatus: deliv.status === 'DELIVERED' ? 'COMPLETED' : baseRec.backendStatus,
+        backendStatus:
+          deliv.status === 'DELIVERED'
+            ? 'COMPLETED'
+            : deliv.status === 'RETURNED'
+              ? 'RETURNED'
+              : baseRec.backendStatus,
         carrierInfo: {
           ...(baseRec.carrierInfo || {
             carrierName: deliv.carrierName || 'ĐVVC ngoài',
@@ -941,7 +953,7 @@ export const orderFulfillmentService = {
     const mapDeliveryStatus = (st: DeliveryStatus): OrderFulfillmentStatus => {
       if (st === 'DELIVERED') return 'COMPLETED';
       if (st === 'IN_TRANSIT') return 'SHIPPING_IN_TRANSIT';
-      if (st === 'RETURNED') return 'OUT_OF_STOCK_CANCELLED';
+      if (st === 'RETURNED') return 'DELIVERY_FAILED_RETURNED';
       return 'HANDED_OVER_TO_CARRIER';
     };
 
@@ -960,9 +972,16 @@ export const orderFulfillmentService = {
         stageName:
           mappedStatus === 'COMPLETED'
             ? 'GĐ 4: Hoàn tất quy trình bán hàng'
-            : 'GĐ 4: Vận chuyển (ĐVVC ngoài)',
+            : mappedStatus === 'DELIVERY_FAILED_RETURNED'
+              ? 'GĐ 4: Giao thất bại - Hoàn về kho'
+              : 'GĐ 4: Vận chuyển (ĐVVC ngoài)',
         fulfillmentStatus: mappedStatus,
-        backendStatus: deliv.status === 'DELIVERED' ? 'COMPLETED' : rec.backendStatus,
+        backendStatus:
+          deliv.status === 'DELIVERED'
+            ? 'COMPLETED'
+            : deliv.status === 'RETURNED'
+              ? 'RETURNED'
+              : rec.backendStatus,
         carrierInfo: {
           ...(rec.carrierInfo || {
             carrierName: deliv.carrierName || 'ĐVVC ngoài',
@@ -1032,7 +1051,8 @@ export const orderFulfillmentService = {
         : event.fulfillmentStatus === 'DELIVERED_SUCCESS' ||
           event.fulfillmentStatus === 'COMPLETED'
         ? 'DELIVERED'
-        : event.fulfillmentStatus === 'OUT_OF_STOCK_CANCELLED'
+        : event.fulfillmentStatus === 'OUT_OF_STOCK_CANCELLED' ||
+          event.fulfillmentStatus === 'DELIVERY_FAILED_RETURNED'
         ? 'RETURNED'
         : null;
 
@@ -1140,6 +1160,61 @@ export const orderFulfillmentService = {
       completedAt: now,
       completedStaffName: payload.staffName || 'Khách hàng & Bán hàng',
       assignedSerials: record.assignedSerials.map((s) => ({ ...s, status: 'SOLD' })),
+      carrierTimeline: updatedTimeline,
+    };
+
+    fulfillmentCache.set(orderId, updatedRecord);
+    return updatedRecord;
+  },
+
+  /**
+   * GIAI ĐOẠN 4 - NHÁNH THẤT BẠI: Giao hàng không thành công (khách không nhận hàng)
+   * Chuyển vận đơn sang RETURNED -> BE tự động chuyển đơn sang RETURNED và hoàn toàn bộ serial về IN_STOCK
+   */
+  async markCustomerDeliveryFailed(
+    orderId: number,
+    payload: {
+      customerName: string;
+      reason?: string;
+      staffName?: string;
+    }
+  ): Promise<OrderFulfillmentRecord> {
+    const existingDelivery = await deliveryService.getDeliveryByResource('ORDER', orderId);
+    if (existingDelivery) {
+      await transitionDeliveryToTarget(existingDelivery, 'RETURNED');
+    } else {
+      await adminOrderService.updateOrderStatus(orderId, 'RETURNED');
+    }
+
+    let record = fulfillmentCache.get(orderId);
+    if (!record) {
+      const order = await adminOrderService.getOrderById(orderId);
+      record = this.ensureFulfillmentRecord(order);
+    }
+
+    const now = new Date().toISOString();
+    const updatedTimeline: CarrierTrackingEvent[] = [
+      ...record.carrierTimeline,
+      {
+        id: `evt-${orderId}-${Date.now()}-fail`,
+        timestamp: now,
+        statusTitle: 'Giao hàng không thành công - Hoàn hàng về kho',
+        description:
+          payload.reason ||
+          `Giao hàng tới ${payload.customerName} không thành công. Đã chuyển vận đơn sang hoàn kho và thu hồi toàn bộ serial về trạng thái IN_STOCK.`,
+        actorRole: 'ĐƠN VỊ VẬN CHUYỂN',
+        actorName: payload.staffName || record.carrierInfo?.carrierName || 'ĐVVC',
+      },
+    ];
+
+    const updatedRecord: OrderFulfillmentRecord = {
+      ...record,
+      stage: 4,
+      stageName: 'GĐ 4: Giao thất bại - Hoàn về kho',
+      fulfillmentStatus: 'DELIVERY_FAILED_RETURNED',
+      backendStatus: 'RETURNED',
+      customerNotes: payload.reason,
+      assignedSerials: [],
       carrierTimeline: updatedTimeline,
     };
 

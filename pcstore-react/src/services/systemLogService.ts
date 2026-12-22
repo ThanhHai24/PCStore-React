@@ -477,10 +477,12 @@ class SystemLogService {
 
     // BE SystemLogController là chỉ đọc (immutable audit log) — không hỗ trợ xóa/ghi đè từ client
     public deleteLog(_id: string): boolean {
+        void _id;
         return false;
     }
 
     public deleteLogs(_ids: (string | number)[]): number {
+        void _ids;
         return 0;
     }
 
@@ -489,6 +491,7 @@ class SystemLogService {
     }
 
     public purgeLogs(_options: { olderThanDays?: number; level?: string } = {}): number {
+        void _options;
         return 0;
     }
 

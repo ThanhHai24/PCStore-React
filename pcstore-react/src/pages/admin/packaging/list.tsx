@@ -1,51 +1,29 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-    Box,
-    Building2,
-    Package,
-    Barcode,
-    Search,
-    RefreshCw,
-    Printer,
-    CheckCircle2,
-    Clock,
-    AlertTriangle,
-    Check,
-    ArrowRight,
-    Copy,
-    Tag,
-    Truck,
-    User,
-    Phone,
-    MapPin,
-    Calendar,
-    Sparkles,
-    Eye,
-    QrCode,
-    FileText,
-    ShieldCheck,
-    CheckSquare,
-    Square,
-    ChevronRight,
-    Layers,
-    DollarSign,
-    Filter,
-    Package2,
-    RotateCcw,
+  Box,
+  Package,
+  Barcode,
+  RefreshCw,
+  Printer,
+  CheckCircle2,
+  Clock,
+  Check,
+  Copy,
+  Tag,
+  Truck,
+  Calendar,
+  RotateCcw,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import { AdminTable, AdminActionDropdown, type Column } from '../../../components/admin/common/table';
 import {
-    AdminModal,
-    type ModalTab,
-    AdminModalHeader,
-    AdminModalFooter,
-    AdminLabel,
-    AdminInput,
-    AdminSelect,
-    AdminTextarea,
-    AdminButton,
+  AdminModal,
+  AdminModalFooter,
+  AdminLabel,
+  AdminInput,
+  AdminTextarea,
+  AdminButton,
 } from '../../../components/admin/common/modal';
 import { useToast } from '../../../components/admin/common/toast';
 import { useAuth } from '../../../context/AuthContext';
@@ -130,9 +108,6 @@ export default function PackagingList() {
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [pageSize, setPageSize] = useState<number>(10);
 
-    // Stepper workflow toggle
-    const [showWorkflowGuide, setShowWorkflowGuide] = useState(true);
-
     // Modal Lấy hàng & Đóng gói
     const [isPackingModalOpen, setIsPackingModalOpen] = useState(false);
     const [targetRecord, setTargetRecord] = useState<OrderFulfillmentRecord | null>(null);
@@ -144,13 +119,6 @@ export default function PackagingList() {
     const [packingNotes, setPackingNotes] = useState('Lấy hàng thực tế từ kho, kiểm tra ngoại quan linh kiện, bọc xốp chống sốc và dán tem niêm phong.');
     const [boxDimensions, setBoxDimensions] = useState('45 x 35 x 25 cm');
     const [boxWeight, setBoxWeight] = useState<number>(3.2);
-    const [checklist, setChecklist] = useState({
-        inspectedAppearance: true,
-        testedPowerAccessories: true,
-        bubbleWrapProtected: true,
-        securityTapeSealed: true,
-        fragileLabelApplied: true,
-    });
 
     // Đồng bộ tên nhân viên theo tài khoản đăng nhập khi user thay đổi
     useEffect(() => {
@@ -472,43 +440,6 @@ export default function PackagingList() {
             totalPackaging,
         };
     }, [fulfillments]);
-
-    // Quick status navigation tabs
-    const statusTabs = useMemo(
-        () => [
-            {
-                key: 'ALL',
-                label: 'Tất cả đơn đóng gói',
-                icon: Layers,
-                count: stats.totalPackaging,
-            },
-            {
-                key: 'READY_TO_PACK',
-                label: 'Chờ đóng gói',
-                icon: Clock,
-                count: stats.readyToPack,
-            },
-            {
-                key: 'PACKING_IN_PROGRESS',
-                label: 'Đang đóng gói',
-                icon: Barcode,
-                count: stats.packingInProgress,
-            },
-            {
-                key: 'PACKED_WAITING_HANDOVER',
-                label: 'Đã đóng gói',
-                icon: Package,
-                count: stats.packedWaitingHandover,
-            },
-            {
-                key: 'HANDED_OVER_TO_CARRIER',
-                label: 'Đã bàn giao',
-                icon: Truck,
-                count: stats.handedOverToCarrier,
-            },
-        ],
-        [stats]
-    );
 
     // Filter fields configuration for AdminFilter
     const filterFields: FilterField[] = useMemo(

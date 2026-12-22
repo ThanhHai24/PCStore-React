@@ -17,7 +17,6 @@ const WishlistContext = createContext<WishlistContextType | undefined>(undefined
 
 export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, user } = useAuth();
-  const isCustomer = isAuthenticated && String(user?.role || '').toUpperCase() === 'CUSTOMER';
   const [wishlist, setWishlist] = useState<Product[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [wishlistToast, setWishlistToast] = useState<WishlistToastInfo | null>(null);
@@ -33,7 +32,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const refreshWishlist = useCallback(async () => {
-    if (!isCustomer) {
+    if (!isAuthenticated) {
       setWishlist([]);
       return;
     }
@@ -48,17 +47,17 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } finally {
       setLoading(false);
     }
-  }, [isCustomer]);
+  }, [isAuthenticated]);
 
-  // Chỉ tải và giữ danh sách yêu thích cho tài khoản CUSTOMER; role khác hoặc chưa đăng nhập thì để trống
+  // Tải danh sách yêu thích cho người dùng đã đăng nhập; chưa đăng nhập thì để trống
   // Không phụ thuộc vào `token` để tránh lặp gọi lại khi refresh token rotation chạy
   useEffect(() => {
-    if (isCustomer && user?.id) {
+    if (isAuthenticated && user?.id) {
       refreshWishlist();
     } else {
       setWishlist([]);
     }
-  }, [isCustomer, user?.id, refreshWishlist]);
+  }, [isAuthenticated, user?.id, refreshWishlist]);
 
   const dismissWishlistToast = () => {
     if (toastTimerRef.current) {
@@ -84,7 +83,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const isFavorite = (productId: string | number): boolean => {
-    if (!isCustomer) return false;
+    if (!isAuthenticated) return false;
     const targetId = String(productId);
     return wishlist.some((item) => String(item.id) === targetId);
   };
@@ -92,14 +91,6 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const addToWishlist = (product: Product) => {
     if (!isAuthenticated) {
       showToast(product, 'auth_required', 'Vui lòng đăng nhập để lưu sản phẩm yêu thích.');
-      return;
-    }
-    if (!isCustomer) {
-      showToast(
-        product,
-        'error',
-        'Tính năng yêu thích chỉ hỗ trợ cho tài khoản khách hàng (CUSTOMER).'
-      );
       return;
     }
 
@@ -148,7 +139,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const removeFromWishlist = (productId: string | number) => {
-    if (!isCustomer) return;
+    if (!isAuthenticated) return;
 
     const targetId = String(productId);
     const existing = wishlist.find((item) => String(item.id) === targetId);
@@ -183,14 +174,6 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       showToast(product, 'auth_required', 'Vui lòng đăng nhập để sử dụng danh sách yêu thích.');
       return;
     }
-    if (!isCustomer) {
-      showToast(
-        product,
-        'error',
-        'Tính năng yêu thích chỉ hỗ trợ cho tài khoản khách hàng (CUSTOMER).'
-      );
-      return;
-    }
 
     const targetId = String(product.id);
     const exists = wishlist.some((item) => String(item.id) === targetId);
@@ -202,7 +185,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const clearWishlist = () => {
-    if (!isCustomer) {
+    if (!isAuthenticated) {
       setWishlist([]);
       return;
     }
@@ -222,12 +205,12 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const totalFavorites = isCustomer ? wishlist.length : 0;
+  const totalFavorites = isAuthenticated ? wishlist.length : 0;
 
   return (
     <WishlistContext.Provider
       value={{
-        wishlist: isCustomer ? wishlist : [],
+        wishlist: isAuthenticated ? wishlist : [],
         totalFavorites,
         loading,
         isFavorite,

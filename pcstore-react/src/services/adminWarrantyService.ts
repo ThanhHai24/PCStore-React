@@ -518,8 +518,8 @@ export const adminWarrantyService = {
 
   async updatePartStatus(
     requestIdOrPartId: number,
-    partIdOrStatus: any,
-    optionalStatus?: any
+    partIdOrStatus: number | string,
+    optionalStatus?: string
   ): Promise<SparePartItem> {
     // Hỗ trợ cả 2 chữ ký:
     // (requestId, partId, status) hoặc (partId, status)

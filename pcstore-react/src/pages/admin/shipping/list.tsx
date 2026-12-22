@@ -1,47 +1,22 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-    PackageCheck,
-    Truck,
-    Package,
-    Barcode,
-    Search,
-    RefreshCw,
-    Printer,
-    CheckCircle2,
-    Clock,
-    AlertTriangle,
-    ArrowRight,
-    Copy,
-    Tag,
-    User,
-    Phone,
-    MapPin,
-    Calendar,
-    Sparkles,
-    Eye,
-    QrCode,
-    FileText,
-    ShieldCheck,
-    ChevronRight,
-    ExternalLink,
-    Send,
-    DollarSign,
-    Box,
-    Check,
-    CheckSquare,
-    Square,
+  Truck,
+  RefreshCw,
+  Printer,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  ExternalLink,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import { AdminTable, AdminActionDropdown, type Column } from '../../../components/admin/common/table';
 import {
-    AdminModal,
-    AdminModalFooter,
-    AdminLabel,
-    AdminInput,
-    AdminSelect,
-    AdminTextarea,
-    AdminButton,
+  AdminModal,
+  AdminModalFooter,
+  AdminLabel,
+  AdminInput,
+  AdminTextarea,
 } from '../../../components/admin/common/modal';
 import { useToast } from '../../../components/admin/common/toast';
 import { orderFulfillmentService } from '../../../services/orderFulfillmentService';
@@ -75,9 +50,6 @@ export default function DeliveryList() {
     const [pageSize, setPageSize] = useState<number>(10);
     const [totalElements, setTotalElements] = useState<number>(0);
     const [totalPages, setTotalPages] = useState<number>(1);
-
-    // Stepper workflow toggle
-    const [showWorkflowGuide, setShowWorkflowGuide] = useState(true);
 
     // Modal Nghiệm thu & Xác nhận nhận hàng thành công (Giai đoạn 4 Bước 3)
     const [isDeliveryConfirmModalOpen, setIsDeliveryConfirmModalOpen] = useState(false);

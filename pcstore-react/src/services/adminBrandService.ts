@@ -197,7 +197,11 @@ export const adminBrandService = {
   /**
    * Lấy danh sách sản phẩm thuộc một thương hiệu cụ thể (Admin scope: bao gồm cả sản phẩm INACTIVE)
    */
-  async getProductsByBrand(brandId: string | number, page: number = 0, size: number = 10): Promise<any> {
+  async getProductsByBrand(
+    brandId: string | number,
+    page: number = 0,
+    size: number = 10
+  ): Promise<{ content?: Array<Record<string, unknown>>; totalElements?: number; totalPages?: number }> {
     const url = `${API_ENDPOINTS.ADMIN.PRODUCTS}?brandId=${brandId}&page=${page}&size=${size}`;
     const response = await fetchWithAuth(url, {
       method: 'GET',
@@ -206,6 +210,6 @@ export const adminBrandService = {
       },
     });
 
-    return handleResponse<any>(response);
+    return handleResponse<{ content?: Array<Record<string, unknown>>; totalElements?: number; totalPages?: number }>(response);
   },
 };

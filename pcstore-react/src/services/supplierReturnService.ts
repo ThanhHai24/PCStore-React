@@ -517,6 +517,7 @@ export const supplierReturnService = {
     orderId: string,
     _input: { receivedByAtSupplier: string; deliveryNotes?: string }
   ): Promise<SupplierReturnOrder> {
+    void _input;
     const existing = await deliveryService.getDeliveryByResource('PURCHASE_RETURN', Number(orderId));
     if (existing) {
       if (existing.status === 'PICKED_UP') {

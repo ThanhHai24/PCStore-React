@@ -1,36 +1,17 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-    History,
-    Search,
-    RefreshCw,
-    Download,
-    Barcode,
-    Calendar,
-    Clock,
-    User,
-    Phone,
-    ShoppingCart,
-    ShieldCheck,
-    CheckCircle2,
-    Wrench,
-    Component,
-    FileText,
-    ArrowRight,
-    AlertCircle,
-    Printer,
-    Sparkles,
+  Search,
+  RefreshCw,
+  Download,
+  Barcode,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import { AdminTable, AdminActionDropdown, type Column } from '../../../components/admin/common/table';
-import { AdminButton, AdminInput } from '../../../components/admin/common/modal';
+import { AdminButton } from '../../../components/admin/common/modal';
 import { useToast } from '../../../components/admin/common/toast';
 import { adminWarrantyService } from '../../../services/adminWarrantyService';
-import type {
-    WarrantyHistoryRecord,
-    ProductWarrantyItem,
-    WarrantyTimelineEvent,
-} from '../../../types/adminWarranty';
+import type { WarrantyHistoryRecord, ProductWarrantyItem } from '../../../types/adminWarranty';
 import { formatDate as formatDateUtil, formatDateTime } from '../../../utils/date';
 
 export default function WarrantyHistoryList() {

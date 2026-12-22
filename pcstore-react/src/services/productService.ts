@@ -244,16 +244,19 @@ export function parseSpecsTable(specStr?: string | null, productName: string = '
     try {
       const parsed = JSON.parse(trimmed);
       if (Array.isArray(parsed)) {
-        return parsed.map((item: any) => {
+        return parsed.map((item: Record<string, unknown>) => {
           const rawId = item.productId ?? item.product_id ?? item.id;
           return {
             key: String(item.key || item.name || 'Thông số'),
             name: String(item.value || item.name || item.val || ''),
-            warranty: item.warranty || '36TH',
+            warranty: typeof item.warranty === 'string' && item.warranty ? item.warranty : '36TH',
             productId: rawId != null && String(rawId).trim() !== '' ? String(rawId).trim() : undefined,
-            productCode: item.productCode || item.sku || undefined,
+            productCode: typeof (item.productCode || item.sku) === 'string' ? String(item.productCode || item.sku) : undefined,
             productPrice: item.productPrice || item.price ? Number(item.productPrice || item.price) : undefined,
-            productImage: item.productImage || item.image || item.imageUrl || undefined,
+            productImage:
+              typeof (item.productImage || item.image || item.imageUrl) === 'string'
+                ? String(item.productImage || item.image || item.imageUrl)
+                : undefined,
           };
         });
       }

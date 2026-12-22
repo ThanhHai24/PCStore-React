@@ -1,33 +1,21 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-    Package,
-    Warehouse,
-    AlertTriangle,
-    Boxes,
-    Search,
-    RefreshCw,
-    Download,
-    Eye,
-    Barcode,
-    Layers,
-    Award,
-    DollarSign,
-    CheckCircle2,
-    XCircle,
-    TrendingUp,
-    TrendingDown,
-    Plus,
-    Printer,
-    FileSpreadsheet,
-    ShieldAlert,
-    Clock,
-    Tag,
-    Copy,
-    Check,
-    ArrowUpRight,
-    SlidersHorizontal,
-    ShoppingBag,
+  Package,
+  Warehouse,
+  AlertTriangle,
+  Boxes,
+  Search,
+  RefreshCw,
+  Download,
+  Barcode,
+  Layers,
+  Award,
+  CheckCircle2,
+  XCircle,
+  Plus,
+  Tag,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
 import {
@@ -36,13 +24,12 @@ import {
     type Column,
 } from '../../../components/admin/common/table';
 import {
-    AdminModal,
-    AdminModalFooter,
-    AdminInput,
-    AdminSelect,
-    AdminButton,
-    AdminLabel,
-    type ModalTab,
+  AdminModal,
+  AdminModalFooter,
+  AdminInput,
+  AdminSelect,
+  AdminButton,
+  type ModalTab,
 } from '../../../components/admin/common/modal';
 import { AdminConfirmModal } from '../../../components/admin/common/confirmModal';
 import { useToast } from '../../../components/admin/common/toast';
@@ -53,17 +40,14 @@ import { adminProductService } from '../../../services/adminProductService';
 import { adminCategoryService } from '../../../services/adminCategoryService';
 import { adminBrandService } from '../../../services/adminBrandService';
 import { adminGoodsReceiptService } from '../../../services/adminGoodsReceiptService';
+import { getFirstImageUrl } from '../../../utils/image';
 import type {
     ProductResponse,
     BackendProductStatus,
 } from '../../../types/adminProduct';
 import type { CategoryResponse } from '../../../types/adminCategory';
 import type { BrandResponse } from '../../../types/adminBrand';
-import type {
-    GoodsReceiptResponse,
-    ProductSerialResponse,
-    ProductSerialStatus,
-} from '../../../types/adminGoodsReceipt';
+import type { ProductSerialResponse } from '../../../types/adminGoodsReceipt';
 import { formatVND } from '../../../utils/format';
 import { formatDateTime } from '../../../utils/date';
 
@@ -316,9 +300,7 @@ export default function WarehouseInventoryList() {
                         productName: p.name || '',
                         productCode: p.code || '',
                         slug: p.slug || '',
-                        imageUrl: p.imageUrl
-                            ? p.imageUrl.split(';').map((u) => u.trim()).find(Boolean) || null
-                            : null,
+                        imageUrl: getFirstImageUrl(p.imageUrl) || null,
                         productType: String(p.productType || 'COMPONENT'),
                         status: p.status as BackendProductStatus,
                         price,

@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { escapeHtml } from '../../../utils/sanitize';
 import { useFormValidation, isBlank } from '../../../hooks/useFormValidation';
 import {
@@ -16,28 +15,19 @@ import {
     RefreshCw,
     AlertCircle,
     User,
-    Phone,
-    MapPin,
     Globe,
     Printer,
     Search,
-    ChevronRight,
     Copy,
-    Tag,
     Boxes,
     FileText,
     RotateCcw,
     Ban,
-    Package,
     Store,
     Check,
-    CreditCard,
     ArrowRight,
-    Sparkles,
     ShieldCheck,
     Truck,
-    Box,
-    Barcode,
     AlertTriangle,
 } from 'lucide-react';
 import { AdminFilter, type FilterField } from '../../../components/admin/common/filter';
@@ -331,13 +321,8 @@ export default function OrderList() {
 
     // Delete Modal State
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-    const [orderToDelete, setOrderToDelete] = useState<OrderUI | null>(null);
+    const [orderToDelete] = useState<OrderUI | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
-
-    const navigate = useNavigate();
-
-    // Sơ đồ luồng nghiệp vụ 4 giai đoạn bán hàng
-    const [showSalesWorkflowGuide, setShowSalesWorkflowGuide] = useState(true);
 
     // Modal Thẩm định tồn kho khả dụng (Giai đoạn 2 - Nhân viên bán hàng)
     const [isAppraisalModalOpen, setIsAppraisalModalOpen] = useState(false);
@@ -1049,17 +1034,6 @@ export default function OrderList() {
         }
     };
 
-    // Open Delete Confirm
-    const handlePromptDelete = (order: OrderUI, e?: React.MouseEvent) => {
-        e?.stopPropagation();
-        if (order.status === 'COMPLETED') {
-            toast.error('Không thể xóa đơn hàng đã hoàn tất giao dịch!');
-            return;
-        }
-        setOrderToDelete(order);
-        setIsDeleteModalOpen(true);
-    };
-
     // Execute Delete Order
     const handleConfirmDelete = async () => {
         if (!orderToDelete) return;
@@ -1624,6 +1598,7 @@ export default function OrderList() {
                                         key: 'cancel-order',
                                         label: 'Hủy đơn hàng',
                                         icon: Ban,
+                                        highlight: true,
                                         variant: 'danger',
                                         hidden: !canCancel,
                                         onClick: (e) => handlePromptCancel(order, e),
@@ -2433,8 +2408,8 @@ export default function OrderList() {
                                                                     {row.availableStock !== null && row.availableStock !== undefined && (
                                                                         <span
                                                                             className={`ml-2 font-sans font-medium ${row.availableStock <= 0
-                                                                                    ? 'text-rose-600'
-                                                                                    : 'text-emerald-700'
+                                                                                ? 'text-rose-600'
+                                                                                : 'text-emerald-700'
                                                                                 }`}
                                                                         >
                                                                             · {row.availableStock <= 0 ? 'Hết hàng' : `Tồn: ${row.availableStock}`}

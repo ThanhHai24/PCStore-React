@@ -213,7 +213,7 @@ export const adminSupplierService = {
   /**
    * Lấy danh sách đơn nhập hàng liên quan của nhà cung cấp
    */
-  async getSupplierOrders(supplierId: string | number): Promise<any[]> {
+  async getSupplierOrders(supplierId: string | number): Promise<Array<Record<string, unknown>>> {
     try {
       const url = `${API_ENDPOINTS.ADMIN.PURCHASE_ORDERS}?supplierId=${supplierId}&page=0&size=20`;
       const response = await fetchWithAuth(url, {
